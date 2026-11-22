@@ -9,9 +9,9 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // CreateRoute serves POST /api/v1/podcasts: a new podcast, waiting at the
@@ -22,7 +22,7 @@ import (
 // transaction with no undo -- there is nothing outside the database to
 // undo.
 //
-// The body is read by the tier's body reader before the route runs, so the
+// The body is read by the API's body reader before the route runs, so the
 // pair is listed in cmd/api's `withBodies`.
 type CreateRoute struct {
 	Podcasts Database
@@ -106,7 +106,7 @@ func (r CreateRoute) serve(ctx huma.Context) {
 		if err != nil {
 			return err
 		}
-		spec, err := pythonjson.Marshal(brief)
+		spec, err := wirejson.Marshal(brief)
 		if err != nil {
 			return err
 		}
@@ -126,5 +126,5 @@ func (r CreateRoute) serve(ctx huma.Context) {
 		answer.fail("the podcast is created and its answer could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusCreated, rendered)
+	wirejson.Send(response, http.StatusCreated, rendered)
 }

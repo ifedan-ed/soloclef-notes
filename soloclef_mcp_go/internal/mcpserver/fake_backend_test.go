@@ -73,7 +73,8 @@ func cannedReply(request *http.Request) (int, []byte, string) {
 	case path == "/api/v1/documents/7" && request.Method == "DELETE":
 		return 200, nil, "application/json"
 	case path == "/api/v1/documents/7/save" && request.Method == "POST":
-		// A save that pinned a title would be the old two-call update.
+		// The save carries source_markdown alone: pinning a title would need a
+		// read first, and the backend keeps the title when it is sent none.
 		var save map[string]any
 		if err := json.NewDecoder(request.Body).Decode(&save); err != nil || len(save) != 1 || save["source_markdown"] == nil {
 			return 422, compact(`{"error": {"message": "the save body is not source_markdown alone"}}`), "application/json"

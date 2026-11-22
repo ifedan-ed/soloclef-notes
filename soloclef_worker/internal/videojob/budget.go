@@ -8,8 +8,7 @@ import (
 // How much narration fits in a video, in words an author can count. The
 // prompts speak in words; the speech service turns them into seconds. These
 // translate the limit into a word budget before anything is voiced, and a
-// measured overrun back into a word target after
-// (app/deliverables/video/narration_budget.py, with its measurements).
+// measured overrun back into a word target after.
 const (
 	// wordsPerSecond is the narrating voice's rate, rounded down so pauses
 	// stay inside it. It was 2.4, from the voices of the day (2.52 and 2.83

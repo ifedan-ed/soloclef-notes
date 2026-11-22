@@ -12,8 +12,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Refreshable is one document the caller can read again from Nextcloud,
@@ -53,10 +53,8 @@ func (s RefreshableStore) Refreshable(ctx context.Context, userID, serverURL str
 // exactly those.
 //
 // A file can be read again only through a connection to the account it
-// came from. The Python route read every connection and every Nextcloud
-// document of the workspace and matched them in a loop; this is one
-// statement (queries.sql, RefreshableDocuments), and it is the caller's
-// documents, not a workspace's.
+// came from. Which documents those are is one statement (queries.sql,
+// RefreshableDocuments) over the caller's documents.
 //
 // It is mounted in every deployment, unlike the import: the document list
 // asks it whether or not there is a Nextcloud, and the true answer where
@@ -111,5 +109,5 @@ func (r RefreshableRoute) serve(ctx huma.Context) {
 		fail("the answer could not be encoded", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

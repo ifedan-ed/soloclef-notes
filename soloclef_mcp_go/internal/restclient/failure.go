@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 )
 
 // failureHints turn a status into one actionable sentence for the model.
@@ -17,8 +17,9 @@ var failureHints = map[int]string{
 	429: "Rate limited by the backend — retry after a short pause.",
 }
 
-// explainFailure turns an error response into the sentence the Python client
-// would have raised.
+// explainFailure turns an error response into the one sentence the model is
+// shown: a hint for the statuses a caller can act on, with the backend's own
+// words when it gave any.
 func explainFailure(status int, body []byte) string {
 	detail := extractDetail(body)
 	hint, hinted := failureHints[status]
@@ -34,34 +35,33 @@ func explainFailure(status int, body []byte) string {
 	return fmt.Sprintf("Soloclef Notes returned HTTP %d.", status)
 }
 
-// extractDetail reads the backend's own words out of an error body, following
-// the Python client's path: the "detail" member, a "message" inside it when it
-// is itself an object, and otherwise the body rendered as Python's str().
+// extractDetail reads the backend's own words out of an error body: the
+// "detail" member, a "message" inside it when it is itself an object, and
+// otherwise the body printed with orderedjson.Display.
 //
-// A body that is not JSON — an empty one included — takes httpx's own path,
-// where response.json() raises and the trimmed text is used instead. An empty
-// body therefore yields no detail at all, where decoding it as JSON null would
-// have put the word "None" in the message.
+// A body that is not JSON, an empty one included, is used as trimmed text. An
+// empty body therefore yields no detail at all, where decoding it as JSON null
+// would put the word "None" in the message.
 func extractDetail(body []byte) string {
 	if len(strings.TrimSpace(string(body))) == 0 {
 		return ""
 	}
-	parsed, err := pythonjson.DecodeAny(body)
+	parsed, err := orderedjson.DecodeAny(body)
 	if err != nil {
 		return strings.TrimSpace(string(body))
 	}
-	if parsed.Kind != pythonjson.Object {
-		return pythonjson.PythonText(parsed)
+	if parsed.Kind != orderedjson.Object {
+		return orderedjson.Display(parsed)
 	}
 	detail, present := parsed.Lookup("detail")
 	if !present {
 		detail = parsed
 	}
-	if detail.Kind == pythonjson.Object {
-		if message, ok := detail.Lookup("message"); ok && pythonjson.PythonText(message) != "" {
-			return pythonjson.PythonText(message)
+	if detail.Kind == orderedjson.Object {
+		if message, ok := detail.Lookup("message"); ok && orderedjson.Display(message) != "" {
+			return orderedjson.Display(message)
 		}
-		return pythonjson.PythonText(detail)
+		return orderedjson.Display(detail)
 	}
-	return pythonjson.PythonText(detail)
+	return orderedjson.Display(detail)
 }

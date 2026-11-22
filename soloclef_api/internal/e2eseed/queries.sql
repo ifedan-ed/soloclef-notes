@@ -114,8 +114,8 @@ VALUES (sqlc.arg(notebook_id), sqlc.arg(user_id), sqlc.arg(document_id));
 -- it, and a card that asks it whether a recipient was mailed before is
 -- told it could not be reached, which the card shows as a point to tick.
 -- Seeding it twice for one owner is the same mailbox.
-INSERT INTO jmap_mail_accounts (user_id, label, server_url, username, auth, credentials, can_send)
-VALUES (sqlc.arg(user_id), sqlc.arg(label), 'https://mail.e2e.invalid', sqlc.arg(username), 'app_password', 'not-a-sealed-secret', true)
+INSERT INTO jmap_mail_accounts (user_id, label, server_url, username, credentials, can_send)
+VALUES (sqlc.arg(user_id), sqlc.arg(label), 'https://mail.e2e.invalid', sqlc.arg(username), 'not-a-sealed-secret', true)
 ON CONFLICT (user_id, server_url, username) DO UPDATE SET label = EXCLUDED.label
 RETURNING id;
 

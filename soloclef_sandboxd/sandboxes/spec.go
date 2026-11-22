@@ -7,9 +7,12 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_sandboxd/docker"
 )
 
-// The labels on every sandbox container. They are the service's whole record
-// of a sandbox: on start it rebuilds its registry from them (adopt), so a
-// restart of this service loses no sandbox and needs no database.
+// The labels on every sandbox container. A sandbox made for its thread
+// carries its whole record in them: on start the service rebuilds its
+// registry from them (Adopt), so a restart loses no sandbox. A spare is made
+// before it has a thread, so it carries only the stack and the spare kind,
+// and the thread it is later given to is written in a claim of its own
+// (claims.go), since Docker's labels cannot be changed.
 const (
 	labelStack   = "soloclef.sandbox.stack"
 	labelKind    = "soloclef.sandbox.kind"
@@ -23,17 +26,16 @@ const (
 // fixed here, each with its reason, rather than offered as settings that
 // could be loosened by accident.
 const (
-	// pidsLimit stops a fork bomb at the sandbox. LibreOffice and a Python
-	// build use a few dozen processes at most; the headroom is for a
-	// model's own subprocesses.
+	// pidsLimit stops a fork bomb at the sandbox. LibreOffice and the
+	// document scripts use a few dozen processes at most; the headroom is
+	// for a model's own subprocesses.
 	pidsLimit = 4096
 	// openFiles is the per-process descriptor limit. LibreOffice and the
 	// document libraries hold a few hundred; the daemon's default (about a
-	// million) only helps a runaway. It was 16384 for the Chromium of the
-	// retired Remotion video render, which wanted a few thousand.
+	// million) only helps a runaway.
 	openFiles = 4096
 	// shmBytes is /dev/shm: Docker's default of 64 MiB, named here so it
-	// is a decision. Python's multiprocessing uses it, and tmpfs pages
+	// is a decision. The interpreter's multiprocessing uses it, and tmpfs pages
 	// count against the sandbox's memory limit either way.
 	shmBytes = 64 << 20
 )
@@ -85,14 +87,16 @@ var keeperCommand = []string{"sleep", "infinity"}
 
 // spec is the container a sandbox is: the image with nothing of its own
 // entrypoint (the image's starts a Jupyter server the commands never use),
-// confined as the constants above say.
-func (m *Manager) spec(request Request) docker.ContainerSpec {
+// confined as the constants above say. A spare and a sandbox made for its
+// thread are built here alike; only their labels differ, so a spare handed
+// to a thread is confined exactly as a container made for it would be.
+func (m *Manager) spec(limits Limits, labels map[string]string) docker.ContainerSpec {
 	uid, gid := m.image.uid, m.image.gid
 	tmpfs := make(map[string]string, len(writableDirs))
 	for _, dir := range writableDirs {
 		size := int64(homeBytes)
 		if dir.share > 0 {
-			size = request.MemoryBytes / dir.share
+			size = limits.MemoryBytes / dir.share
 		}
 		options := fmt.Sprintf("size=%d,uid=%d,gid=%d,mode=0755", size, uid, gid)
 		if dir.everyone {
@@ -114,20 +118,12 @@ func (m *Manager) spec(request Request) docker.ContainerSpec {
 			"TMPDIR=/tmp",
 		},
 		WorkingDir: "/workspace",
-		Labels: map[string]string{
-			labelStack:   m.stack,
-			labelKind:    string(request.Kind),
-			labelKey:     request.Key,
-			labelAccount: request.Account,
-			labelIdleTTL: strconv.FormatInt(int64(request.IdleTTL.Seconds()), 10),
-		},
+		Labels:     labels,
 		// No network at all, not even a loopback-only bridge: only the
-		// container's own lo exists. So nothing in it can reach the stack's databases, the
-		// cloud's metadata address, the private ranges or the internet,
-		// by name or by address, and nothing has to be filtered: there
-		// is no route to filter. This replaces OpenSandbox's egress
-		// sidecar (a second container per sandbox doing DNS and nftables
-		// filtering of a bridge it was still attached to).
+		// container's own lo exists. So nothing in it can reach the
+		// stack's databases, the cloud's metadata address, the private
+		// ranges or the internet, by name or by address, and nothing has
+		// to be filtered: there is no route to filter.
 		NetworkDisabled: true,
 		HostConfig: docker.HostConfig{
 			NetworkMode:    "none",
@@ -139,11 +135,11 @@ func (m *Manager) spec(request Request) docker.ContainerSpec {
 			// command leaves (LibreOffice forks), which
 			// `sleep` as PID 1 would leave as zombies until the pids limit.
 			Init:     true,
-			NanoCPUs: request.NanoCPUs,
-			Memory:   request.MemoryBytes,
+			NanoCPUs: limits.NanoCPUs,
+			Memory:   limits.MemoryBytes,
 			// Equal to Memory: no swap, so the limit is a hard bound on
 			// processes and tmpfs files together.
-			MemorySwap: request.MemoryBytes,
+			MemorySwap: limits.MemoryBytes,
 			PidsLimit:  pidsLimit,
 			Ulimits:    []docker.Ulimit{{Name: "nofile", Soft: openFiles, Hard: openFiles}},
 			ShmSize:    shmBytes,
@@ -155,10 +151,28 @@ func (m *Manager) spec(request Request) docker.ContainerSpec {
 	}
 }
 
+// threadLabels are the labels of a sandbox made for its thread: its whole
+// record, read back by Adopt.
+func (m *Manager) threadLabels(request Request) map[string]string {
+	return map[string]string{
+		labelStack:   m.stack,
+		labelKind:    string(request.Kind),
+		labelKey:     request.Key,
+		labelAccount: request.Account,
+		labelIdleTTL: strconv.FormatInt(int64(request.IdleTTL.Seconds()), 10),
+	}
+}
+
+// spareLabels are a spare's: the stack, so Adopt finds it, and the spare
+// kind, so it is never read as a thread's sandbox without its claim.
+func (m *Manager) spareLabels() map[string]string {
+	return map[string]string{labelStack: m.stack, labelKind: string(spareKind)}
+}
+
 // containerName is a sandbox's name on the daemon: readable in `docker ps`,
 // and unique per stack, kind and key, so the daemon itself refuses a second
-// sandbox for one thread even if this service's registry
-// were wrong.
+// sandbox for one thread even if this service's registry were wrong. A
+// claimed spare is renamed to its thread's name, so the same holds for it.
 func (m *Manager) containerName(kind Kind, key string) string {
 	return m.stack + "-sandbox-" + string(kind) + "-" + key
 }

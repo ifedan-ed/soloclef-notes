@@ -15,8 +15,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/testpostgres"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // served is the two routes on Huma with the caller the gate would have
@@ -46,7 +46,7 @@ func render(t *testing.T, rows []ListedConnection) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := pythonjson.Marshal(items)
+	body, err := wirejson.Marshal(items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func render(t *testing.T, rows []ListedConnection) string {
 func text(value string) *string { return &value }
 
 // The whole answer for one connection with one model, so that a field added,
-// dropped or moved is seen. There is no billing tier in it: a connection is
+// dropped or moved is seen. There is no billing level in it: a connection is
 // its account's, and nothing is charged.
 func TestAConnectionIsRenderedWithItsModels(t *testing.T) {
 	made := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)

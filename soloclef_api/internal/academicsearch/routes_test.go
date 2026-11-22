@@ -173,7 +173,7 @@ func TestAFailingSourceIsNamedAndNotA500(t *testing.T) {
 func TestScholarIsNotARouteAndNobodySearchesUnnamed(t *testing.T) {
 	stand := &sources{}
 	if status, _ := serve(t, stand, true, "/api/v1/academic-search/google_scholar", `{"query":"a"}`); status != 404 {
-		t.Errorf("google_scholar answered %d; it is not a source of this tier", status)
+		t.Errorf("google_scholar answered %d; it is not a source of the API", status)
 	}
 	if status, _ := serve(t, stand, false, ArxivPath, `{"query":"a"}`); status != 500 || len(stand.asked) != 0 {
 		t.Errorf("a request with no caller: %d, asked %v", status, stand.asked)

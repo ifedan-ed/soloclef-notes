@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// The header's fields keep _PROPAGATED's order rather than being sorted, and
+// The header's fields keep their fixed order rather than being sorted, and
 // the ones the request never bound are absent rather than empty.
-func TestTheLogContextHeaderIsWrittenInPythonsOrder(t *testing.T) {
+func TestTheLogContextHeaderIsWrittenInItsFixedOrder(t *testing.T) {
 	producer, broker := testProducer(t)
 	if _, err := producer.Send(context.Background(), Message{
 		Task: "delete_document_background",
@@ -27,8 +27,8 @@ func TestTheLogContextHeaderIsWrittenInPythonsOrder(t *testing.T) {
 	}
 }
 
-// A publisher with no log context at all writes no header, as `if carried`
-// decides there. An empty object would not be the envelope Celery wrote.
+// A publisher with no log context at all writes no header, not an empty
+// object.
 func TestNoLogContextWritesNoHeader(t *testing.T) {
 	producer, broker := testProducer(t)
 	if _, err := producer.Send(context.Background(), Message{Task: "delete_document_background"}); err != nil {

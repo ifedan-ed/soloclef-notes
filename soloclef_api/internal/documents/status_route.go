@@ -12,10 +12,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/trimspace"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Progress is one document as the status poll reads it.
@@ -65,16 +65,16 @@ type StatusRoute struct {
 }
 
 // Register adds the operation. Neither parameter is declared to Huma: both
-// refusals have to be the Python tier's 422 envelope, word for word, and the
-// query is read as Starlette reads it (starlette_query.go).
+// refusals are the API's own 422 envelope, and the query is read leniently
+// so a bad id can be named in the answer (raw_query.go).
 func (r StatusRoute) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "read-documents-status",
 		Method:      http.MethodGet,
 		Path:        StatusPath,
 		Summary:     "The processing state of a list of documents",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/documents/status, byte for byte.",
+		Description: "The processing state of each listed document " +
+			"(`document_ids`, comma-separated).",
 		Tags: []string{"documents"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
@@ -94,7 +94,7 @@ func (r StatusRoute) serve(ctx huma.Context) {
 	}
 
 	requested := ctx.URL()
-	query := readStarletteQuery(requested.RawQuery)
+	query := readRawQuery(requested.RawQuery)
 
 	invalid := make([]errorenvelope.Failure, 0, 1)
 	listed, named := query.value("document_ids")
@@ -120,9 +120,8 @@ func (r StatusRoute) serve(ctx huma.Context) {
 	progress := []Progress{}
 	var err error
 	if len(documentIDs) > 0 || tooWide {
-		// An id past int64 is one Python holds and hands to the driver,
-		// which refuses it; this tier cannot hold it, and fails where that
-		// statement would have been issued.
+		// An id past int64 cannot be any document's; it fails where the
+		// statement would have been issued, after every 400 decided first.
 		if tooWide {
 			failed.caught(documentTooWide, errTooWide)
 			return
@@ -139,17 +138,17 @@ func (r StatusRoute) serve(ctx huma.Context) {
 		failed.caught("a stored status is not one the response model accepts", err)
 		return
 	}
-	body, err := pythonjson.Marshal(rendered)
+	body, err := wirejson.Marshal(rendered)
 	if err != nil {
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
-// readDocumentIDs is the route's own loop over `document_ids.split(",")`:
-// each piece is stripped, an empty piece is skipped, and the first piece
-// that `int()` refuses ends the request with a 400 naming it.
+// readDocumentIDs splits `document_ids` on commas: each piece is stripped,
+// an empty piece is skipped, and the first piece that is not a whole number
+// (readIDNumber) ends the request with a 400 naming it.
 //
 // The whole list is read before anything is done with it, so a list holding
 // both a number too wide for any column and a word is the word's 400, not
@@ -157,11 +156,11 @@ func (r StatusRoute) serve(ctx huma.Context) {
 // at least one of which is past int64.
 func readDocumentIDs(listed string) (documentIDs []int64, tooWide bool, unreadable *string) {
 	for _, piece := range strings.Split(listed, ",") {
-		value := pythontext.Strip(piece)
+		value := trimspace.Strip(piece)
 		if value == "" {
 			continue
 		}
-		read, readable := pythonInt(value)
+		read, readable := readIDNumber(value)
 		if !readable {
 			return nil, false, &value
 		}
@@ -181,21 +180,21 @@ var errStatusShape = errors.New("documents: a stored status is not one DocumentS
 
 // buildStatuses renders DocumentStatusBatchResponse: `items`, each a
 // DocumentStatusItemRead of id, title, document_type and status.
-func buildStatuses(progress []Progress) (*pythonjson.Object, error) {
+func buildStatuses(progress []Progress) (*wirejson.Object, error) {
 	items := make([]any, 0, len(progress))
 	for _, document := range progress {
 		status, err := buildStatus(document.Status)
 		if err != nil {
 			return nil, err
 		}
-		item := pythonjson.NewObject()
+		item := wirejson.NewObject()
 		item.Set("id", document.ID)
 		item.Set("title", document.Title)
 		item.Set("document_type", document.DocumentType)
 		item.Set("status", status)
 		items = append(items, item)
 	}
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("items", items)
 	return body, nil
 }
@@ -209,26 +208,24 @@ func buildStatuses(progress []Progress) (*pythonjson.Object, error) {
 //
 // read one step at a time, because each step has an answer of its own:
 //
-//   - `doc.status or {}`: anything Python calls false is an empty mapping --
-//     SQL NULL, JSON null, {}, [], "", 0, 0.0 and false. A document with no
-//     status at all is therefore "ready".
-//   - `.get(…)`: anything else that is not an object has no `.get`, which is
-//     an AttributeError and the route's 500.
+//   - an empty value is an empty mapping -- SQL NULL, JSON null, {}, [],
+//     "", 0, 0.0 and false (isEmptyStatus). A document with no status at
+//     all is therefore "ready".
+//   - anything else that is not an object is a status of the wrong shape,
+//     and the route's 500.
 //   - `"state"` falls back to "ready" only when the key is absent. A key
-//     that is present and null is None, which the model refuses.
-//   - the model: `state: str` and `reason: str | None`. pydantic does not
-//     turn a number or a boolean into a string, so either is a 500. Any
-//     string is accepted for the state, declared or not; the comment beside
-//     the field lists three and nothing enforces them.
-func buildStatus(stored []byte) (*pythonjson.Object, error) {
-	fields := pythonjson.NewObject()
+//     that is present and null is the wrong shape.
+//   - `state` must be a text and `reason` a text or null; a number or a
+//     boolean is the wrong shape. Any text is accepted for the state.
+func buildStatus(stored []byte) (*wirejson.Object, error) {
+	fields := wirejson.NewObject()
 	if len(stored) > 0 {
-		value, err := pythonjson.Decode(stored)
+		value, err := wirejson.Decode(stored)
 		if err != nil {
 			return nil, err
 		}
-		if !pythonFalse(value) {
-			object, isObject := value.(*pythonjson.Object)
+		if !isEmptyStatus(value) {
+			object, isObject := value.(*wirejson.Object)
 			if !isObject {
 				return nil, errStatusShape
 			}
@@ -248,10 +245,10 @@ func buildStatus(stored []byte) (*pythonjson.Object, error) {
 		return nil, errStatusShape
 	}
 
-	status := pythonjson.NewObject()
+	status := wirejson.NewObject()
 	status.Set("state", state)
 	status.Set("reason", reason)
-	// The indexing worker's progress, which the Python model dropped: while
+	// The indexing worker's progress: while
 	// a document is processing its status carries a "stage" (parsing,
 	// chunking, embedding, indexing or retrying; indexstore says which and
 	// when), so a slow upload can say what it is waiting on. It is answered
@@ -263,8 +260,9 @@ func buildStatus(stored []byte) (*pythonjson.Object, error) {
 	return status, nil
 }
 
-// pythonFalse is `not value` for a value read out of a json column.
-func pythonFalse(value any) bool {
+// isEmptyStatus says whether a value read out of the status column counts
+// as no status at all: null, false, zero, an empty text, list or object.
+func isEmptyStatus(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return true
@@ -275,12 +273,12 @@ func pythonFalse(value any) bool {
 	case float64:
 		// 0.0 and -0.0 both.
 		return typed == 0
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		// An integer of any width, as its digits: zero is "0" or "-0".
 		return strings.Trim(string(typed), "-0") == ""
 	case []any:
 		return len(typed) == 0
-	case *pythonjson.Object:
+	case *wirejson.Object:
 		return typed.Len() == 0
 	}
 	return false

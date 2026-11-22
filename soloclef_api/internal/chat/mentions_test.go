@@ -16,7 +16,7 @@ import (
 // A notebook chat's question that mentions documents: the mentions are
 // handed to the notebook before the agent is built, for the account the
 // turn runs for, and the two namings the notebook is owed are queued as the
-// worker tier's task reads them.
+// worker's task reads them.
 func TestANotebookTurnLinksItsMentionsAndQueuesTheNaming(t *testing.T) {
 	const body = `{"chat_id":1,"user_query":"What does @Genetics say about alleles?","mentioned_document_ids":[14],"mentioned_folder_ids":[5]}`
 	a := newApp(t, modeltest.NewScript(modeltest.Reply{Text: "It says."}), nil, func(_ *Service, sc *scripted) {

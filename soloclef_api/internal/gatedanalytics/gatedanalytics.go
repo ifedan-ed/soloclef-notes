@@ -1,24 +1,20 @@
-// Package gatedanalytics counts an API key's traffic in PostHog,
-// as app.py's PatApiAnalyticsMiddleware does.
+// Package gatedanalytics counts an API key's traffic in PostHog.
 //
-// The Python tier captures a pat_api_request event for every request whose auth
-// context is gated (an API key) with the route template,
-// the method, the status and which client sent it. The three moved routes were
-// missing from it, so that traffic was invisible: a reporting gap rather than a
-// behavioural one, which is why nothing broke while it was open.
+// A pat_api_request event is captured for every request whose caller is
+// gated (an API key), with the route template, the method, the status and
+// which client sent it.
 //
-// What the two tiers send has to agree in the properties that are read, because
-// a PostHog query spans both: the event name, the person it is attributed to,
-// and source, auth_method, client, route, method and status_code. The
-// properties that describe the *sender* name this tier rather than the Python
-// library, because claiming to be that library from here would be a falsehood
-// in the data (see Properties).
+// The properties a PostHog query reads are fixed, because the existing
+// dashboards and queries read them across every event recorded so far: the
+// event name, the person it is attributed to, and source, auth_method,
+// client, route, method and status_code. The properties that describe the
+// *sender* name the API itself (see Properties).
 package gatedanalytics
 
-// EventName is the event app.py captures.
+// EventName is the event's name in PostHog.
 const EventName = "pat_api_request"
 
-// Event is one gated request, in the shape the Python middleware records it.
+// Event is one gated request.
 type Event struct {
 	// Account is the person the event is attributed to, which PostHog merges
 	// onto the same person the web app identifies.

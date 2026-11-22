@@ -42,6 +42,10 @@ func storageEnvironment(t *testing.T, storage map[string]string) func(string) st
 		"SOLOCLEF_API_UPLOAD_MAX_FILES":           "10",
 		"SOLOCLEF_API_NOTE_INDEX_DELAY_SECONDS":   "15",
 		"SOLOCLEF_API_SANDBOX_ENABLED":            "false",
+		"SOLOCLEF_API_BROWSERBASE_KEY_MODE":       "off",
+		"SOLOCLEF_API_EXA_KEY_MODE":               "user",
+		"SOLOCLEF_API_TAVILY_KEY_MODE":            "user",
+		"SOLOCLEF_API_ERROR_REPORTS_ENABLED":      "false",
 		"SOLOCLEF_API_SIGNUP_ALLOWED":             "false",
 		"SOLOCLEF_API_OIDC_ENABLED":               "false",
 		"SOLOCLEF_API_SMTP_ENABLED":               "false",
@@ -52,7 +56,7 @@ func storageEnvironment(t *testing.T, storage map[string]string) func(string) st
 		"SOLOCLEF_API_ERROR_REPORT_URL":           "https://notes.example.com/contact",
 		"SOLOCLEF_API_REDIS_URL":                  "redis://redis:6379/0",
 		"SOLOCLEF_API_CELERY_BROKER_URL":          "redis://redis:6379/0",
-		"SOLOCLEF_API_CELERY_DEFAULT_QUEUE":       "surfsense",
+		"SOLOCLEF_API_CELERY_DEFAULT_QUEUE":       "notes",
 	}
 	for name, value := range storage {
 		values["SOLOCLEF_API_FILE_STORAGE_"+name] = value

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Nothing in the Go tiers asks a model to draw: no request to the proxy's
+// Nothing in the checkout asks a model to draw: no request to the proxy's
 // image route, no image model setting, no generate_image tool. Figures and
 // infographics are drawn by code (soloclef_studio/figurekit, posterrender).
 // The whole checkout's Go source is read, tests aside, so a picture model

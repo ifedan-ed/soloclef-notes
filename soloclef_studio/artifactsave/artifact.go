@@ -1,11 +1,11 @@
 // Package artifactsave writes an artifact: the document it sits on, the
 // artifact row, and its stored files, as one unit.
 //
-// It is the API tier's chat saver moved here unchanged in what it writes
-// (soloclef_api/internal/chat/deliverables keeps the formats and their
-// checks, and saves through this), so that the worker's video render saves
-// the same rows in the same way. Both tiers' artifacts are then listed,
-// served and deleted by one reader (soloclef_api/internal/artifacts).
+// It is shared so that the API's chat (soloclef_api/internal/chat/
+// deliverables keeps the formats and their checks, and saves through this)
+// and the worker's video render save the same rows in the same way. Every
+// artifact is then listed, served and deleted by one reader
+// (soloclef_api/internal/artifacts).
 //
 // Two ways in:
 //

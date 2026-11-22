@@ -20,8 +20,6 @@ package filestore
 //
 // Each test makes a bucket with a random name and deletes it when it ends,
 // so a run leaves nothing behind in the store and two runs cannot collide.
-// The Python tier's tests read the same three variables
-// (tests/integration/file_storage).
 
 import (
 	"bytes"
@@ -50,8 +48,8 @@ const (
 
 // minioBucket is one freshly made bucket on the test MinIO: the store under
 // test reading it, and a writer to put objects there. The writer is a plain
-// minio-go client: it stands in for the Python tier, so the reads are tested
-// against objects this package did not write itself.
+// minio-go client, so the reads are tested against objects this package did
+// not write itself.
 type minioBucket struct {
 	store    *S3
 	writer   *minio.Client
@@ -114,7 +112,7 @@ func openMinIOBucket(tb testing.TB) *minioBucket {
 	return &minioBucket{store: store, writer: writer, name: name, settings: settings}
 }
 
-// put stores an object with one PUT, as the Python tier's `put` does.
+// put stores an object with one PUT.
 func (m *minioBucket) put(tb testing.TB, key string, content []byte, contentType string) {
 	tb.Helper()
 	_, err := m.writer.PutObject(context.Background(), m.name, key, bytes.NewReader(content), int64(len(content)),
@@ -232,7 +230,7 @@ func TestMinIOAMissingKeyAndADeletedOne(t *testing.T) {
 		t.Errorf("Stat of a prefix: %v", err)
 	}
 
-	// The Python tier deletes; this tier must then see the row's blob gone.
+	// Another client deletes; this store must then see the row's blob gone.
 	if err := bucket.writer.RemoveObject(ctx, bucket.name, deckKey, minio.RemoveObjectOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,8 +242,8 @@ func TestMinIOAMissingKeyAndADeletedOne(t *testing.T) {
 	}
 }
 
-// An object the writer sent as a multipart upload -- which is how the Python
-// tier stores anything over eight megabytes -- is read exactly like any
+// An object the writer sent as a multipart upload -- which is how S3 clients
+// store anything over a few megabytes -- is read exactly like any
 // other: whole, and by ranges that cross the boundaries between its parts.
 func TestMinIOABigMultipartObject(t *testing.T) {
 	bucket := openMinIOBucket(t)

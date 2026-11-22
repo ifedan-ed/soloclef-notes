@@ -129,7 +129,7 @@ func (s Store) Rename(ctx context.Context, notebook Notebook, naming Naming) (bo
 // retitleOutputs gives the notebook's Studio outputs that still carry the
 // old name (or a default one) the new name, and the artifact document a
 // finished output was saved as, while that still has the output's title.
-// An output the person retitled is left alone (app/notebooks/output_titles.py).
+// An output the person retitled is left alone.
 func retitleOutputs(ctx context.Context, tx pgx.Tx, notebook Notebook, naming Naming) error {
 	old := append([]string{naming.OldTitle}, defaultTitles...)
 	rows, err := tx.Query(ctx, `

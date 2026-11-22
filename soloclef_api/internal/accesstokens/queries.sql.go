@@ -85,16 +85,12 @@ type TokensOfAccountRow struct {
 	CreatedAt   time.Time
 }
 
-// app/routes/personal_access_tokens_routes.py:list_personal_access_tokens.
-// The ordering is the Python route's own, so it is reproduced rather than left
-// to Postgres: newest first, with `id` breaking the tie.
+// The caller's keys, newest first, with `id` breaking the tie.
 //
-// The tie-break was added on both tiers on 2026-11-09. created_at is not
-// unique, so the Python route's ORDER BY left the tied rows to the plan --
-// which Postgres changes on a prepared statement's fifth execution per
-// connection, turning an index scan into an unstable sort. One tier could
-// therefore serve one account two different orders, and the two tiers could
-// disagree while each was internally consistent.
+// created_at is not unique, so without the tie-break the tied rows would be
+// left to the plan -- which Postgres changes on a prepared statement's fifth
+// execution per connection, turning an index scan into an unstable sort, so
+// one account could be served two different orders.
 func (q *Queries) TokensOfAccount(ctx context.Context, userID string) ([]TokensOfAccountRow, error) {
 	rows, err := q.db.Query(ctx, tokensOfAccount, userID)
 	if err != nil {

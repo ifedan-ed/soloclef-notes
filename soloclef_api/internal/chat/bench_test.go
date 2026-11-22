@@ -17,7 +17,7 @@ import (
 )
 
 // instant is a model that answers at once: a search, then a 400-word answer
-// streamed word by word. With it, a turn's time is this tier's own: the
+// streamed word by word. With it, a turn's time is the API's own: the
 // routes, the rows, the loop, the frames and the saved parts.
 func instant() model.Model {
 	answer := strings.Repeat("word ", 399) + "[1]."

@@ -97,21 +97,13 @@ export async function getThreadMessages(threadId: number): Promise<ThreadHistory
 /**
  * Append a message to a thread.
  *
- * ``turn_id`` is the per-turn correlation id streamed by the backend
- * via ``data-turn-info``. Persisting it lets later edits locate the
- * matching LangGraph checkpoint without HumanMessage scanning. Older
- * callers can still omit it for back-compat.
- *
- * @deprecated Replaced by the SSE-based message ID handshake. The
- * streaming generator (`stream_new_chat` / `stream_resume_chat`) now
- * persists both the user and assistant rows server-side via
- * `persist_user_turn` / `persist_assistant_shell` and emits
- * `data-user-message-id` / `data-assistant-message-id` SSE events so
- * the UI renames its optimistic IDs in real time. The only remaining
- * caller is `persistAssistantErrorMessage` (pre-stream error fallback
- * for requests the server never accepted — the server has nothing to
- * persist in that case). After the legacy route is removed in a
- * follow-up PR this function will be deleted entirely.
+ * A streamed turn needs none of this: the server saves the user and
+ * assistant rows itself and streams their ids (`data-user-message-id`,
+ * `data-assistant-message-id`), which the UI swaps in for its optimistic
+ * ones. The one caller is `persistAssistantErrorMessage`, for a request the
+ * server never accepted and so has nothing saved for. ``turn_id`` is the
+ * per-turn correlation id the server streams in ``data-turn-info``; it may be
+ * omitted.
  */
 export async function appendMessage(
 	threadId: number,
@@ -142,7 +134,7 @@ export interface PendingInterruptsResponse {
 }
 
 /**
- * Fetch the thread's paused HITL interrupts from the LangGraph checkpoint.
+ * Fetch the thread's paused HITL interrupts from the turn's saved checkpoint.
  *
  * The live approval card lives only in ``chatStreamStore`` (module RAM), so a
  * page refresh loses it while the backend stays paused. Called on thread load

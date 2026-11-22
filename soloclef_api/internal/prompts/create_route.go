@@ -13,18 +13,18 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// CreateRoute serves POST /api/v1/prompts (create_prompt).
+// CreateRoute serves POST /api/v1/prompts.
 type CreateRoute struct {
 	Pool   *pgxpool.Pool
 	Errors errorenvelope.Writer
 	Logger *slog.Logger
-	// Now is the clock created_at comes from, as the Python model's default is
-	// evaluated in the application. Overridable for tests.
+	// Now is the clock created_at comes from: the insert writes it rather
+	// than the column defaulting it. Overridable for tests.
 	Now func() time.Time
 }
 
@@ -54,12 +54,9 @@ func (r CreateRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	// The session is checked before the body's own failures, because
-	// require_session_context is a *dependency* and FastAPI solves a route's
-	// dependencies before it validates the route's parameters. So an API key
-	// with a body that would not validate is told 403 and never 422 — asked of
-	// the running tier, the same way the account's own memory routes were
-	// (internal/markdownmemory).
+	// The session is checked before the body's own failures, so an API key
+	// with a body that would not validate is told 403 and never 422, as on
+	// the account's own memory routes (internal/markdownmemory).
 	caller, ok := requireSession(ctx, r.Errors, r.Logger, response, requestID, createUnserved)
 	if !ok {
 		return
@@ -82,12 +79,12 @@ func (r CreateRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(Build(created))
+	body, err := wirejson.Marshal(Build(created))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the prompt", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r CreateRoute) fail(ctx huma.Context, response http.ResponseWriter,

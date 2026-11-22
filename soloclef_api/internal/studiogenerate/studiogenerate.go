@@ -26,7 +26,7 @@
 // Each generation has a hidden thread of its own, because the sandbox and an
 // artifact's attribution are keyed by thread.
 //
-// # What it does better than the Python
+// # How it runs
 //
 //   - **Every statement names the owner.** A source id of another notebook
 //     or account refuses the request; a document of another account is not
@@ -43,8 +43,8 @@
 //     making, and never shows a deploy as a failure.
 //   - **The request is refused whole and at once** for an option outside
 //     its vocabulary or a field the kind does not have; nothing is guessed.
-//   - **A repeated click is one output**, by the request id, as before, and
-//     now also for a click that lost a race.
+//   - **A repeated click is one output**, by the request id, including a
+//     click that lost a race.
 //   - **A source list that changed drops the cached ideas in the same
 //     statement that stores the new ones**, not by a read and a write.
 package studiogenerate

@@ -18,9 +18,9 @@ type Mailer struct {
 	session *session
 }
 
-// New refuses bad settings at start, and hands back the warning the Python
-// constructor logs so the caller's logger writes it rather than this package
-// owning one.
+// New refuses bad settings at start, and hands back a warning (an
+// unencrypted send to another machine) so the caller's logger writes it
+// rather than this package owning one.
 func New(settings Settings) (*Mailer, string, error) {
 	warning, err := settings.Validate()
 	if err != nil {
@@ -57,7 +57,7 @@ func (m *Mailer) Send(ctx context.Context, message mailer.Message) error {
 	}
 	// The envelope addresses, not the headers they came from: a non-ASCII
 	// display name is fine -- it goes out as an encoded word -- and it is the
-	// address smtplib tests.
+	// address that must be ASCII.
 	if err := ascii(envelopeAddress(sender), envelopeAddress(message.To)); err != nil {
 		return err
 	}
@@ -121,13 +121,11 @@ func (m *Mailer) Close() error {
 
 // ascii refuses an address this transport cannot carry.
 //
-// smtplib raises SMTPNotSupportedError for a non-ASCII address unless the
-// server advertises SMTPUTF8, and then sends the whole message with raw UTF-8
-// headers instead of encoded words. That second path is not implemented here,
-// so rather than send a different message than Python would have sent, such an
-// address is refused -- and refused the way smtplib's refusal is classified,
-// as the mail server being unable to take it. AGENTS.md lists this as the one
-// message the two senders do not treat the same.
+// A non-ASCII address can only travel over SMTPUTF8, with the whole message
+// in raw UTF-8 headers instead of encoded words. That path is not
+// implemented, so rather than send a message spelt differently from every
+// other, such an address is refused -- as the mail server being unable to
+// take it.
 func ascii(sender, recipient string) error {
 	for _, address := range []string{sender, recipient} {
 		for i := 0; i < len(address); i++ {

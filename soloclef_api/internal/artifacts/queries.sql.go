@@ -531,7 +531,7 @@ type StoreStudyStatesParams struct {
 }
 
 // Writes one section of metadata and leaves every other key exactly as it
-// is, in the database: the row is never read into this tier and written
+// is, in the database: the row is never read into the API and written
 // back, so nothing else stored there can be reformatted or lost on the way.
 // Metadata that is NULL, or is not an object, becomes an object holding the
 // section.

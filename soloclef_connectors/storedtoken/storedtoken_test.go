@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// Tokens written by the Python tier's own library (cryptography's Fernet,
-// keyed as TokenEncryption keys it) for a secret made up for this test:
+// Tokens written by a reference Fernet implementation (the `cryptography`
+// library, keyed as Open keys it) for a secret made up for this test:
 //
 //	key = urlsafe_b64encode(sha256(b"test-vector-secret-not-a-real-key").digest())
 //	Fernet(key).encrypt(plaintext)
@@ -25,7 +25,7 @@ const (
 	vectorShort  = "gAAAAABq9Iq75iXUEqvN8K7YnxXS1H1VsuwbYL6w0wp-ij5w9gM8g3NwRAjV8yDXANLNlJkXui48m-KGwNgaW4kZ0jXkadfqqQ=="
 )
 
-func TestATokenThePythonTierEncryptedIsOpened(t *testing.T) {
+func TestATokenFromTheReferenceFernetIsOpened(t *testing.T) {
 	for token, want := range map[string]string{
 		vectorLong:  "app-password-Abc12-xyZ34 é",
 		vectorShort: "x",
@@ -62,8 +62,8 @@ func TestATokenThisKeyDidNotWriteIsRefused(t *testing.T) {
 	}
 }
 
-// What this tier seals, it and the Python tier open: the token is Fernet's
-// layout byte for byte, with the timestamp and IV it was given.
+// What Seal writes, Open reads: the token is Fernet's layout byte for byte,
+// with the timestamp and IV it was given.
 func TestSealWritesWhatOpenReads(t *testing.T) {
 	const secret = "a deployment's secret key"
 	at := time.Unix(1_700_000_000, 0)
@@ -99,9 +99,9 @@ func TestSealWritesWhatOpenReads(t *testing.T) {
 	}
 }
 
-// Given the timestamp and the IV of a token the Python tier's library
+// Given the timestamp and the IV of a token the reference implementation
 // wrote, Seal writes that token, character for character.
-func TestSealIsThePythonLibrarysEncryption(t *testing.T) {
+func TestSealIsTheReferenceFernetEncryption(t *testing.T) {
 	raw, err := base64.URLEncoding.DecodeString(vectorLong)
 	if err != nil {
 		t.Fatal(err)

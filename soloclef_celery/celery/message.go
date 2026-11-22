@@ -1,7 +1,11 @@
-// Package celery reads and writes Celery's protocol so this worker can consume
-// the queues the FastAPI app already produces to, unchanged. The API keeps
-// enqueuing through Celery's Python client; only the consumer moves here, which
-// is what makes the move reversible one queue at a time.
+// Package celery reads and writes the task messages the API and the worker
+// pass through Valkey: Celery's protocol 2 envelope, laid out the way kombu's
+// Redis transport lays it out.
+//
+// Both ends are Go and agree on this one shape. It stays Celery's because
+// every message already queued, scheduled or held in the unacked registry is
+// written in it, and a different shape would be a migration that both ends
+// had to read in both forms for its duration.
 package celery
 
 import (
@@ -30,8 +34,8 @@ type Message struct {
 	// Exchange the message was published to, from properties.delivery_info.
 	// Celery publishes a routed task through the anonymous exchange even
 	// though each queue has a direct exchange of its own, so this is empty
-	// for everything this app sends. It is read because Celery's own
-	// ack-emulation registry stores it alongside the payload.
+	// for everything this app sends. It is read because the ack-emulation
+	// registry (kombu's layout) stores it alongside the payload.
 	Exchange string
 
 	// DeliveryTag is the per-delivery id the producer stamped into
@@ -48,9 +52,8 @@ type Message struct {
 	Redelivered bool
 
 	// IgnoreResult is the producer saying no one will read this task's
-	// outcome (@celery_app.task(ignore_result=True)). Celery stores no row at
-	// all for such a task, so neither may this worker: a SUCCESS row where
-	// Python leaves PENDING is a divergence, not a courtesy.
+	// outcome. The worker writes no result rows for any task, so nothing
+	// branches on it; it is read so tests can check what a producer wrote.
 	IgnoreResult bool
 
 	// Zero when the producer set none.
@@ -66,9 +69,9 @@ type Message struct {
 	Args   []any
 	Kwargs map[string]any
 
-	// EnqueuedAt comes from this app's own "surfsense.enqueued_at_ns" header
-	// (app/celery_app.py), and is the only way to measure true queue wait:
-	// the broker records nothing itself. Zero when the header is absent.
+	// EnqueuedAt comes from this app's own "soloclef.enqueued_at_ns" header
+	// (see enqueuedAtHeader), and is the only way to measure true queue
+	// wait: the broker records nothing itself. Zero when the header is absent.
 	EnqueuedAt time.Time
 
 	// Raw is the envelope exactly as read, for requeueing a message this
@@ -95,7 +98,7 @@ type messageHeaders struct {
 	ETA          *string `json:"eta"`
 	Expires      *string `json:"expires"`
 	TimeLimit    []*int  `json:"timelimit"`
-	EnqueuedAtNs string  `json:"surfsense.enqueued_at_ns"`
+	EnqueuedAtNs string  `json:"soloclef.enqueued_at_ns"`
 	Redelivered  bool    `json:"redelivered"`
 	IgnoreResult bool    `json:"ignore_result"`
 }
@@ -207,7 +210,7 @@ func parseOptionalTime(value *string) (time.Time, error) {
 }
 
 // parseTimeLimit reads Celery's [time_limit, soft_time_limit]: the hard limit
-// is first (celery/worker/request.py unpacks it in that order).
+// is first, as the protocol orders it.
 func parseTimeLimit(limits []*int) (soft, hard time.Duration) {
 	if len(limits) > 0 && limits[0] != nil {
 		hard = time.Duration(*limits[0]) * time.Second

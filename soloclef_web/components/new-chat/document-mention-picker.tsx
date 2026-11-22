@@ -17,7 +17,7 @@ import {
 import type { MentionedDocumentInfo } from "@/atoms/chat/mentioned-documents.atom";
 import { connectorsAtom } from "@/atoms/connectors/connector-query.atoms";
 import { getConnectorTitle } from "@/components/assistant-ui/connector-popup/constants/connector-constants";
-import { getConnectorDisplayName } from "@/components/assistant-ui/connector-popup/tabs/all-connectors-tab";
+import { connectorDisplayName as getConnectorDisplayName } from "@/components/assistant-ui/connector-popup/utils/connector-search";
 import { MentionIcon } from "@/components/assistant-ui/mention-icon";
 import {
 	ComposerSuggestionGroup,

@@ -58,8 +58,8 @@ var builtin, readInGo = func() (map[string]Kind, []string) {
 	return kinds, sortedKeys(kinds)
 }()
 
-// textExtensions are files that are text already. The list is the one the
-// Python tier accepted, so nothing a person could upload before is refused.
+// textExtensions are files that are text already. The list is generous on
+// purpose: anything a person has uploaded before must still be accepted.
 var textExtensions = []string{
 	".md", ".markdown", ".txt", ".text", ".json", ".jsonl", ".yaml", ".yml",
 	".toml", ".ini", ".cfg", ".conf", ".xml", ".css", ".scss", ".less", ".sass",

@@ -13,13 +13,13 @@ import (
 )
 
 // The documents under testdata are synthetic, and each one's .chunks.json
-// holds what the Python chunker cut from it, recorded before that chunker was
-// removed. They stand in for the live corpus, whose text is not committed.
+// holds the chunks cut from it the way the stored corpus was cut. They stand
+// in for the live corpus, whose text is not committed.
 //
 // The comparison is byte for byte, chunk for chunk, with no tolerance of any
-// kind. Both sides now slice the document rather than rebuilding it from
-// token ids, so there is nothing left that could legitimately differ: a
-// difference of one byte is a boundary that moved.
+// kind. The chunker slices the document rather than rebuilding it from token
+// ids, so there is nothing that could legitimately differ: a difference of one
+// byte is a boundary that moved.
 
 // sizing is testdata/documents/sizing.json: what counted a chunk's size when
 // the goldens were recorded.
@@ -29,9 +29,8 @@ type sizing struct {
 	Probes    map[string]int `json:"probes"`
 }
 
-// characterUnit is the unit string chunk_sizing.py writes when
-// EMBEDDING_TOKENIZER is unset, in which case chonkie counts characters and
-// recursive.Characters is the matching Sizer.
+// characterUnit is the unit sizing.json names when the goldens were cut in
+// characters, in which case recursive.Characters is the matching Sizer.
 const characterUnit = "characters"
 
 const documentsDir = "../testdata/documents"
@@ -68,8 +67,8 @@ func loadSizing(t *testing.T) (sizing, recursive.Sizer) {
 	path := os.Getenv("SOLOCLEF_TOKENIZER")
 	if path == "" {
 		t.Skipf("the goldens were recorded in %s; set SOLOCLEF_TOKENIZER to the "+
-			"tokenizer.json that vocabulary comes from (docker compose cp "+
-			"backend:/app/tokenizer/tokenizer.json /tmp/tokenizer.json)", recorded.Unit)
+			"tokenizer.json that vocabulary comes from (the indexer image's "+
+			"/opt/tokenizers/bge-m3/tokenizer.json)", recorded.Unit)
 	}
 	tokenizer, err := chonkie.Open(path)
 	if err != nil {
@@ -80,7 +79,7 @@ func loadSizing(t *testing.T) (sizing, recursive.Sizer) {
 }
 
 // mustAgreeWithProbes refuses to compare anything until the Sizer counts the
-// recorded probe strings exactly as Python counted them.
+// recorded probe strings exactly as they were counted when the goldens were cut.
 func mustAgreeWithProbes(t *testing.T, sizer recursive.Sizer, recorded sizing) recursive.Sizer {
 	t.Helper()
 	for probe, want := range recorded.Probes {
@@ -89,7 +88,7 @@ func mustAgreeWithProbes(t *testing.T, sizer recursive.Sizer, recorded sizing) r
 			t.Fatalf("counting the probe %q: %v", probe, err)
 		}
 		if got != want {
-			t.Fatalf("this Sizer counts %q as %d %s and Python counted it as %d: "+
+			t.Fatalf("this Sizer counts %q as %d %s and the recording counted it as %d: "+
 				"it is a different vocabulary, so nothing below would mean anything",
 				probe, got, recorded.Unit, want)
 		}
@@ -97,7 +96,7 @@ func mustAgreeWithProbes(t *testing.T, sizer recursive.Sizer, recorded sizing) r
 	return sizer
 }
 
-func TestTheFixtureChunksAreThePythonOnes(t *testing.T) {
+func TestTheFixtureChunksAreTheRecordedOnes(t *testing.T) {
 	recorded, sizer := loadSizing(t)
 	chunker := Chunker{Size: recorded.ChunkSize, Sizer: sizer}
 
@@ -129,7 +128,7 @@ func TestTheFixtureChunksAreThePythonOnes(t *testing.T) {
 				t.Fatalf("Chunks: %v", err)
 			}
 			if len(got) != len(want) {
-				t.Fatalf("got %d chunks, Python cut %d", len(got), len(want))
+				t.Fatalf("got %d chunks, the golden has %d", len(got), len(want))
 			}
 			for i := range got {
 				if got[i] != want[i] {
@@ -150,7 +149,7 @@ func firstDifference(got, want string) string {
 		at++
 	}
 	return fmt.Sprintf(
-		"Go cut %d bytes and Python cut %d; they agree for %d bytes, then Go has %q and Python has %q",
+		"got %d bytes and the golden has %d; they agree for %d bytes, then got %q and the golden %q",
 		len(got), len(want), at, around(got, at), around(want, at))
 }
 

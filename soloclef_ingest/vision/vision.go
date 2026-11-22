@@ -50,8 +50,8 @@ const (
 	Embedded
 )
 
-// The prompts, as the Python tier asked them (etl_pipeline/parsers/
-// vision_llm.py), so a picture indexed by either tier reads the same.
+// The prompts. Changing them changes how a newly indexed picture reads
+// next to the ones already indexed, so they change rarely.
 const (
 	wholePrompt = "Describe this image in markdown. " +
 		"Transcribe any visible text verbatim. " +

@@ -26,8 +26,8 @@ var unsafeInFilename = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
 
 // videoFilename is the name a downloaded video is saved under: its title,
 // letters of every script kept (the download sends them as RFC 6266
-// filename*), and the job's id when nothing of the title is left. The
-// render's own path ("deliverable-job-62-attempt-1.mp4") used to reach
+// filename*), and the job's id when nothing of the title is left, so the
+// render's own path ("deliverable-job-62-attempt-1.mp4") never reaches
 // people as the file they downloaded.
 func videoFilename(title string, jobID int64) string {
 	cleaned := strings.Join(strings.Fields(unsafeInFilename.ReplaceAllString(title, " ")), " ")
@@ -56,10 +56,8 @@ type slideAudio struct {
 //
 // metadata.slides is what the video route serves (soloclef_api/internal/
 // artifacts/video.go): each slide with its narration's storage key, which
-// the route turns into an audio_url. metadata.scene_codes was the Remotion
-// code of each scene, which an old player compiled in the browser; a video
-// now has no code, and the list is kept, empty, because the route reads it
-// as a list.
+// the route turns into an audio_url. metadata.scene_codes is written as an
+// empty list because the route reads it as a list and answers with it.
 func metadata(video Authored, voices []voiced, shots []shot, audio []slideAudio, backend string, seconds float64) ([]byte, error) {
 	keys := map[int]string{}
 	for _, stored := range audio {

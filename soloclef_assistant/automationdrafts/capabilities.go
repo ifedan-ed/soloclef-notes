@@ -37,7 +37,8 @@ var (
 // triggers, only this action, cron's minute); the rest are what an
 // automation's run is built with (soloclef_worker's automations assembly):
 // no page reader, since reading a page asks every time and nobody is there;
-// no knowledge-base specialist; no Nextcloud.
+// no knowledge-base specialist; and no change to a person's Nextcloud,
+// since every such change asks every time (nextcloudtools).
 var cannot = []string{
 	"Start on anything but the triggers above: not when an email arrives, a web page changes, a note is edited, a calendar event comes up or a message arrives elsewhere. Offer a schedule that checks for it instead.",
 	"Run more often than once a minute, at a given second, or only once: a schedule repeats. For a single run, the user can save it and press Run now on the Automations page.",
@@ -45,7 +46,7 @@ var cannot = []string{
 	"Post to another service or change anything outside this app, except through the tools of apps the user connected.",
 	"Read a web page in full: reading a page asks the user first, and nobody is there to ask. It can search the web.",
 	"Change or delete existing notes, documents or folders. It can keep each result as a new note in a notebook (save_results_to_notebook).",
-	"Use Nextcloud files.",
+	"Change anything in the user's Nextcloud: write or bin a file, or add, change or delete a contact, a calendar event or a note. Each such change asks the user every time, and nobody is there. It can read their Nextcloud files, contacts, calendars and notes, if the automation lets its tools act without asking.",
 	"Chain steps that depend on each other, run a step only under a condition, or do something after a failure: an automation is one task.",
 }
 

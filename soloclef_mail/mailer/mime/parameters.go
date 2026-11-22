@@ -25,8 +25,8 @@ func foldContentType(subtype, boundary string) string {
 //
 // email.utils.encode_rfc2231 is percent-encoding with nothing in the safe set,
 // over urllib's always-safe letters, digits and "_.-~". A client that cannot
-// read RFC 2231 shows the encoded text as the filename, which is the price
-// Python pays here too -- and matching it matters more than improving it,
+// read RFC 2231 shows the encoded text as the filename. That price is paid
+// on purpose: a filename spelt one way for every recipient matters more,
 // because a licence file saved under a different name is a support ticket.
 func foldContentDisposition(filename string) string {
 	const name = "Content-Disposition: attachment; "

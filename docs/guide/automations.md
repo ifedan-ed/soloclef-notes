@@ -36,7 +36,10 @@ more tasks and put them in order with the arrows. Each task also has:
   the automation's model for this one task.
 
 Your connected mailboxes, Google Drive, Nextcloud and MCP servers are
-available to every task.
+available to every task. A task can read your Nextcloud files, contacts,
+calendars and notes (for example, "each morning, list today's events"), but
+never changes them: every such change needs your approval, and nobody is
+there to give it.
 
 Run without asking for approvals is on by default. With it off, anything the
 assistant would need your approval for is refused, and the task may not
@@ -89,7 +92,7 @@ A task can search and read your connected mailboxes and their attachments,
 as described in [Email](email.md#what-the-assistant-can-do). Point the task
 at a mailbox with @, or ask for mail in its words.
 
-A task can also draft a message from a Stalwart mailbox. The run never sends
+A task can also draft a message from a JMAP mailbox. The run never sends
 it. The draft waits on the Drafts waiting page for up to 24 hours, and you are
 notified that it is there. That page is the only place a draft from an
 automation can be sent. See

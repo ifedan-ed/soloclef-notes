@@ -9,8 +9,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // DetailRoute serves GET /api/v1/podcasts/{podcast_id}: one podcast, with its
@@ -23,7 +23,7 @@ type DetailRoute struct {
 
 // Register adds the operation. The path parameter is a string, here and in
 // every route of this package, so that a value that is not a number is
-// answered with this tier's own envelope (internal/requestnumber) rather
+// answered with the API's own envelope (internal/requestnumber) rather
 // than with Huma's.
 func (r DetailRoute) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
@@ -67,5 +67,5 @@ func (r DetailRoute) serve(ctx huma.Context) {
 		answer.fail("the podcast could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

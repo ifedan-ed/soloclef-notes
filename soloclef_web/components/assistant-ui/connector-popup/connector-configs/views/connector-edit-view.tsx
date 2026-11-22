@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { ArrowLeft, Info, RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { setConnectorEnabledMutationAtom } from "@/atoms/connectors/connector-mutation.atoms";
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { PeriodicSyncConfig } from "../../components/periodic-sync-config";
 import { VisionLLMConfig } from "../../components/vision-llm-config";
 import { EnabledSwitch } from "../../enablement/enabled-switch";
-import { getConnectorDisplayName } from "../../tabs/all-connectors-tab";
+import { connectorDisplayName as getConnectorDisplayName } from "../../utils/connector-search";
 import { getConnectorConfigComponent } from "../index";
 import { editViewActions } from "./edit-view-actions";
 
@@ -50,7 +50,6 @@ interface ConnectorEditViewProps {
 	onEnableVisionLlmChange: (enabled: boolean) => void;
 	onSave: () => void;
 	onDisconnect: () => void;
-	onBack: () => void;
 	onQuickIndex?: () => void;
 	onConfigChange?: (config: Record<string, unknown>) => void;
 	onNameChange?: (name: string) => void;
@@ -70,7 +69,6 @@ export const ConnectorEditView: FC<ConnectorEditViewProps> = ({
 	onEnableVisionLlmChange,
 	onSave,
 	onDisconnect,
-	onBack,
 	onQuickIndex,
 	onConfigChange,
 	onNameChange,
@@ -228,16 +226,7 @@ export const ConnectorEditView: FC<ConnectorEditViewProps> = ({
 					isScrolled && "shadow-sm"
 				)}
 			>
-				{/* Back button */}
-				<Button
-					variant="ghost"
-					type="button"
-					onClick={onBack}
-					className="mb-6 h-auto w-fit justify-start gap-2 px-0 py-0 text-xs text-muted-foreground hover:bg-transparent hover:text-accent-foreground sm:text-sm"
-				>
-					<ArrowLeft data-icon="inline-start" />
-					Back to connectors
-				</Button>
+				{/* No Back: the view sits in a sheet, whose close returns to the page. */}
 
 				{/* Connector header */}
 				<div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 mb-6">

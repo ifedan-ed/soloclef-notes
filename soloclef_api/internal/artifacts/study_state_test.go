@@ -4,13 +4,13 @@ import (
 	"net/http"
 	"testing"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // rendered is a state as the JSON the web app is sent.
-func rendered(t *testing.T, state interface{ render() *pythonjson.Object }) string {
+func rendered(t *testing.T, state interface{ render() *wirejson.Object }) string {
 	t.Helper()
-	body, err := pythonjson.Marshal(state.render())
+	body, err := wirejson.Marshal(state.render())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func rendered(t *testing.T, state interface{ render() *pythonjson.Object }) stri
 // stored is a value as it comes back out of the jsonb column.
 func stored(t *testing.T, text string) any {
 	t.Helper()
-	value, err := pythonjson.Decode([]byte(text))
+	value, err := wirejson.Decode([]byte(text))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,8 +13,8 @@ import (
 // lists, because a queue is several Redis lists and reading only the bare name
 // would under-report.
 //
-// It is the one number `celery_heavy` never had: a fifth podcast request used
-// to wait with nothing reporting that it was waiting.
+// Without it a request that waits behind others waits with nothing reporting
+// that it is waiting.
 func Depths(ctx context.Context, rdb redis.UniversalClient, wanted []string) (map[string]int64, error) {
 	pipe := rdb.Pipeline()
 	lengths := make(map[string][]*redis.IntCmd, len(wanted))

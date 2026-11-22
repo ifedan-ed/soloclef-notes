@@ -1,10 +1,14 @@
-import { DRAW_FIGURE_TOOL, parseFigureCard } from "@/features/figures/figure-card";
 import { ADD_SOURCES_TOOL, parseAddSourcesCard } from "@/features/add-sources/add-sources-card";
+import { DRAW_FIGURE_TOOL, parseFigureCard } from "@/features/figures/figure-card";
 import {
 	DRAFT_EMAIL_TOOL,
 	parseDraftCardPayload,
 } from "@/features/mail-draft-confirm/lib/draft-card-payload";
-import { PAGE_READER_TOOL, parsePageReaderCard } from "@/features/page-reader/page-reader-card";
+import {
+	NEXTCLOUD_PIM_TOOLS,
+	parseNextcloudCard,
+} from "@/features/nextcloud-pim/nextcloud-pim-card";
+import { parsePageReaderCard, readsPages } from "@/features/page-reader/page-reader-card";
 import {
 	type ActivityData,
 	type ActivityJournal,
@@ -69,7 +73,7 @@ export function isBodyTool(part: TracePartLike, bodyToolNames: ReadonlySet<strin
 	// The page reader has a card only for a finished call that read back as
 	// one. Waiting for approval, running, or failed as a whole, it is a step
 	// in the trace like any other process tool.
-	if (part.toolName === PAGE_READER_TOOL) return parsePageReaderCard(part.result) !== null;
+	if (readsPages(part.toolName)) return parsePageReaderCard(part.result) !== null;
 	// A drafted email has its card once the call has ended with a draft;
 	// while it runs, or when it failed, it is a step like any other.
 	if (part.toolName === DRAFT_EMAIL_TOOL) return parseDraftCardPayload(part.result) !== null;
@@ -80,6 +84,9 @@ export function isBodyTool(part: TracePartLike, bodyToolNames: ReadonlySet<strin
 	// Sources added have their card once the call has ended with its list;
 	// waiting for approval or running, it is a step like any other.
 	if (part.toolName === ADD_SOURCES_TOOL) return parseAddSourcesCard(part.result) !== null;
+	// A Nextcloud contact, event or note has its card once the call ended
+	// with one; waiting for approval, running or failed, it is a step.
+	if (NEXTCLOUD_PIM_TOOLS.includes(part.toolName)) return parseNextcloudCard(part.result) !== null;
 	if (part.toolName !== "save_artifact") return true;
 	if (typeof part.result !== "object" || part.result === null) return false;
 	const result = part.result as Record<string, unknown>;

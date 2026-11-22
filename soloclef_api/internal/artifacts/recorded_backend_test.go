@@ -146,8 +146,8 @@ func TestARowRecordedLocalIsRefusedWhenTheDirectoryWasNotGiven(t *testing.T) {
 	}
 }
 
-// A name that is no backend at all (a corrupt row, a backend a later Python
-// tier adds first) is refused out loud, with both real stores right there.
+// A name that is no backend at all (a corrupt row, a backend added by a
+// later writer) is refused out loud, with both real stores right there.
 func TestARowRecordedInAnUnknownBackendIsRefused(t *testing.T) {
 	for _, recorded := range []string{"gcs", "", "LOCAL", "local "} {
 		t.Run("recorded as "+recorded, func(t *testing.T) {
@@ -174,8 +174,8 @@ func TestARowRecordedInAnUnknownBackendIsRefused(t *testing.T) {
 }
 
 // A slide's narration follows the slide's own record, and a slide written
-// before the backend was recorded is looked for in the configured backend --
-// where the Python tier looks -- and nowhere else.
+// before the backend was recorded is looked for in the configured backend
+// and nowhere else.
 func TestASlidesNarrationIsReadFromTheBackendTheSlideRecorded(t *testing.T) {
 	onDisk := bytesOf(48_000)
 	inBucket := bytes.Repeat([]byte("narration in the bucket "), 500)

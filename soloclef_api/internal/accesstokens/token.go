@@ -3,7 +3,7 @@ package accesstokens
 import (
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // BuildList renders the list route's list[PATRead] in PATRead's field order and
@@ -11,13 +11,13 @@ import (
 func BuildList(tokens []Token) []any {
 	rendered := make([]any, 0, len(tokens))
 	for _, token := range tokens {
-		entry := pythonjson.NewObject()
+		entry := wirejson.NewObject()
 		entry.Set("id", token.ID)
 		entry.Set("label", token.Label)
 		entry.Set("prefix", token.Prefix)
 		entry.Set("expires_at", momentOrNil(token.ExpiresAt))
 		entry.Set("last_used_at", momentOrNil(token.LastUsedAt))
-		entry.Set("created_at", pythonjson.PydanticDateTime(token.CreatedAt))
+		entry.Set("created_at", wirejson.DateTimeZ(token.CreatedAt))
 		rendered = append(rendered, entry)
 	}
 	return rendered
@@ -27,5 +27,5 @@ func momentOrNil(value *time.Time) any {
 	if value == nil {
 		return nil
 	}
-	return pythonjson.PydanticDateTime(*value)
+	return wirejson.DateTimeZ(*value)
 }

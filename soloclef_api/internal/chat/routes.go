@@ -25,7 +25,7 @@ import (
 // again" (regenerate.go) and the model menu's two (models.go).
 //
 // The four that read a body (the turn, the resume, the regenerate and the
-// model choice) are buffered by the tier's body reader before the route
+// model choice) are buffered by the API's body reader before the route
 // runs, so cmd/api lists those pairs in `withBodies`.
 type Routes struct {
 	Service *Service
@@ -44,6 +44,7 @@ func (r Routes) Register(api huma.API) {
 		{"chat-stop", http.MethodPost, StopPath, "Stop the turn running on a thread", r.stop},
 		{"chat-turn-status", http.MethodGet, StatusPath, "Whether a turn is running on a thread", r.status},
 		{"chat-pending", http.MethodGet, PendingPath, "The actions of a paused turn that wait for a decision", r.pending},
+		{"chat-pending-preview", http.MethodGet, PreviewPath, "What a waiting action will change, for its card", r.preview},
 	} {
 		serve := route.serve
 		huma.Register(api, huma.Operation{
@@ -133,7 +134,7 @@ func (r Routes) turn(ctx huma.Context) {
 	// every later read and write of this turn is confined to.
 	turn := Turn{
 		ThreadID: thread.ID, UserID: thread.UserID,
-		Scope: request.Scope, PreferredTool: request.PreferredTool,
+		Scope:       request.Scope,
 		DocumentIDs: request.DocumentIDs, FolderIDs: request.FolderIDs,
 		DisabledTools: request.DisabledTools, TimeZone: request.TimeZone,
 	}
@@ -189,7 +190,7 @@ func (r Routes) turn(ctx huma.Context) {
 	turnID := s.newTurnID(thread.ID)
 	// The message that opens the turn is marked with the turn, so that the
 	// turn can be found in the loop's conversation again (regenerate.go).
-	question := model.Message{Role: model.RoleUser, Content: built.Preface + request.Query, Mark: markOf(turnID, turn.PreferredTool)}
+	question := model.Message{Role: model.RoleUser, Content: request.Query, Mark: markOf(turnID)}
 	input := []model.Message{question}
 	if !known {
 		// The loop has no transcript of this thread: it predates this

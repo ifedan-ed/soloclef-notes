@@ -281,7 +281,7 @@ type InsertRefreshTokenParams struct {
 	CreatedAt      time.Time
 }
 
-// created_at is the tier's clock, the one every expiry beside it is
+// created_at is the API's clock, the one every expiry beside it is
 // computed from: the devices list dates a device's last use by it.
 // sso_proved_at is when single sign-on last proved the sign-in (NULL for a
 // password sign-in); a refresh copies it forward with the rest.
@@ -435,7 +435,7 @@ type RecordSignInParams struct {
 }
 
 // The moment of the sign-in, and the stronger hash when the stored one was
-// made with weaker settings than this tier's (passwords.go). A NULL
+// made with weaker settings than the API's (passwords.go). A NULL
 // `rehashed` keeps the stored hash.
 func (q *Queries) RecordSignIn(ctx context.Context, arg RecordSignInParams) error {
 	_, err := q.db.Exec(ctx, recordSignIn, arg.SignedInAt, arg.Rehashed, arg.UserID)

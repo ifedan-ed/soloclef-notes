@@ -5,12 +5,13 @@ and Nextcloud, your mailboxes, web search with Exa or Tavily, and MCP
 servers. They are under Settings, Connectors. Each connection is yours alone,
 and is used by all your notebooks, chats and automations.
 
-The page shows a card for each kind. Your connectors, on the left, lists the
-ones you have; pick one to open its settings. Some cards depend on the
-server: Nextcloud only appears when the server has one, and Google Drive says
-when it isn't set up.
+The page groups them: Files (Google Drive and Nextcloud), Mail, Web search
+(Exa and Tavily) and MCP servers. Each card shows one line of status and one
+action; a connected card is marked Connected. Search at the top finds a
+connector by name. Cards that depend on the server, such as Google Drive or
+Nextcloud, appear only when the server has them set up.
 
-Google Drive, Nextcloud and Email (IMAP) connections have an Enabled switch.
+Google Drive, Nextcloud and mail connections have an Enabled switch.
 Switched off, a connection stays connected but nothing uses it, and it is
 marked Off. Disconnect, in a connection's settings, removes it. Files you
 already added from it stay in your library.
@@ -50,32 +51,61 @@ from a notebook, as described in
 Files from Nextcloud are copied once and don't stay in sync. When you ask,
 the chat can also create files in your Nextcloud or move them to its bin.
 
+The same connection lets the chat work with your contacts, your calendars
+and the notes of the Notes app (if it is installed on your Nextcloud):
+
+- Contacts: find people by name, email address, phone number or
+  organisation; read one; add one; change one.
+- Calendars: list them; read the events of a day, a week or any range;
+  search events by title; read one; add, change and delete an event. Times
+  are shown in your own time zone. A repeating event is listed occurrence by
+  occurrence, and a change or deletion says whether it is for that occurrence
+  only or every occurrence; the chat asks you when you didn't say.
+- Notes: find notes by their title or text; read one; write one; change its
+  title, category or text, or add text at its end.
+
+Reading runs without asking, unless you marked the tool Ask first under Settings,
+Agent permissions. Every change to a contact, an event or a note always
+waits for you on a card that shows what will change, each field as it is
+now and as it will be, read from your Nextcloud at that moment. Approve or
+Reject it there. A change is made only to the version you saw: if the item
+was changed in Nextcloud meanwhile, nothing is changed and the chat says so.
+Nothing is deleted except an event you approved deleting; there is no tool
+that deletes a contact or a note.
+
 ## Email
 
-Email (IMAP) and Stalwart (JMAP) add mailboxes for the assistant to read. See
+Mail adds mailboxes, by JMAP, IMAP or Microsoft sign-in, for the assistant
+to read. See
 [Email](email.md).
 
-## Exa and Tavily
+## Exa, Tavily and Browserbase
 
-Exa and Tavily are web search services you use with your own API key.
+Exa and Tavily are web search services, and Browserbase is a cloud browser
+for pages drawn by JavaScript. The server decides, for each, whose key it is
+used with. Where the card says Provided by this server, it is the server's
+key: there is nothing to connect, and the key is not shown.
 
-1. Open the Exa or Tavily card. Get a key from Exa, or from Tavily, links to
-   the provider's key page.
+Otherwise you use your own key:
+
+1. Open the card. Get a key from Exa, Tavily or Browserbase, links to the
+   provider's key page. Browserbase also asks for your project id.
 2. Paste the key and choose Connect. The key is checked with the provider
    before it is saved.
 
 The card then shows only the key's last characters. Replace key swaps it, and
 Disconnect deletes it.
 
-Once connected, the research box in a notebook can search with it, and so can
-the chat's Tools menu and your automations. Searches run on your key, so
-their cost is on your account with that service.
+Once connected, the research box in a notebook can search with Exa or Tavily,
+and so can the chat (switch it in its Tools menu) and your automations; the
+chat can open pages in Browserbase. Your own key's cost is on your account
+with that service.
 
 ## MCP servers
 
 An MCP server gives the chat and your automations more tools: another app's
-search, records or actions. Choose Add MCP server on the MCPs card and fill
-in:
+search, records or actions. You can bring any MCP server; its tools join the
+chat's Tools menu. Choose Add MCP server and fill in:
 
 - Name and Server URL.
 - Transport: Streamable HTTP, which most servers use, or SSE, only if the
@@ -106,9 +136,9 @@ Local MCP servers that run as a program on your computer are not supported.
 
 The chat uses a server's tools when you ask about what it holds, and cites
 each result with a chip naming the app and the tool. In the chat's + menu,
-MCP connectors lists your servers, and Manage tools lets you switch single
-tools off. Every tool runs without asking unless you mark it Ask first under
-Settings, Agent permissions (see
+MCP connectors lists your servers, and the Tools menu beside it has a switch
+for each server and for each of its tools. Every tool runs without asking
+unless you mark it Ask first under Settings, Agent permissions (see
 [Chat and citations](chat-and-citations.md#ask-first)).
 
 A server an administrator adds must be on the site's list of allowed hosts.

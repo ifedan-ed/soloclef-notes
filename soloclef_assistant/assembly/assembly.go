@@ -33,50 +33,26 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
-// pick is one entry of the composer's Tools menu: a source the person can
-// choose for a message.
-type pick struct {
-	// label is the name the person saw; tool is what the model calls.
-	label string
-	tool  string
-	// provider is set for a source that needs the account's own key.
-	provider websearch.Provider
-}
-
-// picks are the sources a message may name in "preferred_tool". Each is one
-// tool: Exa and Tavily are separate accounts, and PubMed, arXiv and the
-// preprint servers are separate literatures. None stands in for another.
-//
-// The platform scrapers the menu once listed (Reddit, TikTok and the rest)
-// are cut from the product, and a request naming one is refused by name
-// rather than answered with some other tool.
-var picks = map[string]pick{
-	"exa":       {label: "Exa", tool: websearch.Exa.ToolName(), provider: websearch.Exa},
-	"tavily":    {label: "Tavily", tool: websearch.Tavily.ToolName(), provider: websearch.Tavily},
-	"pubmed":    {label: "PubMed", tool: academic.PubMedTool},
-	"arxiv":     {label: "arXiv", tool: academic.ArxivTool},
-	"preprints": {label: "bioRxiv and medRxiv", tool: academic.PreprintTool},
-}
-
-// Turn is what a turn's agent is built from: who is asking, where, and what
-// they chose for this message. It is saved while a turn waits for approval
-// so the resumed turn is built from the same choices.
+// Turn is what a turn's agent is built from: who is asking, where, and
+// which tools they have switched off. It is saved while a turn waits for
+// approval so the resumed turn is built from the same choices.
 type Turn struct {
 	ThreadID int64 `json:"thread_id"`
 	// UserID is the account the turn runs for: the thread's owner, taken
 	// from the request's principal. A resumed turn sets it again from the
 	// thread the gate answered, so the saved value never decides access.
 	UserID string `json:"user_id"`
-	// Scope is the retrieval scope: documents, web or all.
+	// Scope is the retrieval scope: documents, web or all. Only an
+	// unattended turn reads it (Build says why a chat does not).
 	Scope string `json:"scope"`
-	// PreferredTool is the Tools menu pick, or "".
-	PreferredTool string `json:"preferred_tool,omitempty"`
 	// DocumentIDs and FolderIDs are the sources mentioned with @.
 	DocumentIDs []int64 `json:"document_ids,omitempty"`
 	FolderIDs   []int64 `json:"folder_ids,omitempty"`
 	// DisabledTools are the tools the person switched off in the
-	// composer's tool list (Menu): any tool a turn could be offered, the
-	// connected ones included.
+	// composer's tools menu (Menu): any tool a turn could be offered, the
+	// connected ones included. The menu is chosen once and kept, not per
+	// message: every tool not named here is offered, and the model decides
+	// which a question needs.
 	DisabledTools []string `json:"disabled_tools,omitempty"`
 	// TimeZone is the IANA zone of the person's device, as the chat request
 	// said it (checked there), or "". It is saved with a paused turn so the
@@ -111,37 +87,26 @@ type Unattended struct {
 	NotebookID int64
 }
 
-// switchable are the tools the composer's tool list offers to switch off,
-// in the order it shows them: GET /agent/tools answers exactly this, and
-// Build leaves out exactly the ones a turn names. It is every tool of the
-// chat's own except the artifact specialist, which the prompt's own
-// <artifacts> block describes and is not a thing to switch.
-var switchable = []Switchable{
-	{Name: documents.ToolName, Description: "Search your documents and notes"},
-	{Name: addsources.ToolName, Description: "Add papers and web pages to the notebook's sources"},
-	{Name: websearch.Exa.ToolName(), Description: "Search the web with Exa, when you have connected it"},
-	{Name: websearch.Tavily.ToolName(), Description: "Search the web with Tavily, when you have connected it"},
-	{Name: academic.PubMedTool, Description: "Search PubMed, with full text from PubMed Central"},
-	{Name: academic.ArxivTool, Description: "Search arXiv"},
-	{Name: academic.PreprintTool, Description: "Search bioRxiv and medRxiv preprints"},
-	{Name: pagereader.ToolName, Description: "Read a web page in full, asking first"},
-	{Name: MemoryToolName, Description: "Remember durable facts and preferences between conversations"},
-	{Name: figuretool.ToolName, Description: "Draw charts and diagrams in answers"},
-}
-
-// Switchable is one tool the composer's tool list offers to switch off.
-type Switchable struct {
-	Name        string
-	Description string
-}
-
-// SwitchableTools is the list GET /agent/tools answers.
-func SwitchableTools() []Switchable { return append([]Switchable(nil), switchable...) }
-
-// IsPick reports whether name is one of the Tools menu's sources.
-func IsPick(name string) bool {
-	_, picked := picks[name]
-	return picked
+// ownTools are the chat's own tools as the composer's tools menu lists
+// them, in its order, each with the line it shows (tool_menu.go). The menu
+// lists one only where the deployment and the account have it (Menu), and
+// Build leaves out exactly the ones a turn names as switched off. The
+// artifact and knowledge-base specialists are not here: the prompt's own
+// blocks describe them, and they are how the chat makes and files things,
+// not sources to switch.
+var ownTools = []struct{ Name, Description string }{
+	{documents.ToolName, "Search your documents and notes"},
+	{addsources.ToolName, "Add papers and pages to a notebook's sources"},
+	{websearch.Exa.ToolName(), "Search the web with Exa"},
+	{websearch.Tavily.ToolName(), "Search the web with Tavily"},
+	{academic.PubMedTool, "Search PubMed, with full text from PubMed Central"},
+	{academic.ArxivTool, "Search arXiv"},
+	{academic.PreprintTool, "Search bioRxiv and medRxiv preprints"},
+	{pagereader.ToolName, "Read a web page in full"},
+	{pagereader.BrowserToolName, "Open a page that needs JavaScript in a browser"},
+	{MemoryToolName, "Remember facts and preferences between chats"},
+	{figuretool.ToolName, "Draw charts and diagrams in answers"},
+	{automationdrafts.ToolName, "Draft automations"},
 }
 
 // The retrieval scopes a turn may name.
@@ -173,9 +138,6 @@ type Built struct {
 	Chat model.Model
 	// Model is the name usage is recorded under.
 	Model string
-	// Preface is put before the person's message for the model: what they
-	// picked in the Tools menu. It is not saved in the message row.
-	Preface string
 	// Activities are the turn's own tools as the step display words them:
 	// the ones that exist only for this turn (an account's connected
 	// apps). Tools the package always has are described in activity.go.
@@ -291,13 +253,22 @@ type ArtifactMaker interface {
 	Check(chat model.Model) error
 }
 
+// Browser is the browser reader as a turn is offered it
+// (*browserbase.Reader in a deployment).
+type Browser interface {
+	// Available reports whether there is a Browserbase account for userID.
+	Available(ctx context.Context, userID string) (bool, error)
+	// Tool is the reader as offered to userID's turn.
+	Tool(userID string) tool.Tool
+}
+
 // Assembly is the production Assembler: the model, the tools and the
 // specialist a deployment has, put together per turn.
 //
 // Building per turn is deliberate. agent.New validates and fills two small
 // maps (tens of microseconds), so there is no compiled agent to cache, and
 // so nothing about a person (their account's model and keys, what they
-// trust, what they picked, the notebook they are in) can outlive the turn it
+// trust, what they switched off, the notebook they are in) can outlive the turn it
 // was read for.
 type Assembly struct {
 	// Models decides which model answers the turn's account.
@@ -311,6 +282,13 @@ type Assembly struct {
 	// Pages is the page reader: it fetches addresses the model chose, so
 	// it asks every time (tool.AlwaysAsk).
 	Pages tool.Tool
+	// Browser is the browser reader (pagereader/browserbase), for pages
+	// drawn by JavaScript. Optional: nil is a deployment with Browserbase
+	// switched off. A turn is offered it only when it has an account for
+	// the asker (always in server mode; their own in user mode); a turn
+	// without one is not offered it and its prompt does not mention it. It
+	// asks every time, as Pages does.
+	Browser Browser
 	// Connected are the account's connected apps.
 	Connected Connections
 	// Mail reads the account's connected mailboxes and Drive works with
@@ -384,6 +362,16 @@ func (a Assembly) Check() error {
 	if err := a.Pages.Validate(); err != nil {
 		return fmt.Errorf("chat: the page reader: %w", err)
 	}
+	if a.Browser != nil {
+		// Held for the page reader's reason, above.
+		browser := a.Browser.Tool("")
+		if browser.Approval != tool.AlwaysAsk {
+			return errors.New("chat: the browser reader does not ask every time")
+		}
+		if err := browser.Validate(); err != nil {
+			return fmt.Errorf("chat: the browser reader: %w", err)
+		}
+	}
 	if err := a.Models.Check(); err != nil {
 		return err
 	}
@@ -432,20 +420,18 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 		return Built{}, fmt.Errorf("chat: reading the turn's context: %w", err)
 	}
 	notebook := about.Notebook
+	attended := turn.Unattended == nil
 	// The sources this turn adds to its notebook, shared by the tool that
 	// adds them and the search that reads them.
 	joined := &documents.Joined{}
-	chosen, picked := picks[turn.PreferredTool]
 
 	var tools []tool.Tool
 	offered := map[string]bool{}
 	// A tool the person switched off is not offered, and so is not in the
 	// prompt either: every block of the prompt is written from `offered`.
-	// Any tool the composer's list shows can be switched off there (Menu),
-	// a mailbox's, Drive's or a connected app's as much as the chat's own:
-	// the list is how a person keeps a notebook chat to the tools they
-	// want, and what a turn is not offered costs no prompt. A name that is
-	// no tool of this turn switches nothing off.
+	// Any tool the composer's menu shows can be switched off there (Menu),
+	// a mailbox's, Drive's or a connected app's as much as the chat's own.
+	// A name that is no tool of this turn switches nothing off.
 	off := map[string]bool{}
 	for _, name := range turn.DisabledTools {
 		off[name] = true
@@ -459,11 +445,33 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 		return true
 	}
 
-	// The user's own documents, unless they limited this message to the
-	// web. A notebook chat always has them and has them confined: the
-	// limit is the server's, read a moment ago, and neither the request's
-	// scope nor a mention can widen it.
-	if turn.Scope != ScopeWeb || notebook != nil {
+	// Which kinds of tool the turn may have. A chat a person is present for
+	// has every tool the deployment and the account offer that the person
+	// has not switched off, in a notebook's chat as in any other, and the
+	// model decides which a question needs: the person chooses the tools
+	// once, in the composer's menu, and never per message (Daniel,
+	// 2026-11-22: "let the AI know about its tools and use them itself").
+	// The retrieval scope a chat request carries is therefore not read
+	// here. The composer has had no scope switch for a while, so the value
+	// is what a browser's cookie kept or what an installed phone build
+	// sends by default ("documents"), and either would hide tools the
+	// person has switched on. A notebook chat's sources stay confined by
+	// the search, not by withholding tools, and its block of the prompt
+	// says to answer from them first.
+	//
+	// An automation's run goes by its step's scope instead: its reach was
+	// chosen when it was made, and it is never widened by what the chat
+	// offers. In a notebook it reads the notebook alone.
+	documentsReach, outsideReach := true, true
+	if !attended {
+		documentsReach = turn.Scope != ScopeWeb || notebook != nil
+		outsideReach = turn.Scope != ScopeDocuments && notebook == nil
+	}
+
+	// The user's own documents. A notebook chat always has them and has
+	// them confined: the limit is the server's, read a moment ago, and
+	// neither the request nor a mention can widen it.
+	if documentsReach {
 		scope := documents.Scope{DocumentIDs: turn.DocumentIDs, FolderIDs: turn.FolderIDs}
 		if notebook != nil {
 			scope.Limited, scope.Limit, scope.Joined = true, notebook.DocumentIDs, joined
@@ -472,66 +480,44 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 	}
 
 	// Adding papers and pages to the notebook's sources, in a notebook's
-	// chat a person is present for. It is offered with a picked source too:
-	// "search PubMed and add the two best" is one request, and adding is
-	// not a source competing with the pick. What it adds joins the search
-	// above for the rest of this turn (joined), so a paper added is
-	// searchable as soon as it is indexed, not from the next message.
+	// chat a person is present for. What it adds joins the search above for
+	// the rest of this turn (joined), so a paper added is searchable as
+	// soon as it is indexed, not from the next message.
 	addingSources := false
-	if a.Sources != nil && notebook != nil && turn.Unattended == nil {
+	if a.Sources != nil && notebook != nil && attended {
 		addingSources = offer(addsources.Tool(a.Sources, turn.UserID, notebook.ID, turn.ThreadID, joined))
 	}
 
-	// Outside sources, when the turn may leave the documents. A notebook
-	// chat may not, whatever scope the request names (the composer's old
-	// scope switch survives in a cookie); the one exception is a tool the
-	// person picked for this message, which is them asking for it.
-	outside := turn.Scope != ScopeDocuments
-	if notebook != nil {
-		outside = picked
-	}
-	if outside {
-		// With a pick, only the picked source is offered: the person chose
-		// it, and a model given five sources will not reliably use the one
-		// it was asked to.
-		wanted := func(name string) bool { return !picked || chosen.tool == name }
+	// Outside sources: the account's keyed web searches, the scholarly
+	// indexes, and the readers of a page (the crawler and, where it is
+	// switched on, the browser). Each is a different source, and the
+	// prompt's <tools> block says what each is for.
+	outside := false
+	if outsideReach {
 		for _, provider := range []websearch.Provider{websearch.Exa, websearch.Tavily} {
-			if !wanted(provider.ToolName()) {
-				continue
-			}
 			connected, err := a.Web.Connected(ctx, turn.UserID, provider)
 			if err != nil {
 				return Built{}, fmt.Errorf("chat: reading the account's web search connections: %w", err)
 			}
-			if connected {
-				offer(a.Web.Tool(turn.UserID, provider))
+			if connected && offer(a.Web.Tool(turn.UserID, provider)) {
+				outside = true
 			}
 		}
-		for _, source := range a.Academic.Tools() {
-			if wanted(source.Name) {
-				offer(source)
-			}
-		}
-		// The page reader goes with the web and not with a pick: a person
-		// who picked PubMed asked for PubMed.
-		if !picked && notebook == nil {
-			offer(a.Pages)
-		}
-	}
-	// The scholarly sources in a notebook's chat with nothing picked
-	// (Daniel, 2026-11-14: a notebook chat searches PubMed without the
-	// pick). A notebook is research material, and the papers its sources
-	// lack are found here and added with add_sources; the sources stay
-	// what an answer is built from (the notebook block of the prompt says
-	// so). Only the keyless scholarly indexes come: web search runs on the
-	// account's own paid key, and the page reader is the web's, so both
-	// still wait for the person to pick them. Not in a run nobody watches
-	// (an automation), whose tools were chosen when it was made.
-	scholarly := false
-	if notebook != nil && !picked && turn.Unattended == nil {
 		for _, source := range a.Academic.Tools() {
 			if offer(source) {
-				scholarly = true
+				outside = true
+			}
+		}
+		if offer(a.Pages) {
+			outside = true
+		}
+		if a.Browser != nil {
+			available, err := a.Browser.Available(ctx, turn.UserID)
+			if err != nil {
+				return Built{}, fmt.Errorf("chat: reading the account's browser account: %w", err)
+			}
+			if available && offer(a.Browser.Tool(turn.UserID)) {
+				outside = true
 			}
 		}
 	}
@@ -552,93 +538,80 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 		offer(a.Memory.Tool(MemoryTarget{UserID: turn.UserID, Shown: about.UserMemory}))
 	}
 
-	// The account's mail and its Google Drive, where connected apps are
-	// offered. A notebook chat has them too (2026-11-13: the notebook chat
-	// is the only chat the apps have, and its Tools menu offers them): the
-	// notebook's sources stay its primary material, and notebookBlock tells
-	// the model these are for requests about the person's mail, files or
-	// apps. Only a picked source keeps them out, because the person asked
-	// for that source. Like every tool they run unless the person marked
-	// them "ask first". They are offered before the connected apps, so that
-	// an app with a tool of the same name is the one left out: the prompt
-	// describes these.
+	// The account's mail, its Google Drive and its Nextcloud, where
+	// connected. A notebook chat has them too: the notebook's sources stay
+	// its primary material, and notebookBlock tells the model these are for
+	// requests about the person's mail, files or apps. Like every tool they
+	// run unless the person marked them "ask first". They are offered
+	// before the connected apps, so that an app with a tool of the same
+	// name is the one left out: the prompt describes these.
 	mail, drive, cloud := false, false, false
-	if !picked {
-		for _, kind := range []struct {
-			tools      AccountTools
-			offered    *bool
-			what       string
-			activities map[string]Activity
-		}{
-			{a.Mail, &mail, "mailboxes", mailActivities},
-			{a.Drive, &drive, "Google Drive connection", driveActivities},
-			{a.Nextcloud, &cloud, "Nextcloud connection", nextcloudActivities},
-		} {
-			if kind.tools == nil {
-				continue
-			}
-			connected, err := kind.tools.Connected(ctx, turn.UserID)
-			if err != nil {
-				return Built{}, fmt.Errorf("chat: reading the account's %s: %w", kind.what, err)
-			}
-			if !connected {
-				continue
-			}
-			for _, t := range kind.tools.ForTurn(turn.UserID) {
-				if offer(t) {
-					activities[t.Name] = kind.activities[t.Name]
-					// The block of the prompt about a kind is written only
-					// when one of its tools is offered.
-					*kind.offered = true
-				}
+	for _, kind := range []struct {
+		tools      AccountTools
+		offered    *bool
+		what       string
+		activities map[string]Activity
+	}{
+		{a.Mail, &mail, "mailboxes", mailActivities},
+		{a.Drive, &drive, "Google Drive connection", driveActivities},
+		{a.Nextcloud, &cloud, "Nextcloud connection", nextcloudActivities},
+	} {
+		if kind.tools == nil {
+			continue
+		}
+		connected, err := kind.tools.Connected(ctx, turn.UserID)
+		if err != nil {
+			return Built{}, fmt.Errorf("chat: reading the account's %s: %w", kind.what, err)
+		}
+		if !connected {
+			continue
+		}
+		for _, t := range kind.tools.ForTurn(turn.UserID) {
+			if offer(t) {
+				activities[t.Name] = kind.activities[t.Name]
+				// The block of the prompt about a kind is written only
+				// when one of its tools is offered.
+				*kind.offered = true
 			}
 		}
 	}
 
-	// Connected apps, in every scope, the documents-only one included: like
-	// every tool they run unless the person marked them "ask first". (They
-	// used to be denied outright in the default scope, so they were never
-	// called at all.) A notebook chat has them as it has the mail, above; a
-	// picked source keeps them out.
+	// Connected apps, in every chat: like every tool they run unless the
+	// person marked them "ask first".
 	//
 	// What they cost a turn that does not use them is their definitions
 	// in the prompt. That is bounded by the person, not guessed at here:
-	// the composer lists each app's tools with a switch for the whole app
-	// (Menu), and a switched-off tool is not offered. Loading them lazily
-	// (a tool that reveals the rest) was weighed and not chosen: it adds a
-	// model round trip to every question that needs one, and the agent's
-	// tool list is fixed for a turn (agent.New), which is what lets a
-	// paused turn resume with the same tools.
-	release := func() {}
-	var apps ConnectedTools
+	// the composer's menu lists each app's tools with a switch for the
+	// whole app (Menu), and a switched-off tool is not offered. Loading
+	// them lazily (a tool that reveals the rest) was weighed and not
+	// chosen: it adds a model round trip to every question that needs one,
+	// and the agent's tool list is fixed for a turn (agent.New), which is
+	// what lets a paused turn resume with the same tools.
+	apps, err := a.Connected.ForTurn(ctx, turn.UserID)
+	if err != nil {
+		return Built{}, fmt.Errorf("chat: reading the account's connected apps: %w", err)
+	}
+	release := apps.Close
 	connected := 0
-	if !picked {
-		if apps, err = a.Connected.ForTurn(ctx, turn.UserID); err != nil {
-			return Built{}, fmt.Errorf("chat: reading the account's connected apps: %w", err)
+	for _, t := range apps.Tools() {
+		if offered[t.Name] {
+			// A connected app's tool with the name of one of the chat's
+			// own is left out: the chat's own is the one the prompt
+			// describes, and two tools of one name cannot both be offered.
+			continue
 		}
-		release = apps.Close
-		for _, t := range apps.Tools() {
-			if offered[t.Name] {
-				// A connected app's tool with the name of one of the
-				// chat's own is left out: the chat's own is the one the
-				// prompt describes, and two tools of one name cannot both
-				// be offered.
-				continue
-			}
-			app, _ := apps.App(t.Name)
-			// Each answer is numbered and cited like a web page.
-			if offer(citedApp(t, app)) {
-				activities[t.Name] = ConnectedActivity(app)
-				connected++
-			}
+		app, _ := apps.App(t.Name)
+		// Each answer is numbered and cited like a web page.
+		if offer(citedApp(t, app)) {
+			activities[t.Name] = ConnectedActivity(app)
+			connected++
 		}
 	}
 	// Drafting an automation, in a chat a person is present for: the draft
 	// is a card for them to create, and a run nobody watches has nobody to
-	// press Create. A picked source keeps it out like every tool not
-	// picked.
+	// press Create.
 	automations := ""
-	if a.Automations != nil && turn.Unattended == nil && !picked {
+	if a.Automations != nil && attended {
 		if offer(a.Automations.Tool(turn.UserID)) {
 			activities[automationdrafts.ToolName] = Activity{Kind: "automation.draft", Active: "Drafting an automation", Completed: "Drafted an automation for you to check", Category: "action", Icon: "workflow"}
 			automations = a.Automations.Prompt(automationdrafts.Here{TimeZone: turn.TimeZone})
@@ -647,9 +620,8 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 
 	// Figures in the answer (a chart, a diagram), in a chat a person reads:
 	// an automation's run is read as text (a notification, a mail), where a
-	// figure would be drawn for nobody. Offered whatever source was picked:
-	// a figure is not a source, it is how the answer is shown.
-	if turn.Unattended == nil {
+	// figure would be drawn for nobody.
+	if attended {
 		offer(figuretool.Tool())
 	}
 
@@ -667,7 +639,7 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 	// automation's step confined to a notebook) keeps its outputs in its
 	// run, as before; the notebook's Studio lists what was made there.
 	studio := int64(0)
-	if notebook != nil && turn.Unattended == nil {
+	if notebook != nil && attended {
 		studio = notebook.ID
 	}
 	if a.Artifacts != nil {
@@ -677,14 +649,13 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 		}
 		delegates, artifacts = []agent.Delegate{specialist}, a.Artifacts.Prompt()
 	}
-	// The knowledge-base specialist, in every chat but one with a source
-	// picked (the person asked for that source). In a notebook's chat it
+	// The knowledge-base specialist, in every chat. In a notebook's chat it
 	// files what it writes in the notebook and reads only what the chat may
 	// read. Its tools go by the turn's approval policy, as the main
 	// agent's do.
 	policy := a.policy(turn, apps)
 	knowledge := ""
-	if a.KnowledgeBase != nil && !picked {
+	if a.KnowledgeBase != nil {
 		writer, err := a.KnowledgeBase.Delegate(chat, KnowledgeOwner{
 			UserID: turn.UserID, ThreadID: turn.ThreadID, Store: a.Store, Notebook: notebook,
 			Policy: policy,
@@ -705,11 +676,11 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 		return fail(err)
 	}
 	system := systemPrompt(promptInput{
-		Brand: a.Brand, Today: a.Now().UTC(), Context: about, Picked: picked,
-		Documents: offered[documents.ToolName], Pages: offered[a.Pages.Name], Apps: connected > 0, Mail: mail, Drive: drive, Nextcloud: cloud, Offered: offered,
+		Brand: a.Brand, Today: a.Now().UTC(), Context: about,
+		Documents: offered[documents.ToolName], Apps: connected > 0, Mail: mail, Drive: drive, Nextcloud: cloud, Offered: offered, TimeZone: turn.TimeZone,
 		Figures:   offered[figuretool.ToolName],
 		Artifacts: artifacts, Memory: a.Memory, KnowledgeBase: knowledge, Automations: automations,
-		AddingSources: addingSources, Studio: studio != 0 && artifacts != "", Scholarly: scholarly,
+		AddingSources: addingSources, Studio: studio != 0 && artifacts != "", Outside: outside,
 	})
 	built, err := agent.New(agent.Config{
 		Model:            chat,
@@ -727,7 +698,7 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 		return fail(err)
 	}
 	return Built{
-		Agent: built, Chat: chat, Model: modelName, Preface: Preface(turn.PreferredTool, offered),
+		Agent: built, Chat: chat, Model: modelName,
 		Activities: activities, Close: release,
 		StopAsking: func(ctx context.Context, name string) error {
 			if turn.Unattended != nil {
@@ -799,36 +770,22 @@ func ConnectedActivity(app string) Activity {
 	return a
 }
 
-// Preface is the note put before the person's message when they picked a
-// source. A pick that cannot be honoured is said, not hidden: the model is
-// told to tell them, so the answer does not quietly come from elsewhere.
-func Preface(preferred string, offered map[string]bool) string {
-	chosen, picked := picks[preferred]
-	if !picked {
-		return ""
-	}
-	if !offered[chosen.tool] {
-		return "<tool_preference>\nFor this message the user chose the " + chosen.label + " tool, but it is not connected for their account. Tell them so in one sentence, and that it is set up in the account's connections. Then answer as best you can from what you do have.\n</tool_preference>\n\n"
-	}
-	return "<tool_preference>\nFor this message the user chose the " + chosen.label + " tool. Use " + chosen.tool + " to gather what the request needs before answering, even if another source could also work. If it finds nothing, say so, then answer as best you can.\n</tool_preference>\n\n"
-}
-
 type promptInput struct {
 	Brand string
 	Today time.Time
 	// Context is what the database says about the turn: the account's
 	// instructions, the asker, the memory, the notebook.
 	Context TurnContext
-	// Picked says the person picked a tool for this message.
-	Picked bool
-	// Documents, Pages, Apps, Mail, Drive and Nextcloud say which kinds of
-	// tool the turn has.
+	// Documents, Apps, Mail, Drive and Nextcloud say which kinds of tool
+	// the turn has; Offered names every tool it has.
 	Documents bool
-	Pages     bool
 	Apps      bool
 	Mail      bool
 	Drive     bool
 	Nextcloud bool
+	// TimeZone is the IANA zone of the person's device, or "" when the
+	// turn does not know it: the zone the calendar tools are told to use.
+	TimeZone string
 	// Figures says draw_figure is offered.
 	Figures bool
 	Offered map[string]bool
@@ -848,17 +805,23 @@ type promptInput struct {
 	// Studio.
 	AddingSources bool
 	Studio        bool
-	// Scholarly says a notebook's chat has the scholarly searches without
-	// a pick.
-	Scholarly bool
+	// Outside says the turn has a source outside the account's own
+	// documents: a web or scholarly search, or a page reader.
+	Outside bool
+}
+
+// zoneLine tells the model whose time zone a time is in. A turn that does
+// not know the person's zone says so, and points at the one place that
+// names a zone the person chose: their calendars' own.
+func zoneLine(zone string) string {
+	if zone == "" {
+		return "The user's time zone is not known here: use the time zone of their calendar (list_nextcloud_calendars), or ask them."
+	}
+	return "The user's time zone (from their device): " + zone + "."
 }
 
 // maxInstructionChars bounds the account's own instructions in the prompt.
 const maxInstructionChars = 4000
-
-// pagesPrompt tells the model what reading a page is: a request to an
-// address, which the person may have asked to approve each time.
-const pagesPrompt = "You can read web pages the user points at, or that a search found and the answer needs in full. Reading a page sends a request to its address: read a page when the answer needs it, not to browse."
 
 // systemPrompt builds the main agent's system prompt for one turn. It is
 // sent with every model call and stored nowhere, so today's date is today's,
@@ -877,24 +840,13 @@ Persist until the task is done or you are genuinely blocked.
 	if in.Documents {
 		b.WriteString(`<grounding>
 For any factual or informational question, search the user's documents with search_knowledge_base before answering, and answer from the passages it returns. Search again with different words when the first results do not answer the question.
-If the documents do not hold enough to answer, say so plainly and ask: "Would you like me to answer from my general knowledge instead?" Answer from general knowledge only after a clear yes, and say that you are doing so.
+` + groundingFallback(in.Outside) + `
 This does not apply to casual conversation, questions about this conversation, or rewriting and formatting text the user gave you.
 </grounding>
 
 `)
 	}
-	var sources []string
-	for _, name := range []string{websearch.Exa.ToolName(), websearch.Tavily.ToolName(), academic.PubMedTool, academic.ArxivTool, academic.PreprintTool} {
-		if in.Offered[name] {
-			sources = append(sources, name)
-		}
-	}
-	if len(sources) > 0 {
-		b.WriteString("<outside_sources>\nThis message may also use: " + strings.Join(sources, ", ") + ". Each is a different source; use the one that fits the question, and say which kind of source a claim rests on when it matters (a preprint is not peer reviewed).\n</outside_sources>\n\n")
-	}
-	if in.Pages {
-		b.WriteString("<reading_pages>\n" + pagesPrompt + "\n</reading_pages>\n\n")
-	}
+	b.WriteString(toolsBlock(in.Offered))
 	if in.Apps {
 		b.WriteString("<connected_apps>\nSome of your tools belong to apps the user connected. Use one when the request is about that app's data or needs its action. A call is shown to the user for approval first only if they asked for that tool to be: call the tool directly, and do not ask for permission in prose first.\n</connected_apps>\n\n")
 	}
@@ -905,7 +857,7 @@ This does not apply to casual conversation, questions about this conversation, o
 		b.WriteString("<google_drive>\n" + drivePrompt + "\n</google_drive>\n\n")
 	}
 	if in.Nextcloud {
-		b.WriteString("<nextcloud>\n" + nextcloudPrompt + "\n</nextcloud>\n\n")
+		b.WriteString("<nextcloud>\n" + nextcloudPrompt + "\n" + zoneLine(in.TimeZone) + "\n</nextcloud>\n\n")
 	}
 	if in.Figures {
 		b.WriteString("<figures>\n" + figuretool.Guidance + "\n</figures>\n\n")
@@ -924,8 +876,8 @@ This does not apply to casual conversation, questions about this conversation, o
 	}
 	b.WriteString(personBlock(in.Context, in.Memory))
 	b.WriteString(notebookBlock(in.Context.Notebook, notebookAbilities{
-		pickedTool: in.Picked, connected: in.Apps || in.Mail || in.Drive || in.Nextcloud,
-		addsSources: in.AddingSources, studio: in.Studio, scholarly: in.Scholarly,
+		connected:   in.Apps || in.Mail || in.Drive || in.Nextcloud,
+		addsSources: in.AddingSources, studio: in.Studio, outside: in.Outside,
 	}))
 	if in.Context.Citations {
 		b.WriteString(`<citations>

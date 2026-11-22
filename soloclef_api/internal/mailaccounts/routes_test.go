@@ -2,6 +2,7 @@ package mailaccounts
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -148,11 +149,24 @@ func TestAnAccountsMailboxes(t *testing.T) {
 	if status != http.StatusCreated || json.Unmarshal([]byte(answered), &added) != nil || added.ID == "" {
 		t.Fatalf("adding answered %d %s", status, answered)
 	}
-	// The defaults: port 993, TLS on; and the nine fields, no password.
+	// The defaults: port 993, TLS on; the add signed in, which is its
+	// first passed test; and no password.
 	if added.Port != 993 || !added.UseTLS || added.Label != "Work" || added.Auth != "password" || added.CreatedAt == nil ||
-		*added.CreatedAt != "2026-11-12T09:00:00.000000+00:00" {
+		*added.CreatedAt != "2026-11-12T09:00:00.000000+00:00" || added.LastTestedAt == nil ||
+		*added.LastTestedAt != "2026-11-12T09:00:00Z" || added.LastTestError != nil || len(s.mail.seen) != 1 {
 		t.Errorf("added %+v", added)
 	}
+
+	t.Run("a mailbox that does not sign in is not stored", func(t *testing.T) {
+		before := s.accounts(alice)
+		status, answered := s.as(alice, http.MethodPost, AccountsPath, mailbox("Wrong", "wrong"))
+		if status != http.StatusBadRequest || !strings.Contains(answered, "refused the sign-in") {
+			t.Errorf("a wrong password answered %d %s", status, answered)
+		}
+		if after := s.accounts(alice); after != before {
+			t.Error("a mailbox that did not sign in was stored")
+		}
+	})
 
 	t.Run("the password is stored sealed, in the form every stored credential has", func(t *testing.T) {
 		raw := s.accounts(alice)
@@ -173,6 +187,7 @@ func TestAnAccountsMailboxes(t *testing.T) {
 
 	t.Run("the other account sees, tests and removes nothing of hers", func(t *testing.T) {
 		before := s.accounts(alice)
+		signIns := len(s.mail.seen)
 		if _, his := s.as(bob, http.MethodGet, AccountsPath, ""); his != "[]" {
 			t.Errorf("his list is %s", his)
 		}
@@ -182,7 +197,7 @@ func TestAnAccountsMailboxes(t *testing.T) {
 		if status, _ := s.as(bob, http.MethodDelete, accountPath(added.ID), ""); status != http.StatusNotFound {
 			t.Errorf("his removal of her mailbox answered %d", status)
 		}
-		if len(s.mail.seen) != 0 {
+		if len(s.mail.seen) != signIns {
 			t.Error("her stored password was used for him")
 		}
 		if after := s.accounts(alice); after != before {
@@ -198,6 +213,40 @@ func TestAnAccountsMailboxes(t *testing.T) {
 		used := s.mail.seen[len(s.mail.seen)-1]
 		if used.Password != "fake-right-password" || used.Host != "imap.example.test" || used.Port != 993 || !used.UseTLS {
 			t.Errorf("signed in with %+v", used)
+		}
+	})
+
+	t.Run("a saved mailbox's last test is kept, failure and pass", func(t *testing.T) {
+		// The password is changed at the server: the stored one now fails.
+		sealed, err := storedtoken.Seal(secretKey, "deleted-at-the-server", time.Now(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.pool.Exec(context.Background(), `UPDATE search_source_connectors
+			SET config = jsonb_set(config, '{accounts,0,app_password}', to_jsonb($1::text)) WHERE user_id = $2
+			AND connector_type = 'EMAIL_IMAP_CONNECTOR'`, sealed, alice); err != nil {
+			t.Fatal(err)
+		}
+		if status, answered := s.as(alice, http.MethodPost, testPath(added.ID), ""); status != http.StatusOK || !strings.Contains(answered, `"status":"error"`) {
+			t.Fatalf("answered %d %s", status, answered)
+		}
+		_, listed := s.as(alice, http.MethodGet, AccountsPath, "")
+		if !strings.Contains(listed, `"last_tested_at":"2026-11-12T09:00:00Z","last_test_error":"The mail server refused the sign-in: NO"`) {
+			t.Fatalf("after a failed test: %s", listed)
+		}
+		if strings.Count(s.accounts(alice), `"id"`) != 1 {
+			t.Fatalf("the record was not changed in place: %s", s.accounts(alice))
+		}
+		// The right password again: a pass clears the failure.
+		sealed, _ = storedtoken.Seal(secretKey, "fake-right-password", time.Now(), rand.Reader)
+		if _, err := s.pool.Exec(context.Background(), `UPDATE search_source_connectors
+			SET config = jsonb_set(config, '{accounts,0,app_password}', to_jsonb($1::text)) WHERE user_id = $2
+			AND connector_type = 'EMAIL_IMAP_CONNECTOR'`, sealed, alice); err != nil {
+			t.Fatal(err)
+		}
+		s.as(alice, http.MethodPost, testPath(added.ID), "")
+		if _, listed := s.as(alice, http.MethodGet, AccountsPath, ""); !strings.Contains(listed, `"last_test_error":null`) {
+			t.Fatalf("after a passed test: %s", listed)
 		}
 	})
 

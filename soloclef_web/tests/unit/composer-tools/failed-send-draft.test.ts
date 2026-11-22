@@ -3,22 +3,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { draftToRestore } from "@/features/composer-tools/failed-send-draft";
 
-test("a failed send puts its text and tool back in an empty composer", () => {
-	assert.deepEqual(
-		draftToRestore({ isEmpty: true, tool: null }, { text: "summarise HFNC", tool: "pubmed" }),
-		{ text: "summarise HFNC", tool: "pubmed" }
-	);
+test("a failed send puts its text back in an empty composer", () => {
+	assert.deepEqual(draftToRestore({ isEmpty: true }, { text: "summarise HFNC" }), {
+		text: "summarise HFNC",
+	});
 });
 
-test("text typed since the failure is never overwritten; a newer tool pick wins", () => {
-	assert.deepEqual(
-		draftToRestore({ isEmpty: false, tool: "arxiv" }, { text: "old", tool: "pubmed" }),
-		{ text: null, tool: "arxiv" }
-	);
-	assert.deepEqual(
-		draftToRestore({ isEmpty: false, tool: null }, { text: "old", tool: "pubmed" }),
-		{ text: null, tool: "pubmed" }
-	);
+test("text typed since the failure is never overwritten", () => {
+	assert.deepEqual(draftToRestore({ isEmpty: false }, { text: "old" }), { text: null });
 });
 
 test("the engine hands the draft back on every send that never reached the server", () => {

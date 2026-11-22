@@ -8,22 +8,20 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_chunker/recursive"
 )
 
-// Every want below is what chunk_text_hybrid returned for the same input in
-// the backend container, with EMBEDDING_TOKENIZER unset -- so chonkie's
+// Every want below is a recorded cut for the same input, sized with chonkie's
 // character tokenizer, which recursive.Characters reproduces and which needs
 // no vocabulary file. Nothing here is written by hand.
 //
-// Two things in this list changed on 2026-11-10 and are worth looking at
-// twice, because the Go side used to do something else:
+// Two things in this list are worth looking at twice:
 //
-//   - A chunk is no longer stripped. Python tests whether a piece is blank
-//     and drops it if it is; a piece that survives keeps the whitespace it
-//     was cut with. So "Intro line.\n" is the chunk, not "Intro line.".
-//   - A table is no longer emitted whole. Its rows are packed with the
+//   - A chunk is not stripped. A piece is tested for being blank and
+//     dropped if it is; a piece that survives keeps the whitespace it was
+//     cut with. So "Intro line.\n" is the chunk, not "Intro line.".
+//   - A table is not emitted whole. Its rows are packed with the
 //     header repeated, and its labelled caption and notes are carried onto
 //     the chunk -- which is why the caption case below has the caption text
 //     twice: once as the prose above the table, once on the table chunk.
-func TestTheChunksArePythonsChunks(t *testing.T) {
+func TestTheChunksAreTheRecordedChunks(t *testing.T) {
 	cases := []struct {
 		name string
 		text string
@@ -194,12 +192,12 @@ func TestTheChunksArePythonsChunks(t *testing.T) {
 				t.Fatalf("Chunks: %v", err)
 			}
 			if len(got) != len(tc.want) {
-				t.Fatalf("got %d chunks %q, Python's %d %q",
+				t.Fatalf("got %d chunks %q, recorded %d %q",
 					len(got), got, len(tc.want), tc.want)
 			}
 			for i := range got {
 				if got[i] != tc.want[i] {
-					t.Errorf("chunk %d = %q, Python's = %q", i, got[i], tc.want[i])
+					t.Errorf("chunk %d = %q, recorded = %q", i, got[i], tc.want[i])
 				}
 			}
 		})

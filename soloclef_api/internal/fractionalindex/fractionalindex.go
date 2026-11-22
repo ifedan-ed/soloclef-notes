@@ -1,33 +1,26 @@
-// Package fractionalindex is the `fractional_indexing` library's
-// `generate_key_between`, which is where a folder's `position` comes from.
+// Package fractionalindex is the fractional-indexing algorithm's
+// `generate_key_between` (as the `fractional_indexing` library, 0.1.3, CC0,
+// writes it), which is where a folder's `position` comes from.
 //
-// It is a mirror of a third-party library rather than of Soloclef's own code,
-// and it is here for the same reason internal/pythonjson is: the keys it
-// produces are in the response and in the column, so a key that differs by one
-// character is a different answer and a different row. Every value below was
-// taken from the library's own source (fractional_indexing 0.1.3, CC0) and
-// then compared against that library running in this deployment's own backend
-// image, function by function (testdata/library_answers.json).
+// It follows that library exactly because the folder positions already
+// stored were made by it: a key between two stored ones has to sort between
+// them as they were generated, and a key that differs by one character is a
+// different row. testdata/library_answers.json holds the library's own
+// answers for a grid of ends, function by function.
 //
 // What a reader will want to know first: the algorithm is total only for the
 // keys it has itself produced. Asked for a key before a malformed one, or
-// between two in the wrong order, the library *raises* — and
-// app/routes/folders_routes.py wraps that in `except Exception`, so a reorder
-// carrying a position a client made up is a sanitised 500 on both tiers. Those
-// cases are errors here for exactly that reason; the messages differ from
-// Python's and nothing can see them, because neither tier puts them in a
-// response.
+// between two in the wrong order, it refuses, so a reorder carrying a
+// position a client made up is a sanitised 500. The errors below say which
+// refusal it was, for the log; no response carries their words.
 //
 // # Why it works in runes and not in bytes
 //
-// Python indexes and slices a `str` by code point, and the library's whole
-// arithmetic is indexing and slicing. Written on bytes, this package answered
-// a key where the library raises — `generate_key_between(None, "aé")` came
-// back `"a\xc3"` here and raises `ValueError` there, and `("a0", "bé")` came
-// back `"a1"` where the library refuses the key outright, because `"bé"` is
-// two characters to Python and three bytes to Go. Both were found by the
-// captured answers below rather than reasoned about, and they are why every
-// function here takes a `[]rune`.
+// The algorithm indexes and slices a key by code point. Written on bytes, it
+// would answer a key where it should refuse — `generate_key_between(nil,
+// "aé")` would come back `"a\xc3"`, and `("a0", "bé")` `"a1"` where the key
+// is refused outright, because `"bé"` is two characters and three bytes.
+// That is why every function here takes a `[]rune`.
 package fractionalindex
 
 import "errors"
@@ -39,9 +32,8 @@ const digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 const zero = '0'
 
-// The library's own FIError, one per place it raises, plus the two Python
-// exceptions its own code lets through. They are separate values so a test can
-// say which refusal it provoked; no response ever carries one.
+// One error per place the algorithm refuses. They are separate values so a
+// test can say which refusal it provoked; no response ever carries one.
 var (
 	ErrOutOfOrder      = errors.New("fractionalindex: the keys are not in order")
 	ErrTrailingZero    = errors.New("fractionalindex: a key ends in the zero digit")
@@ -189,8 +181,8 @@ func smallestInteger() []rune {
 	return key
 }
 
-// compare orders two keys by code point, which is what Python's `<` does for
-// a `str`.
+// compare orders two keys by code point, the order the keys were generated
+// for.
 func compare(left, right []rune) int {
 	for index := 0; index < len(left) && index < len(right); index++ {
 		switch {

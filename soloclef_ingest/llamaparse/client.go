@@ -48,8 +48,8 @@ type Config struct {
 
 var tiers = map[string]bool{"fast": true, "cost_effective": true, "agentic": true, "agentic_plus": true}
 
-// extensions are LlamaParse's supported document types, as the Python tier
-// listed them from its documentation, less the formats read in Go.
+// extensions are LlamaParse's supported document types, from its
+// documentation, less the formats read in Go.
 var extensions = map[string]bool{
 	".pdf": true, ".docx": true, ".doc": true, ".xlsx": true, ".xls": true, ".pptx": true,
 	".ppt": true, ".docm": true, ".dot": true, ".dotm": true, ".pptm": true, ".pot": true,
@@ -99,8 +99,8 @@ func New(config Config) (*Client, error) {
 	case config.MaxResponseBytes <= 0:
 		return nil, errors.New("llamaparse: MaxResponseBytes is required")
 	}
-	// Tier and version only. The Python tier also sent OCR languages
-	// ["en"], which told the service a French or Yoruba scan was English.
+	// Tier and version only. No OCR languages: ["en"] would tell the service
+	// a French or Yoruba scan was English.
 	configuration, err := json.Marshal(map[string]string{"tier": config.Tier, "version": config.Version})
 	if err != nil {
 		return nil, err
@@ -194,7 +194,7 @@ type jobReply struct {
 }
 
 // waitUntilCompleted polls the job's status alone. The pages are asked for
-// once, afterwards: the Python tier asked for them on every poll.
+// once, afterwards, rather than on every poll.
 func (c *Client) waitUntilCompleted(ctx context.Context, jobID string) error {
 	for {
 		var reply jobReply

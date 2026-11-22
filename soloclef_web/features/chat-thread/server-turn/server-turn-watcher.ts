@@ -6,8 +6,7 @@ import type { ServerTurnStatus } from "./turn-status-api";
  * starting and ending (`chats`), which triggers an immediate check, as do the
  * tab becoming visible and a 409 from the backend. The poll stays for what
  * the stream does not report: a turn passing into "cancelling" while it saves
- * its partial answer. Hidden tabs do not poll. Documented in
- * custom/docs/chat-turns.md.
+ * its partial answer. Hidden tabs do not poll.
  */
 export const SERVER_TURN_POLL_MS = 4_000;
 

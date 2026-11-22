@@ -4,16 +4,12 @@
 // nothing more.
 //
 // Origin: PedsHub Tools' Go writer (tools-go internal/ooxml and
-// internal/ooxml/pptx, same owner), which writes what python-pptx 1.0.2
-// writes, part for part, and embeds python-pptx's default template. Tools
-// had to match python-pptx byte for byte because it replaced a Python
-// renderer and proved itself against it; Soloclef replaces nothing that
-// way, so the Python quirks are gone: a value out of range is clamped by
-// the caller, not raised as a Python ValueError; there are no charts,
-// tables or pictures; shape names say what each shape is ("Bullet 2"), so
-// a layout finding can be read; the template carries no printer settings,
-// no thumbnail and no python-pptx author; and the shapes refer to no theme
-// effect, so LibreOffice draws no shadow (Tools' "shadow fix", applied to
+// internal/ooxml/pptx, same owner), and the default template python-pptx
+// ships. What differs from that writer: a value out of range is clamped by
+// the caller; there are no charts, tables or pictures; shape names say what
+// each shape is ("Bullet 2"), so a layout finding can be read; the template
+// carries no printer settings, no thumbnail and no author; and the shapes
+// refer to no theme effect, so LibreOffice draws no shadow (applied to
 // lines as well).
 package pptx
 

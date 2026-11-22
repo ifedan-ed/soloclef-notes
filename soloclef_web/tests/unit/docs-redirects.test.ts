@@ -149,9 +149,7 @@ test("every icon a page names is in the docs icon whitelist", () => {
 
 test("the docs never name the upstream product, and name ours through BrandName", () => {
 	for (const file of pages) {
-		// A setting's name in code (`SOLOCLEF_PUBLIC_URL`) is an identifier that
-		// keeps the upstream spelling on purpose, not the product's name.
-		const text = pageText(file).replace(/`[A-Z][A-Z0-9_]*`/g, "``");
+		const text = pageText(file);
 		assert.doesNotMatch(text, /surf\s?sense/i, `${file} mentions the upstream name`);
 		assert.doesNotMatch(text, new RegExp(brand.name), `${file} hardcodes the product name`);
 	}

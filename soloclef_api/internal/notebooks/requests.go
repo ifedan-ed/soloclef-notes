@@ -4,9 +4,9 @@ import (
 	"strings"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/trimspace"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The two bodies, each read in its model's field order with
@@ -35,8 +35,8 @@ func withoutNUL(failures []errorenvelope.Failure, fields map[string]*string, ord
 }
 
 // decoded is the first step of every reader: the body as an object, or the
-// one model-level failure FastAPI reports instead.
-func decoded(contentType string, body []byte) (*pythonjson.Object, []errorenvelope.Failure, error) {
+// one model-level failure the error envelope reports instead.
+func decoded(contentType string, body []byte) (*wirejson.Object, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(contentType, body)
 	if err != nil {
 		return nil, nil, err
@@ -53,15 +53,15 @@ type notebookCreation struct {
 	Icon  *string
 }
 
-// readNotebookCreation validates NotebookCreate:
+// readNotebookCreation validates a new notebook's body:
 //
-//	title: str = Field(default="Untitled notebook", max_length=200)
-//	icon: str | None = Field(default=None, max_length=16)
+//	title  text, at most 200 characters; "Untitled notebook" when absent
+//	icon   text or null, at most 16 characters; null when absent
 //
-// with a validator on `title` that strips it and puts the default back when
-// nothing is left. The length is checked *before* the validator runs, so 200
-// letters inside two spaces is refused although what would be stored fits;
-// and the icon has no validator, so "  " is stored as two spaces.
+// The title is then stripped, and the default put back when nothing is
+// left. The length is checked *before* the strip, so 200 letters inside two
+// spaces is refused although what would be stored fits; and the icon is not
+// stripped, so "  " is stored as two spaces.
 func readNotebookCreation(contentType string, body []byte) (notebookCreation, []errorenvelope.Failure, error) {
 	object, failures, err := decoded(contentType, body)
 	if err != nil || failures != nil {
@@ -75,7 +75,7 @@ func readNotebookCreation(contentType string, body []byte) (notebookCreation, []
 	}
 	// `value.strip() or "Untitled notebook"`. An absent title is the default
 	// already, which strips to itself.
-	title = pythontext.Strip(title)
+	title = trimspace.Strip(title)
 	if title == "" {
 		title = defaultTitle
 	}
@@ -89,11 +89,11 @@ type templateEdit struct {
 	Prompt      string
 }
 
-// readTemplateEdit validates ReportTemplateUpdate:
+// readTemplateEdit validates a report template edit's body:
 //
-//	title: str | None = Field(default=None, max_length=200)
-//	description: str | None = Field(default=None, max_length=500)
-//	prompt: str = Field(min_length=1, max_length=4000)
+//	title        text or null, at most 200 characters
+//	description  text or null, at most 500 characters
+//	prompt       text, 1 to 4000 characters, required
 //
 // The prompt's minimum is of what was sent, not of what is left after the
 // route strips it: three spaces pass, and the route then stores the seed's

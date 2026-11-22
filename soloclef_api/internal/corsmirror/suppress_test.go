@@ -51,9 +51,7 @@ func TestMiddlewareWritesTheHeadersForAHandlerThatOnlyWrites(t *testing.T) {
 	}
 }
 
-// A 500 the Python route would not have caught itself carries none. Measured
-// against the running tier: DELETE /api/v1/pats/2200000000 answers 500 with
-// no CORS headers there.
+// An uncaught 500 carries none, as DELETE /api/v1/pats/2200000000's does.
 func TestSuppressTakesTheHeadersOffAnUncaughtFailure(t *testing.T) {
 	header := answer(t, "https://notes.example.invalid", func(response http.ResponseWriter, request *http.Request) {
 		Suppress(request.Context())
@@ -71,21 +69,7 @@ func TestSuppressTakesTheHeadersOffAnUncaughtFailure(t *testing.T) {
 	}
 }
 
-// The delegate suppresses before forwarding so the upstream's headers are the
-// only ones, and allows again if the upstream could not be reached.
-func TestAllowPutsThemBackForTheTierThatAnswersInstead(t *testing.T) {
-	header := answer(t, "https://notes.example.invalid", func(response http.ResponseWriter, request *http.Request) {
-		Suppress(request.Context())
-		Allow(request.Context())
-		response.WriteHeader(http.StatusBadGateway)
-	})
-	if got := header.Get("Access-Control-Allow-Origin"); got != "https://notes.example.invalid" {
-		t.Errorf("Access-Control-Allow-Origin = %q after Allow", got)
-	}
-}
-
-// A request with no Origin gets none either way, suppressed or not, exactly as
-// Starlette serves it.
+// A request with no Origin gets none either way, suppressed or not.
 func TestNoOriginGetsNoHeaders(t *testing.T) {
 	for _, suppress := range []bool{false, true} {
 		header := answer(t, "", func(response http.ResponseWriter, request *http.Request) {

@@ -13,9 +13,8 @@ import (
 // becomes is sent with each model call and is not part of the stored
 // conversation, so a memory edited, a name changed or a source unticked is
 // in the very next message's prompt, and a long thread carries no old copy
-// of any of it. (The chat this replaces appended the memory block to the
-// stored conversation on every turn: a thread of forty turns carried forty
-// copies and paid for them on every call.)
+// of any of it. (Stored, the memory block would be one more copy per turn:
+// a thread of forty turns would carry forty and pay for them on every call.)
 type TurnContext struct {
 	// Instructions is the account's standing instructions for every chat.
 	Instructions string
@@ -142,7 +141,7 @@ func notebookBlock(notebook *Notebook, abilities notebookAbilities) string {
 	if notebook == nil {
 		return ""
 	}
-	pickedTool, connected := abilities.pickedTool, abilities.connected
+	connected := abilities.connected
 	var b strings.Builder
 	b.WriteString("<notebook_context>\n")
 	if notebook.Title != "" {
@@ -152,8 +151,8 @@ func notebookBlock(notebook *Notebook, abilities notebookAbilities) string {
 	}
 	if len(notebook.DocumentIDs) == 0 && len(notebook.SourceTitles) == 0 {
 		b.WriteString("The notebook has no enabled sources yet, so there is nothing to search: the search reaches the notebook's sources and nothing else. Unless you already said so in this conversation, say so briefly at the start of your answer, then offer next steps: adding files or websites as sources, or ticking sources already in the notebook.\n")
-		if abilities.scholarly && abilities.addsSources {
-			b.WriteString("You can also find papers on the question with your scholarly search tools and, when the user wants them, add them as sources with add_sources.\n")
+		if abilities.outside && abilities.addsSources {
+			b.WriteString("You can also find papers and pages on the question with your search tools and, when the user wants them, add them as sources with add_sources.\n")
 		}
 	} else {
 		b.WriteString("Answer from its enabled sources: they are your primary material. search_knowledge_base reaches only these; the user's other notebooks' sources and generated outputs are not available. Ground answers in them and cite them with [n]. ")
@@ -162,16 +161,20 @@ func notebookBlock(notebook *Notebook, abilities notebookAbilities) string {
 			// the person to add, one click each, the papers it had just
 			// found: it did not know it could.
 			b.WriteString("If the sources do not answer the question, say so; when you know the papers or pages that would, add them with add_sources, and otherwise suggest which to add.\n")
+		} else if abilities.outside {
+			b.WriteString("If the sources do not answer the question, say so and suggest adding sources.\n")
 		} else {
 			b.WriteString("If the sources do not answer the question, say so and suggest adding sources; do not offer to search the web.\n")
 		}
-		if pickedTool {
-			b.WriteString("Anything the tool the user picked for this message returns is from outside the notebook: say so when you use it.\n")
-		} else if abilities.scholarly {
+		if abilities.outside {
 			// Searching is for what the sources lack, not instead of them:
-			// a model offered PubMed beside the notebook reaches for it
-			// first unless it is told the order.
-			b.WriteString("Your scholarly search tools (PubMed and the preprint servers) reach outside the notebook. Search the notebook first; search them when the sources do not answer the question or the user asks for papers. Say when something comes from outside the notebook, and add the papers that answer the question with add_sources when you have it.\n")
+			// a model offered PubMed or the web beside the notebook reaches
+			// for them first unless it is told the order.
+			b.WriteString("Your search and page-reading tools reach outside the notebook. Search the notebook first; use them when the sources do not answer the question, or the user asks for papers or the web. Say when something comes from outside the notebook.")
+			if abilities.addsSources {
+				b.WriteString(" Add the papers and pages that answer the question with add_sources when you have them.")
+			}
+			b.WriteString("\n")
 		}
 		b.WriteString("Enabled sources:\n")
 		titles := notebook.SourceTitles
@@ -214,8 +217,6 @@ func notebookBlock(notebook *Notebook, abilities notebookAbilities) string {
 // notebookAbilities is what a notebook's chat can do besides searching its
 // sources, which its block of the prompt explains.
 type notebookAbilities struct {
-	// pickedTool says the person picked a source for this message.
-	pickedTool bool
 	// connected says the turn also has the person's own connections (mail,
 	// Drive, Nextcloud, connected apps): the model is told they are for
 	// requests about those, so the sources stay what a notebook question
@@ -225,6 +226,7 @@ type notebookAbilities struct {
 	addsSources bool
 	// studio says what the turn makes is listed in the notebook's Studio.
 	studio bool
-	// scholarly says the scholarly searches are offered with nothing picked.
-	scholarly bool
+	// outside says the turn has tools that reach outside the notebook: a
+	// web search, a scholarly search, or a page reader.
+	outside bool
 }

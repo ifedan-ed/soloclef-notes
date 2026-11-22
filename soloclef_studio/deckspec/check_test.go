@@ -98,9 +98,9 @@ func TestAVideoDeckIsNarratedPartByPart(t *testing.T) {
 	if _, err := Check(deck, options); err == nil || !strings.Contains(err.Error(), "slide 1 (title) has 0 narration passages and 2 parts") {
 		t.Errorf("unnarrated: %v", err)
 	}
-	// One passage per part, exactly: a passage over, a passage short (the
-	// parts the old check let come in evenly across the last one), and a
-	// slide that has it right.
+	// One passage per part, exactly: a passage over, a passage short (which
+	// would leave parts coming in evenly across the last one), and a slide
+	// that has it right.
 	deck.Slides[0].Narration = []string{"Welcome.", "Plants make food.", "One too many."}
 	deck.Slides[1].Narration = []string{"Two things go in."}
 	deck.Slides[2].Narration = []string{"Light first.", "Then water.", "Then ATP.", "And done."}

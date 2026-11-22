@@ -6,11 +6,13 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { NextIntlClientProvider } from "next-intl";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { groupMenuTools, type MenuToolEntry } from "@/features/composer-tools/tool-menu-groups";
+import { ComposerToolsDrawerBody } from "@/features/composer-tools/ui/composer-tools-drawer";
 import {
-	ComposerToolsMenu,
+	ComposerToolsButton,
 	ComposerToolsMenuItems,
 } from "@/features/composer-tools/ui/composer-tools-menu";
-import { PreferredToolChip } from "@/features/composer-tools/ui/preferred-tool-chip";
+import type { ComposerTools } from "@/features/composer-tools/use-composer-tools";
 
 const messages = JSON.parse(readFileSync(join(process.cwd(), "messages", "en.json"), "utf8"));
 
@@ -27,71 +29,31 @@ function render(element: ReactElement): string {
 }
 
 const noop = () => undefined;
-
-test("the Tools pill shows its label on desktop and only an icon when compact", () => {
-	const desktop = render(createElement(ComposerToolsMenu, { selected: null, onSelect: noop }));
-	assert.match(desktop, /aria-label="Pick a tool for the next message"/);
-	assert.match(desktop, />Tools</);
-
-	const compact = render(
-		createElement(ComposerToolsMenu, { selected: null, onSelect: noop, compact: true })
-	);
-	assert.doesNotMatch(compact, />Tools</);
-	assert.match(compact, /aria-label="Pick a tool for the next message"/);
+const entry = (name: string, group?: string, connector?: string): MenuToolEntry => ({
+	name,
+	description: name,
+	enabled_by_default: true,
+	...(group ? { group, connector } : {}),
 });
 
-test("the menu lists the literatures and checks the picked one", () => {
-	const html = render(
-		createElement(
-			DropdownMenuPrimitive.Root,
-			{ open: true },
-			createElement(
-				DropdownMenuPrimitive.Content,
-				null,
-				createElement(ComposerToolsMenuItems, { selected: "arxiv", onSelect: noop })
-			)
-		)
-	);
-	for (const name of ["PubMed", "arXiv", "bioRxiv and medRxiv"]) {
-		assert.match(html, new RegExp(`>${name}<`), name);
-	}
-	assert.match(html, /Use a tool for the next message/);
-	assert.equal(html.match(/lucide-check/g)?.length, 1);
-});
+// What GET /api/v1/agent/tools lists for an account with Exa connected, a
+// deployment with the browser, and one MCP server.
+const listed = [
+	"search_knowledge_base",
+	"add_sources",
+	"exa_web_search",
+	"pubmed_search",
+	"arxiv_search",
+	"preprint_search",
+	"web_crawl",
+	"browse_page",
+	"update_memory",
+	"draw_figure",
+	"create_automation",
+].map((name) => entry(name));
+listed.push(entry("lookup_ticket", "Tickets", "mcp"));
 
-test("the platform scrapers the product cut are not in the menu", () => {
-	// Every key connected, so nothing is hidden for want of one.
-	const html = menuHtml(new Set(["exa", "tavily"] as const));
-	for (const name of [
-		"Web",
-		"Google Search",
-		"YouTube",
-		"Reddit",
-		"Instagram",
-		"TikTok",
-		"Google Maps",
-		"Indeed",
-		"Amazon",
-		"Walmart",
-		"Browserbase",
-	]) {
-		assert.doesNotMatch(html, new RegExp(`>${name}<`), name);
-	}
-	assert.equal(html.match(/role="menuitem"/g)?.length, 5);
-});
-
-test("the chip names the forced tool and offers removal", () => {
-	const html = render(createElement(PreferredToolChip, { tool: "pubmed", onRemove: noop }));
-	assert.match(html, />PubMed</);
-	assert.match(html, /aria-label="Remove PubMed"/);
-	assert.match(html, /Your next message will use PubMed/);
-});
-
-test("no chip when no tool is picked", () => {
-	assert.equal(render(createElement(PreferredToolChip, { tool: null, onRemove: noop })), "");
-});
-
-function menuHtml(connected?: ReadonlySet<"exa" | "tavily">): string {
+function menuHtml(disabled: string[]): string {
 	return render(
 		createElement(
 			DropdownMenuPrimitive.Root,
@@ -99,43 +61,82 @@ function menuHtml(connected?: ReadonlySet<"exa" | "tavily">): string {
 			createElement(
 				DropdownMenuPrimitive.Content,
 				null,
-				createElement(ComposerToolsMenuItems, { selected: null, onSelect: noop, connected })
+				createElement(ComposerToolsMenuItems, {
+					menu: groupMenuTools(listed),
+					disabled: new Set(disabled),
+					onToggle: noop,
+					onToggleGroup: noop,
+					loading: false,
+				})
 			)
 		)
 	);
 }
 
-test("Exa and Tavily are listed only where the account has their key", () => {
-	const none = menuHtml();
-	for (const name of ["Exa", "Tavily"]) {
-		assert.doesNotMatch(none, new RegExp(`>${name}<`), name);
+test("the pill shows its label on desktop and only an icon when compact", () => {
+	const desktop = render(createElement(ComposerToolsButton, { compact: false }));
+	assert.match(desktop, /aria-label="Choose the assistant&#x27;s tools"/);
+	assert.match(desktop, />Tools</);
+	const compact = render(createElement(ComposerToolsButton, { compact: true }));
+	assert.doesNotMatch(compact, />Tools</);
+	assert.match(compact, /aria-label="Choose the assistant&#x27;s tools"/);
+});
+
+test("every tool is a switch, grouped, and several can be off at once", () => {
+	const html = menuHtml(["arxiv_search", "web_crawl"]);
+	for (const heading of [
+		"Your sources",
+		"Web",
+		"Research papers",
+		"Assistant",
+		"Your connections",
+	]) {
+		assert.match(html, new RegExp(`>${heading}<`), heading);
 	}
-
-	const some = menuHtml(new Set(["exa"] as const));
-	assert.match(some, />Exa</);
-	assert.doesNotMatch(some, />Tavily</);
-	// The web searches sit before the literatures.
-	assert.ok(some.indexOf(">Exa<") < some.indexOf(">PubMed<"));
-});
-
-test("the chip names a keyed tool too", () => {
-	const html = render(createElement(PreferredToolChip, { tool: "tavily", onRemove: noop }));
-	assert.match(html, />Tavily</);
-	assert.match(html, /Your next message will use Tavily/);
-});
-
-test("PubMed, arXiv and the preprint servers are three separate choices, offered without a key", () => {
-	// No connected set at all: these need no key, unlike Exa and Tavily.
-	const html = menuHtml();
-	for (const name of ["PubMed", "arXiv", "bioRxiv and medRxiv"]) {
+	for (const name of [
+		"Search PubMed",
+		"Open pages in a browser",
+		"Draw figure",
+		"Create automation",
+	]) {
 		assert.match(html, new RegExp(`>${name}<`), name);
 	}
-	assert.ok(html.indexOf(">PubMed<") < html.indexOf(">arXiv<"));
-	assert.ok(html.indexOf(">arXiv<") < html.indexOf(">bioRxiv and medRxiv<"));
+	// One checkbox item per own tool; the two switched off say so.
+	assert.equal(html.match(/role="menuitemcheckbox"/g)?.length, 11);
+	assert.equal(html.match(/role="menuitemcheckbox"[^>]*aria-checked="false"/g)?.length, 2);
+	// No "pick one for the next message" wording is left.
+	assert.doesNotMatch(html, /next message/i);
 });
 
-test("the chip names a literature by its own name", () => {
-	const html = render(createElement(PreferredToolChip, { tool: "preprints", onRemove: noop }));
-	assert.match(html, />bioRxiv and medRxiv</);
-	assert.match(html, /aria-label="Remove bioRxiv and medRxiv"/);
+test("a connection is one row with one switch", () => {
+	const html = menuHtml([]);
+	assert.match(html, />Tickets</);
+	assert.match(html, /aria-label="Tickets"/);
+});
+
+test("the phone's drawer lists the same switches, grouped the same way", () => {
+	const tools: ComposerTools = {
+		menu: groupMenuTools(listed),
+		disabled: new Set(["pubmed_search"]),
+		toggle: noop,
+		toggleGroup: noop,
+		loading: false,
+	};
+	const html = render(
+		createElement(ComposerToolsDrawerBody, { tools, openGroup: null, onOpenGroup: noop })
+	);
+	for (const heading of [
+		"Your sources",
+		"Web",
+		"Research papers",
+		"Assistant",
+		"Your connections",
+	]) {
+		assert.match(html, new RegExp(`>${heading}<`), heading);
+	}
+	assert.equal(html.match(/role="switch"/g)?.length, 12);
+	assert.match(
+		html,
+		/aria-label="Search PubMed"[^>]*aria-checked="false"|aria-checked="false"[^>]*aria-label="Search PubMed"/
+	);
 });

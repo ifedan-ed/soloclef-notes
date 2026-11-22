@@ -15,10 +15,10 @@ type tokenHeader struct {
 	KeyID *string
 }
 
-// readHeader mirrors PyJWS.get_unverified_header: three segments, a header that
+// readHeader reads a token's header unverified: three segments, a header that
 // is a JSON object, and a kid that is a string if it is there at all. It does
-// not insist on an alg — a token without one is refused by the algorithm check,
-// in those words, exactly as it is there.
+// not insist on an alg — a token without one is refused by the algorithm
+// check, in that check's words.
 func readHeader(token string) (tokenHeader, error) {
 	segments := strings.Split(token, ".")
 	if len(segments) != 3 {

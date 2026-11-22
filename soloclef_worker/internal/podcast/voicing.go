@@ -32,7 +32,7 @@ type Voicer interface {
 //
 // A file is written under a temporary name and renamed into place, so a
 // crash mid-write never leaves half a line in the cache for a later render
-// to use (the Python cache wrote in place).
+// to use.
 type voices struct {
 	speaker      Voicer
 	service      speech.Service

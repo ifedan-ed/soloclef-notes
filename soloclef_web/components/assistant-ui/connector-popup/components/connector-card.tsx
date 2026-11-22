@@ -1,168 +1,95 @@
 "use client";
 
-import { FileText } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { EnumConnectorName } from "@/contracts/enums/connector";
 import { getConnectorIcon } from "@/contracts/enums/connectorIcons";
 import { cn } from "@/lib/utils";
-import { useConnectorStatus } from "../hooks/use-connector-status";
-import { ConnectorStatusBadge } from "./connector-status-badge";
 
-interface ConnectorCardProps {
-	id: string;
+/**
+ * How a card's one status line reads: connected things carry a green dot so
+ * they are found at a glance, a connection that needs the person carries an
+ * amber one, and everything else is plain muted text.
+ */
+export type ConnectorCardTone = "connected" | "attention" | "busy" | "muted";
+
+export interface ConnectorCardProps {
 	title: string;
-	description: string;
-	connectorType?: string;
-	isConnected?: boolean;
-	isConnecting?: boolean;
-	documentCount?: number;
-	accountCount?: number;
-	connectorCount?: number;
-	isIndexing?: boolean;
-	/** Replaces the connected line (doc and account counts), e.g. the account name. */
-	statusText?: string;
-	onConnect?: () => void;
-	onManage?: () => void;
+	/** The connector type the icon is drawn from (getConnectorIcon). */
+	connectorType: string;
+	/** One short line under the name. */
+	status: string;
+	tone?: ConnectorCardTone;
+	/** The card's one action; none for a card with nothing to do (built in by the server). */
+	actionLabel?: string;
+	onAction?: () => void;
+	/** A connected card's action is quieter than a Connect. */
+	actionVariant?: "default" | "outline";
+	pending?: boolean;
+	/** Stable hook for the end-to-end tests. */
+	testId?: string;
+	/** Something the card shows below itself while it works, such as a sign-in in progress. */
+	children?: ReactNode;
 }
 
 /**
- * Format document count (e.g., "1.2k docs", "500 docs", "1.5M docs")
+ * One connector on the Connectors page: icon, name, one status line, one
+ * action. Every connector uses it, so the page reads as one list and a card
+ * never grows an explanation of its own (the action opens a dialog for that).
  */
-function formatDocumentCount(count: number | undefined): string {
-	if (count === undefined || count === 0) return "0 docs";
-	if (count < 1000) return `${count} docs`;
-	if (count < 1000000) {
-		const k = (count / 1000).toFixed(1);
-		return `${k.replace(/\.0$/, "")}k docs`;
-	}
-	const m = (count / 1000000).toFixed(1);
-	return `${m.replace(/\.0$/, "")}M docs`;
-}
-
 export const ConnectorCard: FC<ConnectorCardProps> = ({
 	title,
-	description,
 	connectorType,
-	isConnected = false,
-	isConnecting = false,
-	documentCount,
-	accountCount,
-	connectorCount,
-	isIndexing = false,
-	statusText,
-	onConnect,
-	onManage,
-}) => {
-	const isMCP = connectorType === EnumConnectorName.MCP_CONNECTOR;
-	// Get connector status
-	const { getConnectorStatus, isConnectorEnabled, getConnectorStatusMessage, shouldShowWarnings } =
-		useConnectorStatus();
-
-	const status = getConnectorStatus(connectorType);
-	const isEnabled = isConnectorEnabled(connectorType);
-	const statusMessage = getConnectorStatusMessage(connectorType);
-	const showWarnings = shouldShowWarnings();
-	// A card given nothing to do (Google Drive on a server without its
-	// OAuth client: onConnect is left out) shows its button disabled, not a
-	// Connect that does nothing when pressed.
-	const action = isConnected ? onManage : onConnect;
-
-	// Determine the status content to display
-	const getStatusContent = () => {
-		if (isConnected) {
-			// Don't show last indexed in overview tabs - only show in accounts list view
-			return null;
-		}
-
-		return description;
-	};
-
-	const cardContent = (
-		<div
-			className={cn(
-				"group relative flex items-center gap-4 p-4 rounded-xl text-left transition-all duration-200 w-full border",
-				status.status === "warning"
-					? "border-yellow-500/30 bg-slate-400/5 dark:bg-white/5 hover:bg-accent hover:text-accent-foreground"
-					: "border-border bg-slate-400/5 dark:bg-white/5 hover:bg-accent hover:text-accent-foreground"
-			)}
-		>
-			<div
-				className={cn(
-					"flex h-12 w-12 items-center justify-center rounded-lg transition-colors shrink-0 border",
-					status.status === "warning"
-						? "bg-yellow-500/10 border-yellow-500/20 bg-slate-400/5 dark:bg-white/5 border-slate-400/5 dark:border-white/5"
-						: "bg-slate-400/5 dark:bg-white/5 border-slate-400/5 dark:border-white/5"
-				)}
-			>
-				{connectorType ? (
-					getConnectorIcon(connectorType, "size-6")
-				) : (
-					<FileText className="size-6" />
-				)}
-			</div>
-			<div className="flex-1 min-w-0">
-				<div className="flex items-center gap-1.5">
-					<span className="text-[14px] font-semibold leading-tight truncate">{title}</span>
-					{showWarnings && status.status !== "active" && (
-						<ConnectorStatusBadge
-							status={status.status}
-							statusMessage={statusMessage}
-							className="flex-shrink-0"
-						/>
+	status,
+	tone = "muted",
+	actionLabel,
+	onAction,
+	actionVariant = tone === "connected" || tone === "attention" ? "outline" : "default",
+	pending = false,
+	testId,
+	children,
+}) => (
+	<div
+		data-testid={testId}
+		data-tone={tone}
+		className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-foreground/15"
+	>
+		<div className="flex items-center gap-3">
+			<span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40">
+				{getConnectorIcon(connectorType, "size-5")}
+			</span>
+			<div className="min-w-0 flex-1">
+				<p className="truncate text-sm font-medium leading-5">{title}</p>
+				<p
+					className={cn(
+						"flex min-w-0 items-center gap-1.5 text-xs leading-5",
+						tone === "attention" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
 					)}
-				</div>
-				{isIndexing ? (
-					<p className="text-[11px] text-primary mt-1 flex items-center gap-1.5">
-						<Spinner size="xs" />
-						Syncing
-					</p>
-				) : isConnected && statusText ? (
-					<p className="text-[10px] text-muted-foreground mt-1 truncate">{statusText}</p>
-				) : isConnected ? (
-					<p className="text-[10px] text-muted-foreground mt-1 flex items-center gap-1.5">
-						{isMCP && connectorCount !== undefined ? (
-							<span>
-								{connectorCount} {connectorCount === 1 ? "server" : "servers"}
-							</span>
-						) : (
-							<>
-								<span>{formatDocumentCount(documentCount)}</span>
-								{accountCount !== undefined && accountCount > 0 && (
-									<span className="text-muted-foreground/50">•</span>
-								)}
-								{accountCount !== undefined && accountCount > 0 && (
-									<span>
-										{accountCount} {accountCount === 1 ? "Account" : "Accounts"}
-									</span>
-								)}
-							</>
-						)}
-					</p>
-				) : (
-					<div className="text-[10px] text-muted-foreground mt-1">{getStatusContent()}</div>
-				)}
+				>
+					{tone === "connected" && (
+						<span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+					)}
+					{tone === "attention" && (
+						<span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+					)}
+					{tone === "busy" && <Spinner size="xs" className="shrink-0" />}
+					<span className="truncate">{status}</span>
+				</p>
 			</div>
-			<Button
-				size="sm"
-				variant={isConnected ? "secondary" : "default"}
-				className={cn(
-					"relative h-8 text-[11px] px-3 shrink-0 font-medium items-center justify-center",
-					isConnected &&
-						"bg-white text-slate-700 hover:bg-accent hover:text-accent-foreground border-0 shadow-xs dark:bg-secondary dark:text-secondary-foreground",
-					!isConnected && "shadow-xs"
-				)}
-				onClick={action}
-				disabled={isConnecting || !isEnabled || !action}
-			>
-				<span className={isConnecting ? "opacity-0" : ""}>
-					{!isEnabled ? "Unavailable" : isConnected ? "Manage" : connectorType ? "Connect" : "Add"}
-				</span>
-				{isConnecting && <Spinner size="xs" className="absolute" />}
-			</Button>
+			{actionLabel && (
+				<Button
+					type="button"
+					size="sm"
+					variant={actionVariant}
+					className="relative shrink-0"
+					onClick={onAction}
+					disabled={pending || !onAction}
+				>
+					<span className={pending ? "opacity-0" : ""}>{actionLabel}</span>
+					{pending && <Spinner size="xs" className="absolute" />}
+				</Button>
+			)}
 		</div>
-	);
-
-	return cardContent;
-};
+		{children}
+	</div>
+);

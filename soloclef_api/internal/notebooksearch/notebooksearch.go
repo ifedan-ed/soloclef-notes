@@ -17,27 +17,24 @@
 // The path is a literal, which ServeMux prefers to
 // `/notebooks/{notebook_id}`, so "search" is never read as a notebook's id.
 //
-// # What it does better than the Python
+// # How it searches
 //
-//   - **Notes are searched as documents are.** A note is a document now, so
-//     it is found by meaning as well as by its words; the Python matched
-//     notes by keyword only because they had no vectors.
-//   - **One search, not a second implementation.** The Python wrote its own
-//     hybrid query for this box, with its own arm sizes and fusion; a change
-//     to how the chat searches did not reach it.
+//   - **Notes are searched as documents are.** A note is a document, so it
+//     is found by meaning as well as by its words.
+//   - **One search, not a second implementation.** The box runs the chat's
+//     hybrid search, so a change to how the chat searches reaches it too.
 //   - **One statement reads the scope** (every notebook's documents, how
-//     each is reached, and the notebook's card), where the Python ran two
-//     for the links, one for notes and one more for the notebooks.
-//   - **Highlights are positions the clients can use.** Both apps slice the
-//     snippet as a JavaScript string, which counts UTF-16 units; the Python
-//     answered code-point offsets, so every highlight after an emoji or a
-//     rare CJK character was drawn one place early.
-//   - **A search that cannot run says so** with a 503. The Python answered
-//     keyword results alone when the embedding failed, which looked like
-//     "nothing else matches".
+//     each is reached, and the notebook's card).
+//   - **Highlights are UTF-16 offsets.** Both apps slice the snippet as a
+//     JavaScript string, which counts UTF-16 units; code-point offsets would
+//     draw every highlight after an emoji or a rare CJK character one place
+//     early.
+//   - **A search that cannot run says so** with a 503. Keyword results
+//     alone, when the embedding failed, would look like "nothing else
+//     matches".
 //   - **A passage found by meaning alone is shown only when it is close**
-//     (passages.go): the Python's line, 0.55 cosine similarity, and besides
-//     it only from the search's three best documents.
+//     (passages.go): 0.55 cosine similarity or more, and only from the
+//     search's three best documents.
 package notebooksearch
 
 import (

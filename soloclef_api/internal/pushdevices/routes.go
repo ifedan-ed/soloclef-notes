@@ -62,12 +62,9 @@
 // (`soloclef-api app-versions`). Both are kept as sent, and a value of the
 // wrong shape is a 422 naming the field.
 //
-// What is better than the Python: the kinds offered are only the events
-// something sends (mentions, invites and credits went with comments,
-// workspaces and billing; the chat's answer and approval pushes were never
-// sent), quiet hours are in the person's own time zone, and a write that
-// cannot be read is refused with a 422 that says which field, instead of a
-// pydantic dump.
+// The kinds offered are only the events something sends, quiet hours are in
+// the person's own time zone, and a write that cannot be read is refused
+// with a 422 that says which field.
 package pushdevices
 
 import (
@@ -481,7 +478,7 @@ func (r Routes) readPreferences(ctx huma.Context, userID string) {
 
 // savePreferences changes what the request names and keeps the rest: the
 // kinds it names, and the quiet hours when it names them (null switches
-// them off). A kind this tier does not know is refused, not stored: it
+// them off). A kind the server does not know is refused, not stored: it
 // would never be read. A span that cannot mean one thing (a time that is
 // not "HH:MM", start equal to end, a zone the time zone database does not
 // know) is refused, not guessed at.

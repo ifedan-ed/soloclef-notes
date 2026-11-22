@@ -19,13 +19,12 @@
 // not an error. So a removal that failed partway is finished by running it
 // again, and nothing is ever left that no row points at.
 //
-// # Better than the Python job
+// # Nothing left behind
 //
-// The Python folder job deleted the chunk rows and left every vector in the
-// vector store, and deleted an artifact's document while its files went
-// with the cascade, leaving them in the bucket for good. Both are removed
-// here, and so is a video's narration, which only its artifact's metadata
-// names (slideAudioOf).
+// Deleting a document's rows is not the whole of removing it: its vectors
+// live in the vector store, and an artifact's files live in the bucket where
+// no cascade reaches them. Both are removed here, and so is a video's
+// narration, which only its artifact's metadata names (slideAudioOf).
 package documentremoval
 
 import (

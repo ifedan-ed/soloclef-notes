@@ -8,8 +8,8 @@ import (
 
 // Which failure a refusal is depends on which command was refused, which is
 // why the conversation is driven one step at a time rather than handed to a
-// helper: smtplib tells SMTPSenderRefused from SMTPRecipientsRefused from
-// SMTPResponseException by the step it was on, and the queue retries them
+// helper: a refused sender, a refused recipient and any other refusal are
+// told apart by the step the conversation was on, and the queue retries them
 // differently. A recipient refused with 5xx is the only permanent one of the
 // three, and reporting our own refused sender as a rejected recipient would
 // tell someone their address is bad when the fault is ours.

@@ -9,9 +9,8 @@ import (
 )
 
 // The collection's shape. These are constants and not settings because they
-// are one measured design (custom/docs/vector-store.md, and the Python app's
-// app/vector_store/collection.py, which built the live collection the same
-// way): changing one means rebuilding the collection, and
+// are one measured design, the one the live collection was built with:
+// changing one means rebuilding the collection, and
 // a collection is rebuilt by a reindex, not by editing an environment.
 const (
 	// Cosine, because the embedding models used are trained for it.

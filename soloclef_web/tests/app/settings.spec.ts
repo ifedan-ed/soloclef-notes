@@ -170,7 +170,7 @@ test.describe("Settings", () => {
 			await openSection(page, "api-key");
 			const box = page.getByTestId("api-access-switch");
 			await expect(box).toBeVisible();
-			await expect(box).toContainText(/your API keys can read and change everything/);
+			await expect(box).toContainText(/API keys can read and change everything/);
 			const toggle = box.getByRole("switch");
 			await toggle.click();
 			await expect
@@ -274,6 +274,37 @@ test.describe("Settings", () => {
 		await expectNoOverflow(page, "connectors search");
 		await page.getByRole("button", { name: "Clear search" }).click();
 		await expect(search).toHaveValue("");
+	});
+
+	test("connectors: Mail is one card whose dialog adds JMAP or IMAP mailboxes", async ({
+		page,
+	}) => {
+		await openSection(page, "connectors");
+		const card = page.getByTestId("mail-connector-card");
+		await expect(card).toBeVisible();
+		// No separate IMAP or JMAP card, and no mail server's name anywhere.
+		await expect(page.getByText(/Stalwart|Email \(IMAP\)/)).toHaveCount(0);
+		await card.getByRole("button").click();
+		const dialog = page.getByTestId("mail-dialog");
+		await expect(dialog).toBeVisible();
+		// The add form, or the list with Add mailbox when one is connected.
+		const add = dialog.getByRole("button", { name: "Add mailbox" });
+		if (await add.isVisible()) await add.click();
+		const form = dialog.getByTestId("add-mailbox-form");
+		await expect(form.getByLabel("Server address")).toBeVisible();
+		await expect(form.getByLabel("Port")).toHaveCount(0);
+		await form.getByRole("radio", { name: "IMAP" }).click();
+		await expect(form.getByLabel("IMAP server")).toBeVisible();
+		await expect(form.getByLabel("Port")).toHaveValue("993");
+		await expect(form.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+		await expectNoOverflow(page, "connectors: add mailbox");
+	});
+
+	test("connectors: Add MCP server opens the server form in a sheet", async ({ page }) => {
+		await openSection(page, "connectors");
+		await page.getByTestId("add-mcp-server").click();
+		await expect(page.getByTestId("connector-sheet")).toBeVisible();
+		await expectNoOverflow(page, "connectors: add MCP server");
 	});
 
 	// Prompts are one person's own: there is no community to share them with.

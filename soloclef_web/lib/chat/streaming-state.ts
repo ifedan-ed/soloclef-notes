@@ -50,8 +50,9 @@ export type ContentPart =
 			 */
 			argsText?: string;
 			/**
-			 * Authoritative LangChain ``tool_call.id`` propagated by the backend
-			 * via ``langchainToolCallId`` on tool-input-start/available and
+			 * The id the model gave the call, sent by the server as
+			 * ``langchainToolCallId`` (a wire name stored messages and
+			 * installed phone builds read) on tool-input-start/available and
 			 * tool-output-available events. Used to join a card to the
 			 * matching ``AgentActionLog`` row exposed by
 			 * ``GET /threads/{id}/actions`` and the streamed
@@ -325,19 +326,16 @@ export function addToolCall(
 
 /**
  * Reverse-lookup helper used by the SSE ``data-action-log`` handler:
- * given the LangChain ``tool_call.id`` (set on the content part as
+ * given the model's call id (set on the content part as
  * ``langchainToolCallId``), return the synthetic ``toolCallId`` that
  * the chat tool card uses (``call_<run-id>``). Returns ``null`` when no
  * matching tool card has been seen yet — the action is still recorded
- * in the LC-id-keyed atom so the card can pick it up when it eventually
+ * in the atom keyed by that id so the card can pick it up when it eventually
  * arrives.
  */
-export function findToolCallIdByLcId(
-	state: ContentPartsState,
-	lcToolCallId: string
-): string | null {
+export function findToolCallIdByLcId(state: ContentPartsState, modelCallId: string): string | null {
 	for (const part of state.contentParts) {
-		if (part.type === "tool-call" && part.langchainToolCallId === lcToolCallId) {
+		if (part.type === "tool-call" && part.langchainToolCallId === modelCallId) {
 			return part.toolCallId;
 		}
 	}
@@ -438,7 +436,7 @@ export type SSEEvent =
 			type: "tool-input-start";
 			toolCallId: string;
 			toolName: string;
-			/** Authoritative LangChain ``tool_call.id``. Optional. */
+			/** The id the model gave the call. Optional. */
 			langchainToolCallId?: string;
 			/** Optional JSON object from tool SSE (same keys as persisted tool-call metadata). */
 			metadata?: Record<string, unknown>;
@@ -466,9 +464,9 @@ export type SSEEvent =
 			type: "tool-output-available";
 			toolCallId: string;
 			output: Record<string, unknown>;
-			/** Authoritative LangChain ``tool_call.id`` extracted from
-			 * ``ToolMessage.tool_call_id`` at on_tool_end. Backfills cards
-			 * that didn't get the id at tool-input-start time. */
+			/** The id the model gave the call, again with the result.
+			 * Backfills cards that didn't get the id at tool-input-start
+			 * time. */
 			langchainToolCallId?: string;
 			metadata?: Record<string, unknown>;
 	  }

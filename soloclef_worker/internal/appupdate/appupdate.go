@@ -39,7 +39,7 @@
 //
 // As a message that schedules its own successor, exactly as the queued-job
 // reconciler and the Drive tick are (internal/jobreconcile, "How it is
-// scheduled", gives the whole argument): no beat entry, a fence in Redis so
+// scheduled", gives the whole argument): no scheduler process, a fence in Redis so
 // there is one tick an hour however many workers start, and a worker seeds
 // the first one as it starts.
 package appupdate

@@ -15,14 +15,13 @@
 //   - The line carries no page content: the path is cut at "?" and "#",
 //     which can hold tokens, and every text is cut to a fixed length.
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - **The budgets are shared by every replica.** The Python counted in
-//     its own process's memory, so each worker allowed the whole budget
-//     again. These are counted where the request limiter counts.
-//   - **A report cannot forge a log line.** The Python flattened the text
-//     and indented the stack to that end; here the line is structured, so
-//     a newline in a message is data inside one field whatever it says.
+//   - **The budgets are shared by every replica.** They are counted where
+//     the request limiter counts, not in one process's memory, so no
+//     replica allows the whole budget again.
+//   - **A report cannot forge a log line.** The line is structured, so a
+//     newline in a message is data inside one field whatever it says.
 package clienterrors
 
 import (

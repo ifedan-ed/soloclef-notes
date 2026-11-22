@@ -34,7 +34,7 @@ const notesHeading = "Notes"
 // before the first heading is never dropped, and the NO_UPDATE words are
 // ordinary text, since a person who types "No change" means those words.
 func SaveWrittenByPerson(requested, stored string) Outcome {
-	text := pythonStrip(requested)
+	text := memoryStrip(requested)
 	if text == "" {
 		// Saving an empty box is a deliberate clear, as the reset route is.
 		return Outcome{Write: true}
@@ -52,7 +52,7 @@ func SaveWrittenByPerson(requested, stored string) Outcome {
 // line counts as a heading here exactly when the parser would open a section
 // for it.
 func withLooseTextUnderNotes(text string) document {
-	lines := pythonSplitLines(text)
+	lines := memorySplitLines(text)
 	first := len(lines)
 	for index, line := range lines {
 		if isSectionHeading(line) {
@@ -61,7 +61,7 @@ func withLooseTextUnderNotes(text string) document {
 		}
 	}
 	doc := parseDocument(strings.Join(lines[first:], "\n"))
-	loose := pythonStrip(strings.Join(lines[:first], "\n"))
+	loose := memoryStrip(strings.Join(lines[:first], "\n"))
 	if loose == "" {
 		return doc
 	}

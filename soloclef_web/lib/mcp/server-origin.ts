@@ -1,6 +1,6 @@
 /**
  * Who provided an MCP server, as the backend stores it in the connector's
- * config (`server_origin`, app/mcp_security/server_origin.py), and the address
+ * config (`server_origin`, soloclef_api/internal/searchconnectors), and the address
  * rule that follows. A server an administrator added (and every server from
  * before the split, which has no marker) is a site server: its host must be on
  * the allowed list. A server a person added for their own account, with their

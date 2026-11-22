@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// The status column is jsonb and nothing constrains its shape, so what the
-// Python route reads out of it is a Python expression with a truthiness test
-// in it. Each case below is a row that exists in a database somewhere.
-func TestStateOfReadsWhatPythonReadsOutOfTheStatusColumn(t *testing.T) {
+// The status column is jsonb and nothing constrains its shape, so reading the
+// state out of it has to decide each shape. Each case below is a row that
+// exists in a database somewhere.
+func TestStateOfReadsTheStatusColumn(t *testing.T) {
 	cases := map[string]struct {
 		status string
 		want   string
@@ -37,10 +37,10 @@ func TestStateOfReadsWhatPythonReadsOutOfTheStatusColumn(t *testing.T) {
 	}
 }
 
-// A truthy status that is not an object is the one shape Python cannot read:
-// .get is called on it and raises, and the route answers 500. Answering
-// "ready" instead would delete a document on one tier and not the other.
-func TestATruthyNonObjectStatusIsTheFailurePythonHas(t *testing.T) {
+// A non-empty status that is not an object cannot be read, and the route
+// answers 500 rather than guess "ready" and delete a document that may be
+// mid-indexing.
+func TestANonEmptyStatusThatIsNotAnObjectIsAFailure(t *testing.T) {
 	for _, status := range []string{`5`, `"ready"`, `true`, `["ready"]`} {
 		if _, err := StateOf([]byte(status)); !errors.Is(err, ErrStatusIsNotAnObject) {
 			t.Errorf("StateOf(%s) = %v, want a refusal", status, err)

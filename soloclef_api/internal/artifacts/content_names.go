@@ -43,9 +43,8 @@ func contentDisposition(filename string, inline bool) string {
 // inside quotes.
 //
 // When nothing is left of the part before the extension -- a title written
-// entirely in Arabic, say -- the name is "download" plus the extension. The
-// Python helper kept only the extension, so such a file arrived named
-// ".pdf", which most systems hide.
+// entirely in Arabic, say -- the name is "download" plus the extension,
+// never a bare ".pdf", which most systems hide.
 func asciiName(filename string) string {
 	var kept strings.Builder
 	for _, character := range filename {
@@ -63,8 +62,8 @@ func asciiName(filename string) string {
 
 // encodeForHeader percent-encodes a name for `filename*=UTF-8”...`. RFC 5987
 // allows letters, digits and a short list of marks to stand as themselves;
-// every other byte is escaped. `/` is escaped too: Python's `quote` leaves it
-// alone by default, and a slash in a suggested filename is at best ignored.
+// every other byte is escaped. `/` is escaped too: a slash in a suggested
+// filename is at best ignored.
 func encodeForHeader(text string) string {
 	const hex = "0123456789ABCDEF"
 	var encoded strings.Builder

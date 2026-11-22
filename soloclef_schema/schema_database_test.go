@@ -324,9 +324,9 @@ func TestNothingOfTheOldShapeIsLeft(t *testing.T) {
 		t.Errorf("json or vector columns: %s", strings.Join(typed, ", "))
 	}
 
-	// The indexer writes Qdrant itself. A trigger on chunks was how the
-	// Python tier mirrored them, and its drain deleted any point whose row
-	// had no embedding, which is every row this schema can hold.
+	// The indexer writes Qdrant itself, so no trigger on chunks may mirror
+	// them: one that dropped any point whose row had no embedding would drop
+	// every row this schema can hold.
 	triggers := column[string](t, pool, `
 		SELECT c.relname || '.' || t.tgname FROM pg_trigger AS t JOIN pg_class AS c ON c.oid = t.tgrelid
 		WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal`)

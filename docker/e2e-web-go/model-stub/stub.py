@@ -1,11 +1,9 @@
-"""A stand-in for the model proxy, for the web end-to-end stack on Go.
+"""A stand-in for the model proxy, for the web end-to-end stack.
 
-The Go services reach every model through one OpenAI-shaped proxy, so one
+The services reach every model through one OpenAI-shaped proxy, so one
 stand-in at that address fakes all of them at once, and no service has a
-test-only branch in it. (The Python stack patched a fake into each place a
-model was built: tests/e2e/fakes/chat_llm.py, quick_llm.py, embeddings.py.
-A new call site there was a real call until somebody remembered to patch it.
-Here a new call site meets this stub or nothing: the stack has no route out.)
+test-only branch in it. A new call site meets this stub or nothing: the
+stack has no route out.
 
 It is not a model. It answers by reading the request the way a test double
 has to, and says only what the suite's specs wait for:
@@ -108,8 +106,7 @@ INSTRUCTIONS_TOOL = "load_artifact_instructions"
 VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]
 DIMENSION = int(os.environ.get("E2E_EMBEDDING_DIMENSION", "1024"))
 
-# What the specs wait for. The same words as the Python fakes, so one suite
-# reads either stack.
+# What the specs wait for: soloclef_web's e2e specs match these words.
 ANSWER = "E2E notebook answer: the seeded source explains the canary topic."
 # E2E_CITE_RICH's answer: every block a copy has to carry, three sources.
 RICH_ANSWER = (

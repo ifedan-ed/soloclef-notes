@@ -12,9 +12,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 )
 
@@ -76,7 +76,7 @@ func (r Routes) indexDelay() time.Duration {
 }
 
 // The shapes of path these routes have. Every parameter is a string, so an
-// id that is not a whole number is this tier's own 422 envelope rather than
+// id that is not a whole number is the API's own 422 envelope rather than
 // Huma's.
 type (
 	noPath   struct{}
@@ -179,7 +179,7 @@ func (x *exchange) notFound(message string) {
 	x.routes.Errors.Write(x.response, http.StatusNotFound, message, x.requestID)
 }
 
-// fail logs what went wrong and answers the tier's sanitised 500. The cause
+// fail logs what went wrong and answers the API's sanitised 500. The cause
 // is for the log only: an error from Postgres can carry a fragment of a row.
 func (x *exchange) fail(reason string, cause error) {
 	attributes := []slog.Attr{
@@ -197,13 +197,13 @@ func (x *exchange) fail(reason string, cause error) {
 // send writes an answer. Notes are private and change as they are typed,
 // so no answer is kept by a browser or a proxy.
 func (x *exchange) send(status int, value any) {
-	body, err := pythonjson.Marshal(value)
+	body, err := wirejson.Marshal(value)
 	if err != nil {
 		x.fail("could not render the answer", err)
 		return
 	}
 	x.response.Header().Set("Cache-Control", "private, no-store")
-	pythonjson.Send(x.response, status, body)
+	wirejson.Send(x.response, status, body)
 }
 
 // sendNote reads the note again and sends it whole: what every write

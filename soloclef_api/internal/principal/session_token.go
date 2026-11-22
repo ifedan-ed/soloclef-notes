@@ -8,9 +8,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// tokenAudience is fastapi-users' JWTStrategy default, which the Python tier
-// keeps (app/users.py: IatJWTStrategy over JWTStrategy).
-const tokenAudience = "fastapi-users:auth"
+// TokenAudience is the `aud` every access token carries; internal/signin
+// mints with it and this package requires it, so the two cannot disagree.
+// Changing it refuses every access token in circulation: each client then
+// refreshes (a refresh token is a database row, not a JWT) or, failing
+// that, signs in again.
+const TokenAudience = "soloclef:auth"
 
 // ErrForeignIssuer means the token is a JWT from somewhere other than this
 // application, such as an identity provider's access token, which nothing
@@ -39,8 +42,8 @@ type Session struct {
 	SessionID string
 }
 
-// errNoSignIn is a token that names no sign-in: one the Python tier minted,
-// or one this tier minted before 2026-11-12. Nothing can end such a token
+// errNoSignIn is a token that names no sign-in, as tokens minted before
+// 2026-11-12 do. Nothing can end such a token
 // early, so it is refused, and the client's refresh (which both apps make on
 // a 401) hands it one that does name its sign-in.
 var errNoSignIn = errors.New("token names no sign-in")
@@ -53,13 +56,12 @@ func (s SessionToken) Read(token string) (Session, error) {
 		return Session{}, fmt.Errorf("%w: %q", ErrForeignIssuer, issuer)
 	}
 
-	// PyJWT's own defaults, which fastapi-users relies on: the audience must be
-	// present and match, exp and nbf are checked when present, and iat is not
-	// required unless this deployment sets an epoch.
+	// The audience must be present and match, exp and nbf are checked when
+	// present, and iat is not required unless this deployment sets an epoch.
 	claims := jwt.MapClaims{}
 	parser := jwt.NewParser(
 		jwt.WithValidMethods([]string{"HS256"}),
-		jwt.WithAudience(tokenAudience),
+		jwt.WithAudience(TokenAudience),
 	)
 	if _, err := parser.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) {
 		return []byte(s.Secret), nil
@@ -95,7 +97,7 @@ func (s SessionToken) Read(token string) (Session, error) {
 	return Session{UserID: userID, SessionID: sessionID}, nil
 }
 
-// canonicalUUID accepts what Python's uuid.UUID() accepts — hyphenated, bare,
+// canonicalUUID accepts every common spelling of a UUID — hyphenated, bare,
 // braced or urn-prefixed — and returns the hyphenated form, so every spelling
 // of one id names one row.
 func canonicalUUID(value string) (string, error) {

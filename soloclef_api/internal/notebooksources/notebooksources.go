@@ -15,14 +15,14 @@
 // notebook is the same 404 as one never made, and another account's
 // document cannot be added: it is "not found" like an id nobody has.
 //
-// # What it does better than the Python
+// # Writes
 //
 //   - **An add is all or nothing**, in one transaction: either every target
 //     is the caller's and every link is written, or none is.
 //   - **Untick-all with a list touches only that notebook's sources**; ids of
 //     another notebook's sources in the list change nothing.
 //   - **Every write moves the notebook up its owner's list**, the toggles
-//     included (the Python moved it only on add and remove).
+//     included.
 package notebooksources
 
 import "net/http"

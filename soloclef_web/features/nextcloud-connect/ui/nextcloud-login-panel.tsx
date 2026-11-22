@@ -26,7 +26,7 @@ export function NextcloudLoginPanel({
 	if (state.phase === "waiting") {
 		return (
 			<div
-				className="flex flex-col gap-3 rounded-xl border border-border bg-slate-400/5 p-4 text-sm dark:bg-white/5"
+				className="flex flex-col gap-3 border-t border-border/60 pt-3 text-sm"
 				data-testid="nextcloud-login-waiting"
 			>
 				<div className="flex flex-wrap items-center gap-2">
@@ -51,7 +51,7 @@ export function NextcloudLoginPanel({
 	if (!messageKey) return null;
 	return (
 		<div
-			className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm"
+			className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3 text-sm"
 			role="alert"
 		>
 			<span className="text-muted-foreground">{t(messageKey)}</span>

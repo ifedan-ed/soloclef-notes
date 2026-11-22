@@ -8,11 +8,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/toolschema"
 )
 
-// The schema shapes below are pydantic's, as the Python server published them.
-// The whole published surface is checked against a capture of that server in
-// internal/toolmanifest; this checks each shape on its own, so a change to the
-// rules says which rule it broke.
-func TestEachParameterShapeMatchesPydantic(t *testing.T) {
+// The schema shapes below are the published ones. The whole published surface
+// is checked against its capture in internal/toolmanifest; this checks each
+// shape on its own, so a change to the rules says which rule it broke.
+func TestEachParameterShape(t *testing.T) {
 	signature := toolschema.Signature{
 		ArgumentsTitle: "exampleArguments",
 		Parameters: []toolschema.Parameter{
@@ -38,8 +37,7 @@ func TestEachParameterShapeMatchesPydantic(t *testing.T) {
 				Kind: toolschema.Text, Choices: []string{"x", "y"}, Nullable: true},
 		},
 	}
-	// Members are alphabetical because pydantic's are, so the two agree byte for
-	// byte rather than only after canonicalisation.
+	// Members are alphabetical, so the schema is the same bytes on every run.
 	const want = `{"properties":{` +
 		`"choice":{"default":"a","description":"One of two.","enum":["a","b"],` +
 		`"title":"Choice","type":"string"},` +
@@ -68,8 +66,8 @@ func TestEachParameterShapeMatchesPydantic(t *testing.T) {
 	}
 }
 
-// Required names are in declaration order, not alphabetical: the Python server
-// lists them in the order the handler declares its parameters.
+// Required names are in declaration order, not alphabetical: the order a tool
+// declares its parameters is the order a model reads them in.
 func TestRequiredNamesKeepDeclarationOrder(t *testing.T) {
 	signature := toolschema.Signature{
 		ArgumentsTitle: "exampleArguments",
@@ -94,7 +92,7 @@ func TestRequiredNamesKeepDeclarationOrder(t *testing.T) {
 }
 
 // A signature with no required parameter has no "required" member at all, which
-// is what pydantic emits.
+// is the published shape.
 func TestASignatureWithNoRequiredParameterOmitsTheMember(t *testing.T) {
 	signature := toolschema.Signature{
 		ArgumentsTitle: "exampleArguments",
@@ -116,7 +114,7 @@ func TestASignatureWithNoRequiredParameterOmitsTheMember(t *testing.T) {
 }
 
 // A description with a character Go's encoder escapes by default must reach the
-// client unescaped, because pydantic's does.
+// client unescaped, as the published descriptions are.
 func TestADescriptionIsNotHTMLEscaped(t *testing.T) {
 	signature := toolschema.Signature{
 		ArgumentsTitle: "exampleArguments",

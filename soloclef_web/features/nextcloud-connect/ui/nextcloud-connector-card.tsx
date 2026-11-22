@@ -9,10 +9,17 @@ import { useNextcloudLogin } from "../hooks/use-nextcloud-login";
 import { NextcloudLoginPanel } from "./nextcloud-login-panel";
 
 /**
- * Nextcloud in the connectors catalog, next to Google Drive: Connect starts
- * the Login Flow in place; once connected, Manage opens the connection.
+ * Nextcloud on the Connectors page: Connect starts the Login Flow, whose
+ * sign-in link and wait show inside the card until it ends; once connected,
+ * Manage opens the connection. A server without Nextcloud shows no card.
  */
-export function NextcloudConnectorCard({ onManage }: { onManage: (connectorId: number) => void }) {
+export function NextcloudConnectorCard({
+	onManage,
+	isIndexing = false,
+}: {
+	onManage: (connectorId: number) => void;
+	isIndexing?: boolean;
+}) {
 	const t = useTranslations("nextcloud_connect");
 	const { connection, isConnected, refresh } = useNextcloudConnection();
 	const login = useNextcloudLogin((next) => {
@@ -20,38 +27,46 @@ export function NextcloudConnectorCard({ onManage }: { onManage: (connectorId: n
 		void refresh(next);
 		login.reset();
 	});
-	if (connection && !connection.configured) return null;
-	const server = connection?.server ?? "";
+	if (!connection || !connection.configured) return null;
+	const server = connection.server ?? "";
+	const connectorId = connection.connector_id;
+	const busy = login.state.phase === "starting" || login.state.phase === "waiting";
 
 	return (
-		<div className="flex flex-col gap-2" data-testid="nextcloud-connector-card">
-			<ConnectorCard
-				id="nextcloud-connector"
-				title={t("title")}
-				description={t("card_description", { server })}
-				connectorType={EnumConnectorName.NEXTCLOUD_CONNECTOR}
-				isConnected={isConnected}
-				isConnecting={login.state.phase === "starting" || login.state.phase === "waiting"}
-				statusText={
-					connection?.account
-						? connection.needs_reconnect
-							? t("card_needs_reconnect")
+		<ConnectorCard
+			testId="nextcloud-connector-card"
+			title={t("title")}
+			connectorType={EnumConnectorName.NEXTCLOUD_CONNECTOR}
+			status={
+				!isConnected || !connection.account
+					? t("card_description", { server })
+					: connection.needs_reconnect
+						? t("card_needs_reconnect")
+						: isIndexing
+							? t("syncing")
 							: t("connected_as", { name: connection.account.display_name })
-						: undefined
-				}
-				onConnect={login.start}
-				onManage={
-					connection?.connector_id != null
-						? () => onManage(connection.connector_id as number)
-						: undefined
-				}
-			/>
+			}
+			tone={
+				!isConnected
+					? "muted"
+					: connection.needs_reconnect
+						? "attention"
+						: isIndexing
+							? "busy"
+							: "connected"
+			}
+			actionLabel={isConnected ? t("manage") : t("connect")}
+			pending={busy}
+			onAction={
+				isConnected ? (connectorId != null ? () => onManage(connectorId) : undefined) : login.start
+			}
+		>
 			<NextcloudLoginPanel
 				state={login.state}
 				server={server}
 				onCancel={login.cancel}
 				onRetry={login.start}
 			/>
-		</div>
+		</ConnectorCard>
 	);
 }

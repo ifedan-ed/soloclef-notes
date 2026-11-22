@@ -3,7 +3,7 @@ package documentdeletion
 import (
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // NotFound is the 404's wording, which names the id the caller asked for.
@@ -12,8 +12,8 @@ func NotFound(documentID int64) string {
 }
 
 // Message is the route's whole response body.
-func Message() *pythonjson.Object {
-	body := pythonjson.NewObject()
+func Message() *wirejson.Object {
+	body := wirejson.NewObject()
 	body.Set("message", Deleted)
 	return body
 }

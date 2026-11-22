@@ -102,8 +102,8 @@ func refused(kind parse.Kind, format string, arguments ...any) error {
 // that read it read it directly; one that does not says so, and that is
 // the error the caller sees.
 //
-// Better than the Python: a JPEG over five megabytes, a phone's photo,
-// was skipped there; here it is made smaller and described.
+// A JPEG over five megabytes, a phone's photo, is made smaller and
+// described rather than skipped.
 func Prepare(data []byte) (Format, []byte, error) {
 	format := Sniff(data)
 	switch {

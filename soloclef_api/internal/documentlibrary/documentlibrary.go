@@ -11,21 +11,15 @@
 // The MCP server's knowledge-base tools are the main callers; the web app
 // reads the list and one document through the same routes.
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - **One statement lists a page and counts it.** The Python ran a count
-//     and then the page, each joined through workspaces and memberships, and
-//     then loaded each row's creator. Here the page and its total come from
-//     one statement that names the owner.
-//   - **Adding a note takes a note.** The Python route accepted only the
-//     browser extension's envelope, so the MCP tool invented a browsing
-//     session, a visit time and a made-up address to wrap a title and a text
-//     in. The body is now the title and the text; the note is a note (a
+//   - **One statement lists a page and counts it**, naming the owner.
+//   - **Adding a note takes a note.** The body is the title and the text;
+//     the note is a note (a
 //     NOTE document and its `notes` row, written by the notes package's own
 //     statements), it is answered with its id, and it can be edited in the
 //     app like any other.
-//   - **A save keeps what it replaces.** The Python save overwrote the text
-//     and kept a copy only when the git store was on. Here every save that
+//   - **A save keeps what it replaces.** Every save that
 //     changes something first keeps the current text as a version, by the
 //     same steps a restore uses, so a replace through the API can be undone
 //     from the document's history.

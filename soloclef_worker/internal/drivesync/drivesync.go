@@ -49,24 +49,22 @@
 // can say so, and the file is no longer synced, until Drive has it again
 // (restored from the bin, or picked again).
 //
-// # Better than the code it replaces
+// # Design choices
 //
-//   - Python read every picked file's metadata on every sync, one request a
-//     file. The change feed is one request when nothing changed.
-//   - Python downloaded each file to a temporary file and parsed it in the
-//     job. A download here is one stream into the store, and the parsing is
-//     the indexer's, as for every other document.
-//   - Picks were remembered twice, as documents and as a list in the
-//     connection's config, and the two could disagree. The documents are
-//     the only list now.
-//   - A document the person deleted here came back on the next sync, since
-//     the config still listed its file. It stays deleted.
-//   - A file that failed to download was "previously failed" for ever. It
-//     is fetched again when it is next picked or next changes.
+//   - Changes come from Drive's change feed, not from reading every picked
+//     file's metadata on every sync: the feed is one request when nothing
+//     changed.
+//   - A download is one stream into the store, and the parsing is the
+//     indexer's, as for every other document.
+//   - Picks are remembered once, as documents, so there is no second list
+//     to disagree with them, and a document the person deleted stays
+//     deleted.
+//   - A file that failed to download is fetched again when it is next
+//     picked or next changes, not marked failed for ever.
 //   - Google's reply to a redirect is never followed, and a token is sent
 //     only to the two addresses the deployment names.
 //
-// # What is deliberately not carried over
+// # What it deliberately does not do
 //
 // Folder sync. The grant is `drive.file`: the app reaches only files a
 // person picked in Google's Picker, and picking a folder gives access to

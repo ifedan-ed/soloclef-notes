@@ -107,7 +107,7 @@ func TestALiveListIsFollowedToItsLastPageAndSaved(t *testing.T) {
 	if !server.sent("x-api-key", "page-key") {
 		t.Error("the connection's header was not sent")
 	}
-	// The list is now on the row, in the shape the Python tier reads.
+	// The list is now on the row, in the shape config.cached_tools has.
 	var saved struct {
 		DiscoveredAt string `json:"discovered_at"`
 		ServerName   string `json:"server_name"`

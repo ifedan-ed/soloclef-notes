@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/callercredential"
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/restclient"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/tooldefinition"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/toolerror"
@@ -177,8 +177,8 @@ func uploadFile(ctx context.Context, client *restclient.Client, arguments toolsc
 	if err != nil {
 		return "", err
 	}
-	pending := pythonjson.Number(reply, "pending_files", 0)
-	skipped := pythonjson.Number(reply, "skipped_duplicates", 0)
+	pending := orderedjson.Number(reply, "pending_files", 0)
+	skipped := orderedjson.Number(reply, "skipped_duplicates", 0)
 	note := ""
 	if skipped != 0 && pending == 0 {
 		note = " (already present, skipped)"
@@ -192,13 +192,13 @@ func updateDocument(ctx context.Context, client *restclient.Client,
 	arguments toolschema.Arguments) (string, error) {
 	documentID := arguments.Number("document_id")
 	// One call. The save keeps the document's title when it is sent none,
-	// so the document no longer has to be read first to pin it: a content
-	// replace never reheadings a note, and never did.
+	// so the document does not have to be read first to pin it, and a content
+	// replace never renames a note.
 	_, err := client.Do(ctx, restclient.Call{
 		Method: "POST",
 		Path:   fmt.Sprintf("/documents/%d/save", documentID),
-		JSONBody: pythonjson.NewObject(
-			pythonjson.Field("source_markdown", pythonjson.Str(arguments.Text("content"))),
+		JSONBody: orderedjson.NewObject(
+			orderedjson.Field("source_markdown", orderedjson.Str(arguments.Text("content"))),
 		),
 	})
 	if err != nil {
@@ -218,9 +218,9 @@ func deleteDocument(ctx context.Context, client *restclient.Client,
 	return fmt.Sprintf("Deleted document %d.", documentID), nil
 }
 
-// readUpload reads the file and names its type the way Python's mimetypes does:
-// the bare type with no charset parameter, and application/octet-stream when the
-// extension is unknown.
+// readUpload reads the file and names its type from the extension: the bare
+// type with no charset parameter (the backend picks a parser by type alone),
+// and application/octet-stream when the extension is unknown.
 func readUpload(path string) (restclient.Upload, error) {
 	expanded, err := expandHome(path)
 	if err != nil {
@@ -257,7 +257,7 @@ func expandHome(path string) (string, error) {
 	return path, nil
 }
 
-// boolText is Python's str(bool).lower(), which is what the form field carries.
+// boolText is a flag as the upload form field carries it: "true" or "false".
 func boolText(flag bool) string {
 	if flag {
 		return "true"

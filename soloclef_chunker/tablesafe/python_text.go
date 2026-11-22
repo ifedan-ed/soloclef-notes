@@ -5,7 +5,8 @@ import (
 	"unicode/utf8"
 )
 
-// The three Python string operations this package is built out of. Go has a
+// The three Python string operations the stored chunks were cut with, and so
+// the ones this package is built out of. Go has a
 // function with the same name for each, and none of the three means the same
 // thing, so each is written out here against CPython's behaviour rather than
 // borrowed from the standard library.
@@ -52,7 +53,7 @@ func isBlank(text string) bool {
 // from CPython rather than from Unicode's White_Space property: the two
 // differ, and it is CPython's answer that cut the stored chunks.
 //
-// Checked against the running backend:
+// Checked against CPython:
 //
 //	python -c "import re; print([hex(c) for c in range(0x3001) if chr(c).isspace()])"
 func isPythonSpace(r rune) bool {
@@ -106,7 +107,7 @@ func splitLinesKeepingEnds(text string) []string {
 
 // isPythonLineBoundary holds the code points str.splitlines() ends a line at.
 //
-// Checked against the running backend:
+// Checked against CPython:
 //
 //	python -c "print([hex(c) for c in range(0x3001) if len(('a'+chr(c)+'b').splitlines())>1])"
 func isPythonLineBoundary(r rune) bool {

@@ -18,7 +18,7 @@ type Refusal struct {
 }
 
 // number is one integer parameter: a value, or the fact that it is wider than
-// any integer this tier can carry. The second is kept apart from the 422s
+// any integer the API can carry. The second is kept apart from the 422s
 // because it *is* a whole number; it simply names no row, and the statement
 // that would have carried it is where the route stops.
 type number struct {
@@ -26,9 +26,9 @@ type number struct {
 	tooWide bool
 }
 
-// readNumber reads one parameter as FastAPI coerces it. A value that is not a
-// whole number is appended to failures, in the caller's order, because FastAPI
-// reports every bad parameter of a request at once.
+// readNumber reads one whole-number parameter (internal/requestnumber). A
+// value that is not a whole number is appended to failures, in the caller's
+// order, because every bad parameter of a request is reported at once.
 func readNumber(text string, failures *[]errorenvelope.Failure, location ...string) number {
 	value, failure, rangeErr := requestnumber.Parse(text, location...)
 	if failure != nil {
@@ -37,7 +37,7 @@ func readNumber(text string, failures *[]errorenvelope.Failure, location ...stri
 	return number{value: value, tooWide: rangeErr != nil}
 }
 
-// writeFailure logs what went wrong and answers the tier's sanitised 500.
+// writeFailure logs what went wrong and answers the API's sanitised 500.
 // The CORS headers are left on it, so the web app can read the envelope and
 // show its request id.
 func writeFailure(ctx huma.Context, errors errorenvelope.Writer, logger *slog.Logger,

@@ -50,10 +50,8 @@ const removalTimeout = 2 * time.Minute
 // that itself, before it answers, with the removal DELETE
 // /api/v1/documents/{document_id} uses (documentdeletion.Removal): the
 // document's vectors, its chunks, its stored files -- the audio, the video,
-// the deck -- and then its row. It used to mark the document and hand the
-// rest to a Python task on the queue, so a 204 meant "queued", the vectors
-// were left for a sweeper, and a deployment with no Python worker deleted
-// nothing at all.
+// the deck -- and then its row. So a 204 means the artifact is gone, not
+// that its deletion is queued.
 //
 // The steps:
 //
@@ -63,8 +61,7 @@ const removalTimeout = 2 * time.Minute
 //     try again.
 //  2. The removal runs. Every step of it can be repeated, so a removal that
 //     stops partway leaves the document marked, out of search, and the
-//     same request finishes it: there is nothing to put back, which is why
-//     the old "restore the status" step is gone.
+//     same request finishes it: there is nothing to put back.
 //
 // What it refuses is a document still pending or being processed. The
 // document delete no longer refuses those, because the indexing worker

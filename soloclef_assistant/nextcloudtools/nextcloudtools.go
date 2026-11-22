@@ -1,5 +1,8 @@
 // Package nextcloudtools is the chat's tools for the asker's Nextcloud:
-// find files, read one, write a new one, and move one to the bin.
+// find files, read one, write a new one, and move one to the bin; find,
+// read, add and change contacts (CardDAV); list calendars, read, search,
+// add, change and delete events (CalDAV); and find, read, write and
+// change notes (the Notes app).
 //
 // # What it reaches
 //
@@ -17,8 +20,13 @@
 // tool.AlwaysAsk: each changes the person's files with something the model
 // chose, and one approval says nothing about the next file, so no
 // automation's setting lets an unattended run do either. In a chat the
-// person's own "ask first" marks decide every tool instead (assembly,
+// person's own "ask first" marks decide those tools instead (assembly,
 // policy): each runs unless the person marked it.
+//
+// The tools that change contacts, events and notes ask every time, in a
+// chat as well (pim.go, changing): their card shows what will change,
+// field by field, worked out from what Nextcloud holds at that moment
+// (Preview), and no mark and no "always allow" lets one run unasked.
 //
 // A write never replaces anything: a new file is refused by Nextcloud
 // itself when its name is taken (If-None-Match: *), and only a file, never
@@ -45,6 +53,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,8 +71,16 @@ const (
 	TrashTool  = "trash_nextcloud_file"
 )
 
-// Names is every tool of this package, in the order they are offered.
-func Names() []string { return []string{SearchTool, ReadTool, CreateTool, TrashTool} }
+// Names is every tool of this package, in the order they are offered:
+// files, contacts, calendar, notes.
+func Names() []string {
+	return []string{
+		SearchTool, ReadTool, CreateTool, TrashTool,
+		SearchContactTool, ReadContactTool, CreateContactTool, UpdateContactTool,
+		CalendarsTool, EventsTool, SearchEventTool, ReadEventTool, CreateEventTool, UpdateEventTool, DeleteEventTool,
+		SearchNoteTool, ReadNoteTool, CreateNoteTool, UpdateNoteTool,
+	}
+}
 
 // Connection is an account's Nextcloud connection: its row's id, config
 // (the sealed app password) and the parser it chose ("" for the
@@ -120,14 +137,18 @@ type Tools struct {
 	Transport http.RoundTripper
 	// Timing is how long a request to Nextcloud may take.
 	Timing nextcloud.Timing
+	// Now is the clock a changed event or contact is stamped with.
+	Now    func() time.Time
 	Logger *slog.Logger
 }
+
+func (t *Tools) now() time.Time { return t.Now() }
 
 // Check reports what is missing. Called once at start-up.
 func (t *Tools) Check() error {
 	switch {
-	case t.Rows == nil || t.Files == nil || t.Transport == nil || t.Logger == nil:
-		return errors.New("nextcloudtools: Rows, Files, Transport and Logger are all required")
+	case t.Rows == nil || t.Files == nil || t.Transport == nil || t.Logger == nil || t.Now == nil:
+		return errors.New("nextcloudtools: Rows, Files, Transport, Now and Logger are all required")
 	case t.Credentials.SecretKey == "" || t.Credentials.ServerURL == "":
 		return errors.New("nextcloudtools: the credentials must name the secret key and the server (nextcloud.NewCredentials)")
 	case t.Timing.Listing <= 0 || t.Timing.Stall <= 0 || t.Timing.MaxRetryWait <= 0:

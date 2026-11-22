@@ -67,7 +67,7 @@ test.describe("static site", () => {
 		// A visitor gets the landing page; a session cookie goes to the notebooks.
 		expect((await signedOut(request, "/")).status()).toBe(200);
 		const signedIn = await request.get("/", {
-			headers: { Cookie: "surfsense_session=anything" },
+			headers: { Cookie: "soloclef_session=anything" },
 			maxRedirects: 0,
 		});
 		expect(signedIn.status()).toBe(302);

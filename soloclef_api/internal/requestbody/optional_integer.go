@@ -4,35 +4,33 @@ import (
 	"math"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// OptionalNumber is an `int | None = None` field of a create model: the value
-// it carried, and whether that value is one Python holds and the route's next
-// query then fails on.
+// OptionalNumber is an optional integer field of a create body (absent and
+// null both mean none): the value it carried, and whether that value is too
+// wide for the route's next query.
 //
 // It is not MaybeText's shape, because nothing reads whether such a field was
-// *mentioned*: app/routes/folders_routes.py asks only `is not None`, so an
-// absent field and an explicit null are the same request there. The integer 0
-// is a value and not an absence, which is why this is a pointer and not a zero
-// — `parent_id: 0` is "Parent folder not found" on the Python tier rather than
-// a folder at the root.
+// *mentioned*: an absent field and an explicit null are the same request. The
+// integer 0 is a value and not an absence, which is why this is a pointer and
+// not a zero — `parent_id: 0` is "Parent folder not found" rather than a
+// folder at the root.
 type OptionalNumber struct {
 	Value *int64
-	// OutOfRange is a number Python reads and a query then fails on. It is
+	// OutOfRange is a whole number too wide for its column. It is
 	// held per field rather than on the Model, because which statement fails
 	// decides *when* the 500 comes, and a route that checks one field before
 	// another has to know which of the two was out of range.
 	OutOfRange bool
 }
 
-// OptionalNumber reads an `int | None = None` field. Every branch is Number's,
-// which was pinned against the running tier one value at a time; the one
-// difference is that null is a value of the union here rather than
-// NotAnInteger. Asked of POST /api/v1/folders' own parent_id:
+// OptionalNumber reads an optional integer field. Every branch is Number's;
+// the one difference is that null is none here rather than NotAnInteger.
+// For POST /api/v1/folders' parent_id:
 //
-//	absent, null          -> None
+//	absent, null          -> none
 //	0, false              -> 0, which is a parent id and not an absence
 //	true, 1, "1", "1_000" -> read
 //	1.5                   -> "…got a number with a fractional part"
@@ -58,7 +56,7 @@ func (m *Model) optionalNumberValue(name string, value any) OptionalNumber {
 			read = 1
 		}
 		return OptionalNumber{Value: &read}
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		return optionalWholeNumber(string(typed))
 	case float64:
 		switch {

@@ -34,7 +34,7 @@ test("a new turn names the thread and the question, and no owner", () => {
 		newChatRequestBody({
 			threadId: 42,
 			userQuery: "  What is osmosis?  ",
-			turnToolFields: { retrieval_scope: "documents" },
+			retrievalScope: "documents",
 			messageHistory: [{ role: "user", content: "Hello" }],
 			mentionPayload: deriveMentionedPayload(MENTIONS),
 			mentionedDocuments: MENTIONS,
@@ -63,7 +63,7 @@ test("a new turn leaves out what it has none of, and never sends an empty list",
 		newChatRequestBody({
 			threadId: 1,
 			userQuery: "Hi",
-			turnToolFields: { retrieval_scope: "all" },
+			retrievalScope: "all",
 			messageHistory: [],
 			mentionPayload: deriveMentionedPayload([]),
 			mentionedDocuments: [],
@@ -90,13 +90,13 @@ test("a new turn leaves out what it has none of, and never sends an empty list",
 	}
 });
 
-test("a new turn carries its pictures and the tool that was picked", () => {
+test("a new turn carries its pictures, and never a tool picked for it", () => {
 	const image = { media_type: "image/png", data: "AAAA" } as const;
 	const body = onTheWire(
 		newChatRequestBody({
 			threadId: 1,
 			userQuery: "Describe this",
-			turnToolFields: { retrieval_scope: "all", preferred_tool: "pubmed" },
+			retrievalScope: "all",
 			messageHistory: [],
 			mentionPayload: deriveMentionedPayload([]),
 			mentionedDocuments: [],
@@ -106,7 +106,9 @@ test("a new turn carries its pictures and the tool that was picked", () => {
 		})
 	);
 	assert.deepEqual(body.user_images, [image]);
-	assert.equal(body.preferred_tool, "pubmed");
+	// The tools are chosen once, in the composer's menu (disabled_tools);
+	// the assistant picks among them, so no message names one.
+	assert.equal("preferred_tool" in body, false);
 });
 
 test("a resume sends the decisions and no owner: the path names the thread", () => {
@@ -167,7 +169,6 @@ test("an edit sends its pictures even when it removed them all, and where to rew
 	assert.equal(body.user_query, "A better question");
 	// The empty list is the message: "this edit has no pictures".
 	assert.deepEqual(body.user_images, []);
-	// A forced tool belongs to the one new message it was picked for.
 	assert.equal("preferred_tool" in body, false);
 	assert.equal(body.from_message_id, 7);
 	assert.equal(body.revert_actions, true);

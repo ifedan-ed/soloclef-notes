@@ -1,10 +1,8 @@
 // Package mailer is the provider-agnostic contract the mail senders deliver
 // through, and the three failures they can report.
 //
-// app/mailer/protocol.py's port, in Go's spelling: the errors are sentinels to
-// match against rather than classes to catch, and the drain loop matches them
-// in the order sender.py's except clauses are written. Nothing above this
-// package knows whether a message left over SMTP or over an HTTP API.
+// The errors are sentinels to match against with errors.Is. Nothing above
+// this package knows whether a message left over SMTP or over an HTTP API.
 package mailer
 
 import (
@@ -23,10 +21,9 @@ type Mailer interface {
 }
 
 // Message is one transactional email, fully rendered and addressed. Sender
-// empty means the deployment's default From, which the transport applies: the
-// same reason app/mailer/protocol.py carries it on the message and not on the
-// transport, so one connection can serve features that address their mail
-// differently.
+// empty means the deployment's default From, which the transport applies. It
+// is carried on the message and not on the transport so that one connection
+// can serve features that address their mail differently.
 type Message struct {
 	To          string
 	Subject     string
@@ -35,9 +32,9 @@ type Message struct {
 	Sender      string
 	ReplyTo     string
 	Attachments []Attachment
-	// Carried and ignored, as it is in Python: no transport reads it and
-	// nothing dedupes on it. soloclef_mail/AGENTS.md says why that was left
-	// alone rather than fixed inside a port.
+	// Carried and ignored: no transport reads it and nothing dedupes on it
+	// yet. It is on the message so a caller can already say which sends are
+	// the same one.
 	IdempotencyKey string
 }
 

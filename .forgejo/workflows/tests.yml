@@ -1,8 +1,6 @@
 name: Tests
 
-# Our CI, on our Forgejo runner. It replaces upstream SurfSense's GitHub
-# workflows (image publishing, desktop releases, their PR checks), which
-# could not run here and tested things we do not ship.
+# Our CI, on our Forgejo runner.
 #
 # The web app's unit tests on every push and pull request; the Go modules
 # have a workflow of their own (go.yml). The Playwright journey needs the

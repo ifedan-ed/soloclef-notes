@@ -99,7 +99,7 @@ func (g Gate) admit(
 }
 
 // fail logs what went wrong, with the request id a person reporting the
-// error will quote, and answers the tier's sanitised 500. The cause is for
+// error will quote, and answers the API's sanitised 500. The cause is for
 // the log only: an error from Postgres or the filesystem can carry a path, a
 // key or a fragment of a row, and none of that is the client's to read.
 //
@@ -120,7 +120,7 @@ func (g Gate) fail(ctx context.Context, response http.ResponseWriter, requestID,
 		attributes = append(attributes, slog.String("error", cause.Error()))
 	}
 	// Only a failure with a cause can be the client's leaving. One without
-	// (a miswired route, a file in a store this tier cannot read) was found
+	// (a miswired route, a file in a store the API cannot read) was found
 	// by this code's own check and is true whoever is listening.
 	if cause != nil && errors.Is(ctx.Err(), context.Canceled) {
 		g.Logger.LogAttrs(ctx, slog.LevelInfo, "the client left before an artifact route answered", attributes...)

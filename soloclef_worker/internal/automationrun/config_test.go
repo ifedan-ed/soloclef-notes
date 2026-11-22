@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
 func env(values map[string]string) func(string) string {
@@ -30,6 +33,32 @@ func complete(t *testing.T) map[string]string {
 		NCBITool: "soloclef", Brand: "Soloclef Notes", MaxSteps: "40",
 		SecretKeyFile: secretFile(t, "fake-secret-key"), SandboxEnabled: "false",
 		FiguresResvg: "/usr/local/bin/resvg", FiguresFontDir: "/usr/local/share/figures/fonts",
+		ExaKeyMode: "user", TavilyKeyMode: "user",
+	}
+}
+
+// Whose key a run's searches use is the same explicit choice the API's
+// is: server mode needs the key file and uses it for everyone, user mode
+// refuses one, and nothing else is a mode.
+func TestTheWebSearchKeyModes(t *testing.T) {
+	settings := complete(t)
+	settings[ExaKeyMode], settings[ExaAPIKeyFile] = "server", secretFile(t, "server-exa-key")
+	cfg, err := LoadConfig(env(settings))
+	if err != nil || cfg.Web[websearch.Exa] != (websearch.ProviderSetting{Mode: keymode.Server, ServerKey: "server-exa-key"}) ||
+		cfg.Web[websearch.Tavily] != (websearch.ProviderSetting{Mode: keymode.User}) {
+		t.Fatalf("server and user: %+v %v", cfg.Web, err)
+	}
+	for name, change := range map[string]func(map[string]string){
+		ExaAPIKeyFile:    func(s map[string]string) { s[ExaKeyMode] = "server" },
+		TavilyAPIKeyFile: func(s map[string]string) { s[TavilyAPIKeyFile] = "/run/secrets/tavily" },
+		TavilyKeyMode:    func(s map[string]string) { s[TavilyKeyMode] = "off" },
+		ExaKeyMode:       func(s map[string]string) { delete(s, ExaKeyMode) },
+	} {
+		settings := complete(t)
+		change(settings)
+		if _, err := LoadConfig(env(settings)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

@@ -1,8 +1,9 @@
-// Document parsing for the Go indexing pipeline: bytes in, Markdown out.
+// Document parsing for the indexing pipeline: bytes in, Markdown out.
 //
-// A module of its own for the reason soloclef_chunker is one: which Go tier
-// ends up owning indexing is not settled, `internal` cannot cross a module,
-// and a second copy of a parser client is a second set of behaviours.
+// A module of its own for the reason soloclef_chunker is one: the worker
+// indexes with it and the API and the chat's tools read files with it,
+// `internal` cannot cross a module, and a second copy of a parser client is a
+// second set of behaviours.
 module git.danvics.com/danvics/soloclef/soloclef_ingest
 
 go 1.24.4

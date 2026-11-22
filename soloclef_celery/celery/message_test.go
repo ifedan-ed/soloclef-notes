@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// Captured from this app's own Redis on 2026-11-07 by enqueuing through
-// app.celery_app.send_task, so the parser is tested against what the running
-// FastAPI container actually produces rather than against the spec.
-const liveEnvelope = `{"body": "W1sxLCAidHdvIl0sIHsiayI6IHRydWV9LCB7ImNhbGxiYWNrcyI6IG51bGwsICJlcnJiYWNrcyI6IG51bGwsICJjaGFpbiI6IG51bGwsICJjaG9yZCI6IG51bGx9XQ==", "content-encoding": "utf-8", "content-type": "application/json", "headers": {"lang": "py", "task": "probe.wire_format", "id": "23fbf912-949d-4146-ad96-5911471d5da1", "shadow": null, "eta": null, "expires": null, "group": null, "group_index": null, "retries": 0, "timelimit": [null, null], "root_id": "23fbf912-949d-4146-ad96-5911471d5da1", "parent_id": null, "argsrepr": "[1, 'two']", "kwargsrepr": "{'k': True}", "origin": "gen463@3b13c9531d10", "ignore_result": false, "replaced_task_nesting": 0, "stamped_headers": null, "stamps": {}, "surfsense.enqueued_at_ns": "1833747970624788"}, "properties": {"correlation_id": "23fbf912-949d-4146-ad96-5911471d5da1", "reply_to": "d722a210-57e9-3b20-9662-35e3b7709447", "delivery_mode": 2, "delivery_info": {"exchange": "", "routing_key": "soloclef.goprobe"}, "priority": 0, "body_encoding": "base64", "delivery_tag": "29c542e6-f1d5-4414-9e6e-438bb374efe8"}}`
+// Captured from this app's own Redis on 2026-11-07, written by Celery's own
+// client, so the parser is tested against a real envelope rather than against
+// the spec.
+const liveEnvelope = `{"body": "W1sxLCAidHdvIl0sIHsiayI6IHRydWV9LCB7ImNhbGxiYWNrcyI6IG51bGwsICJlcnJiYWNrcyI6IG51bGwsICJjaGFpbiI6IG51bGwsICJjaG9yZCI6IG51bGx9XQ==", "content-encoding": "utf-8", "content-type": "application/json", "headers": {"lang": "py", "task": "probe.wire_format", "id": "23fbf912-949d-4146-ad96-5911471d5da1", "shadow": null, "eta": null, "expires": null, "group": null, "group_index": null, "retries": 0, "timelimit": [null, null], "root_id": "23fbf912-949d-4146-ad96-5911471d5da1", "parent_id": null, "argsrepr": "[1, 'two']", "kwargsrepr": "{'k': True}", "origin": "gen463@3b13c9531d10", "ignore_result": false, "replaced_task_nesting": 0, "stamped_headers": null, "stamps": {}, "soloclef.enqueued_at_ns": "1833747970624788"}, "properties": {"correlation_id": "23fbf912-949d-4146-ad96-5911471d5da1", "reply_to": "d722a210-57e9-3b20-9662-35e3b7709447", "delivery_mode": 2, "delivery_info": {"exchange": "", "routing_key": "soloclef.goprobe"}, "priority": 0, "body_encoding": "base64", "delivery_tag": "29c542e6-f1d5-4414-9e6e-438bb374efe8"}}`
 
 func TestDecodeLiveEnvelope(t *testing.T) {
 	msg, err := Decode([]byte(liveEnvelope))
@@ -38,10 +38,27 @@ func TestDecodeLiveEnvelope(t *testing.T) {
 		t.Errorf("timelimit [null,null] should be zero, got %v / %v", msg.SoftTimeLimit, msg.HardTimeLimit)
 	}
 	if msg.EnqueuedAt.IsZero() {
-		t.Error("EnqueuedAt should come from the surfsense.enqueued_at_ns header")
+		t.Error("EnqueuedAt should come from the soloclef.enqueued_at_ns header")
 	}
 	if string(msg.Raw) != liveEnvelope {
 		t.Error("Raw must be the envelope verbatim, for requeueing without re-encoding")
+	}
+}
+
+// A message queued before the stamp's header had its present name, still on
+// the queue when the new worker starts, decodes and runs: it only has no
+// stamp, so its wait is unknown.
+func TestAMessageWithTheOldStampHeaderStillDecodes(t *testing.T) {
+	old := strings.Replace(liveEnvelope, `"soloclef.enqueued_at_ns"`, `"surfsense.enqueued_at_ns"`, 1)
+	if old == liveEnvelope {
+		t.Fatal("the captured envelope no longer carries the stamp header")
+	}
+	msg, err := Decode([]byte(old))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if msg.Task != "probe.wire_format" || !msg.EnqueuedAt.IsZero() {
+		t.Errorf("task %q, enqueued at %v; want the task and no stamp", msg.Task, msg.EnqueuedAt)
 	}
 }
 
@@ -143,8 +160,8 @@ func TestDueHoldsFutureWorkAndDiscardsExpired(t *testing.T) {
 	}
 }
 
-// The broker tier needs four more envelope fields that phase 1 did not read:
-// the delivery tag is the key of Celery's Redis ack-emulation registry, the
+// The broker needs four more envelope fields than a task does:
+// the delivery tag is the key of the Redis ack-emulation registry, the
 // exchange and priority decide where a lost message is restored to, and
 // redelivered says the broker already handed this message out once.
 func TestDecodeReadsWhatTheAckRegistryNeeds(t *testing.T) {
@@ -169,7 +186,7 @@ func TestDecodeReadsWhatTheAckRegistryNeeds(t *testing.T) {
 func TestDecodeReadsARedeliveredMessage(t *testing.T) {
 	raw := `{"body":"W1tdLHt9LHt9XQ==","headers":{"task":"t","redelivered":true},` +
 		`"properties":{"body_encoding":"base64","priority":6,"delivery_tag":"tag-1",` +
-		`"delivery_info":{"exchange":"surfsense.heavy","routing_key":"surfsense.heavy"}}}`
+		`"delivery_info":{"exchange":"notes.heavy","routing_key":"notes.heavy"}}}`
 	msg, err := Decode([]byte(raw))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
@@ -177,7 +194,7 @@ func TestDecodeReadsARedeliveredMessage(t *testing.T) {
 	if !msg.Redelivered {
 		t.Error("Redelivered should follow the headers.redelivered flag kombu sets on restore")
 	}
-	if msg.Exchange != "surfsense.heavy" || msg.Priority != 6 || msg.DeliveryTag != "tag-1" {
+	if msg.Exchange != "notes.heavy" || msg.Priority != 6 || msg.DeliveryTag != "tag-1" {
 		t.Errorf("Exchange/Priority/DeliveryTag = %q/%d/%q", msg.Exchange, msg.Priority, msg.DeliveryTag)
 	}
 }

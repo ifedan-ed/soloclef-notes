@@ -27,9 +27,10 @@ import (
 
 // The bug this milestone starts with. A notebook chat's search is confined
 // to the notebook's enabled sources by the server, whatever the request
-// says. It has no way out to the web; the scholarly indexes are its one
-// way to papers its sources lack, which add_sources then brings in.
-func TestANotebookChatSearchesItsSourcesAndPapersButNotTheWeb(t *testing.T) {
+// says. Its other tools are the ones every chat has (the person chooses
+// them once, in the composer's menu), and the prompt tells the model to
+// answer from the sources first and say when something comes from outside.
+func TestANotebookChatSearchesOnlyItsSourcesAndReachesOutWithItsTools(t *testing.T) {
 	script := modeltest.NewScript(
 		modeltest.Reply{Calls: call("s1", "search_knowledge_base", `{"query":"mitosis"}`)},
 		modeltest.Reply{Text: "ok"},
@@ -54,11 +55,8 @@ func TestANotebookChatSearchesItsSourcesAndPapersButNotTheWeb(t *testing.T) {
 	for _, spec := range first.Tools {
 		tools = append(tools, spec.Name)
 	}
-	// The web stays out whatever the scope says (Exa and Tavily are
-	// connected here); the scholarly indexes are in with nothing picked
-	// (since 2026-11-14), and so is the person's own connected app (since
-	// 2026-11-13), the sources still first.
-	if got := strings.Join(tools, " "); got != "search_knowledge_base pubmed_search arxiv_search preprint_search update_memory write_note draw_figure deliverables" {
+	// Exa and Tavily are connected here, and nothing is switched off.
+	if got := strings.Join(tools, " "); got != "search_knowledge_base exa_web_search tavily_web_search pubmed_search arxiv_search preprint_search web_crawl update_memory write_note draw_figure deliverables" {
 		t.Fatalf("a notebook chat was offered: %s", got)
 	}
 	// The search was confined to the notebook's document, and the vector
@@ -67,7 +65,8 @@ func TestANotebookChatSearchesItsSourcesAndPapersButNotTheWeb(t *testing.T) {
 		t.Errorf("the search was limited to documents %v and points %v, want document 12 alone", docs.confined, docs.scopes)
 	}
 	system := first.Messages[0].Content
-	for _, want := range []string{"<notebook_context>", "- Cell biology", "- Biology/", "Act as a learning guide", "Prefer short, direct answers"} {
+	for _, want := range []string{"<notebook_context>", "- Cell biology", "- Biology/", "Act as a learning guide", "Prefer short, direct answers",
+		"Search the notebook first; use them when the sources do not answer the question", "Say when something comes from outside the notebook."} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
@@ -76,21 +75,25 @@ func TestANotebookChatSearchesItsSourcesAndPapersButNotTheWeb(t *testing.T) {
 		t.Error("a notebook's title closed its own block")
 	}
 
-	// A tool picked for the message is the one way out, and it comes
-	// alone.
-	picked := modeltest.NewScript(modeltest.Reply{Text: "ok"})
-	assembly, _, _, _ = production(t, picked, picked, data, checkpoint.NewMemory(), connected{websearch.Exa: true, websearch.Tavily: true})
-	built, err = assembly.Build(context.Background(), Turn{ThreadID: 1, UserID: ada, Scope: "all", PreferredTool: "pubmed"})
+	// Switched off in the composer, the outside tools go, and the prompt
+	// no longer offers to reach outside.
+	kept := modeltest.NewScript(modeltest.Reply{Text: "ok"})
+	assembly, _, _, _ = production(t, kept, kept, data, checkpoint.NewMemory(), connected{websearch.Exa: true, websearch.Tavily: true})
+	built, err = assembly.Build(context.Background(), Turn{ThreadID: 1, UserID: ada, Scope: "all",
+		DisabledTools: []string{"exa_web_search", "tavily_web_search", "pubmed_search", "arxiv_search", "preprint_search", "web_crawl"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, _ = built.Agent.Start(context.Background(), "probe", []model.Message{model.User("x")}, event.Discard)
 	tools = nil
-	for _, spec := range picked.Requests()[0].Tools {
+	for _, spec := range kept.Requests()[0].Tools {
 		tools = append(tools, spec.Name)
 	}
-	if got := strings.Join(tools, " "); got != "search_knowledge_base pubmed_search update_memory draw_figure deliverables" {
-		t.Errorf("a notebook chat with PubMed picked was offered: %s", got)
+	if got := strings.Join(tools, " "); got != "search_knowledge_base update_memory draw_figure deliverables" {
+		t.Errorf("a notebook chat with its outside tools switched off was offered: %s", got)
+	}
+	if system := kept.Requests()[0].Messages[0].Content; strings.Contains(system, "reach outside the notebook") || !strings.Contains(system, "do not offer to search the web") {
+		t.Errorf("the prompt of a notebook chat without outside tools:\n%s", system)
 	}
 }
 
@@ -443,20 +446,21 @@ func (s *scripted) buildFor(t *testing.T, threadID int64) Built {
 	return built
 }
 
-// The question is asked with the tool it was asked with: the pick is kept
-// with the turn's mark, and the page does not have to remember it.
-func TestAskingAgainUsesTheToolTheQuestionWasAskedWith(t *testing.T) {
+// A question asked again is asked with the tools the person has now: a
+// pick an installed build sent with the first asking is not kept, and
+// nothing is put before the question.
+func TestAskingAgainUsesTheToolsThePersonHasNow(t *testing.T) {
 	script := modeltest.NewScript(modeltest.Reply{Text: "one"}, modeltest.Reply{Text: "two"})
 	a := newApp(t, script, nil)
 	a.ask(ada, `{"chat_id":1,"user_query":"Any trials?","preferred_tool":"pubmed"}`)
-	a.regenerate(ada, `{"retrieval_scope":"documents"}`)
+	a.regenerate(ada, `{"retrieval_scope":"documents","disabled_tools":["web_crawl"]}`)
 	a.assembly.mu.Lock()
 	last := a.assembly.builds[len(a.assembly.builds)-1]
 	a.assembly.mu.Unlock()
-	if last.PreferredTool != "pubmed" || last.Scope != "all" {
+	if last.Scope != "documents" || strings.Join(last.DisabledTools, ",") != "web_crawl" {
 		t.Fatalf("asked again with %+v", last)
 	}
-	if again := script.Requests()[1].Messages[1].Content; !strings.Contains(again, "<tool_preference>") || !strings.HasSuffix(again, "Any trials?") {
+	if again := script.Requests()[1].Messages[1].Content; again != "Any trials?" {
 		t.Errorf("the model was asked %q", again)
 	}
 }
@@ -862,7 +866,7 @@ func TestConnectedAppsAreOfferedInTheDocumentsScopeAndAskFirst(t *testing.T) {
 	}
 	// One search_knowledge_base: the chat's own, not the app's of the
 	// same name.
-	if got := strings.Join(offered, " "); got != "search_knowledge_base update_memory write_note draw_figure deliverables" {
+	if got := strings.Join(offered, " "); got != "search_knowledge_base pubmed_search arxiv_search preprint_search web_crawl update_memory write_note draw_figure deliverables" {
 		t.Fatalf("offered: %s", got)
 	}
 	if steps, _ := page.steps(); len(steps) != 1 || steps[0]["title"] != "Approval needed: Using Notes" {
@@ -906,15 +910,16 @@ func TestAnAgentBuiltAndNotRunIsGivenBack(t *testing.T) {
 	}
 }
 
-// The mark that finds a turn again is what the regenerate route relies on.
+// The mark that finds a turn again is what the regenerate route relies on,
+// a mark written while the composer had a per-message pick included.
 func TestATurnsMarkFindsItAgain(t *testing.T) {
 	messages := []model.Message{
 		{Role: model.RoleSystem, Mark: summaryMark, Content: "s"},
-		{Role: model.RoleUser, Mark: markOf("1:5", "pubmed")},
+		{Role: model.RoleUser, Mark: `{"turn":"1:5","tool":"pubmed"}`},
 		{Role: model.RoleAssistant},
-		{Role: model.RoleUser, Mark: markOf("1:9", "")},
+		{Role: model.RoleUser, Mark: markOf("1:9")},
 	}
-	if at, mark, found := markedTurn(messages, "1:5"); !found || at != 1 || mark.Tool != "pubmed" {
+	if at, mark, found := markedTurn(messages, "1:5"); !found || at != 1 || mark.Turn != "1:5" {
 		t.Errorf("1:5 → %d %+v %v", at, mark, found)
 	}
 	if at, _, found := markedTurn(messages, "1:9"); !found || at != 3 {

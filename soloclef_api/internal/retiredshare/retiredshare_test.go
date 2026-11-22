@@ -65,7 +65,7 @@ func TestSharingANotebookOrAChatIsRefused(t *testing.T) {
 	}
 }
 
-// Nothing else of the old sharing is answered: the notebook link's read and
+// Nothing else of the retired sharing is answered: the notebook link's read and
 // revoke, and a notebook link's delete, stay unknown routes.
 func TestOnlyTheThreeRoutesAreAnswered(t *testing.T) {
 	for _, pair := range [][2]string{

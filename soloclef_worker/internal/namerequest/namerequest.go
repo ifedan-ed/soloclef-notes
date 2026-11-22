@@ -42,7 +42,7 @@ import (
 const Task = "notebook_autoname"
 
 // Settle is how long the naming waits after a document is ready: the
-// API's own wait (autonameSettle) and the Python tier's before it.
+// API's own wait (autonameSettle).
 const Settle = 4 * time.Second
 
 // maxRuns is how many times a notebook names itself in all

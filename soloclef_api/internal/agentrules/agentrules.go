@@ -78,7 +78,7 @@ type Mark struct {
 	Tool        string
 }
 
-// BodyRoutes are the routes whose body the tier's buffered reader holds.
+// BodyRoutes are the routes whose body the API's buffered reader holds.
 func BodyRoutes() []string { return []string{"PUT " + AskFirstPath} }
 
 // Served is every route of this package, as "METHOD path".

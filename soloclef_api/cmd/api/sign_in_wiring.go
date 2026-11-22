@@ -17,10 +17,9 @@ import (
 // from the deployment's settings, or nothing where the deployment sends no
 // mail (a reset is then refused in so many words, internal/signin).
 //
-// This tier had no mailer of its own. It does not join the mail queue the
-// Python tier's senders drain, because the Go stack runs no sender to drain
-// it; it sends the one kind of mail it has, directly, through the SMTP
-// transport soloclef_mail already has and tests. One transport, named by
+// The API sends the one kind of mail it has directly, through the SMTP
+// transport soloclef_mail has and tests, rather than through a queue no
+// process drains for it. One transport, named by
 // the settings: there is no second way mail leaves if this one fails.
 func resetMailer(settings config.Config, logger *slog.Logger) (signin.Mailer, error) {
 	if !settings.SMTPEnabled {

@@ -18,7 +18,8 @@ import (
 const testQueue = "probe.queue"
 
 // fastConfig keeps the real acks_late numbers — the visibility window is a
-// contract with Celery, not a test knob — and shortens only the polling.
+// contract with the messages already held, not a test knob — and shortens
+// only the polling.
 func fastConfig(limit int) Config {
 	cfg := DefaultConfig()
 	cfg.Queues = []string{testQueue}
@@ -36,7 +37,7 @@ type runnerFunc func(context.Context, *celery.Message) error
 
 func (f runnerFunc) Run(ctx context.Context, msg *celery.Message) error { return f(ctx, msg) }
 
-// publish puts an envelope on the queue the way the Python producer does:
+// publish puts an envelope on the queue the way every producer does:
 // LPUSH, so BRPOP takes the oldest first.
 func publish(t *testing.T, rdb *redis.Client, raw []byte) {
 	t.Helper()
@@ -121,7 +122,7 @@ func TestAMessageIsRunAndThenAcked(t *testing.T) {
 }
 
 // acks_late means acked after the job, not after the delivery. A job that
-// failed is still finished, so Celery acks it; only a lost worker requeues.
+// failed is still finished, so it is acked; only a lost worker requeues.
 func TestAFailedJobIsStillAcked(t *testing.T) {
 	rdb := testRedis(t)
 	ran := make(chan struct{}, 1)
@@ -159,8 +160,7 @@ func TestARunnerCanAskForTheMessageBack(t *testing.T) {
 	})
 }
 
-// A queue's limit is the whole point of consuming it here rather than in a
-// prefork pool sized by how much memory a Python process needs.
+// A queue's limit bounds how much of it runs at once, whatever is queued.
 func TestAQueuesLimitBoundsHowMuchOfItRunsAtOnce(t *testing.T) {
 	rdb := testRedis(t)
 	release := make(chan struct{})
@@ -195,8 +195,7 @@ func TestAQueuesLimitBoundsHowMuchOfItRunsAtOnce(t *testing.T) {
 	}
 }
 
-// The limit `celery_heavy` could not express: one task class capped while the
-// rest of its queue keeps moving.
+// One task class capped while the rest of its queue keeps moving.
 func TestATaskClassLimitHoldsWhileTheQueueKeepsMoving(t *testing.T) {
 	rdb := testRedis(t)
 	cfg := fastConfig(4)
@@ -234,9 +233,8 @@ func TestATaskClassLimitHoldsWhileTheQueueKeepsMoving(t *testing.T) {
 	waitFor(t, "the limited class to drain", func() bool { return inClass.Load() == 0 })
 }
 
-// expires is the producer saying the work is pointless after a deadline. The
-// beat schedule uses it (expires=30 on check_periodic_schedules), so running
-// one late is worse than not running it.
+// expires is the producer saying the work is pointless after a deadline, so
+// running one late is worse than not running it.
 func TestAnExpiredMessageIsDroppedUnrun(t *testing.T) {
 	rdb := testRedis(t)
 	var ran atomic.Int64
@@ -264,8 +262,7 @@ func TestAnExpiredMessageIsDroppedUnrun(t *testing.T) {
 }
 
 // countdown= becomes an eta header, and this app uses it (notebook autoname,
-// deliverable retries). Running one early would be a bug the Python worker
-// does not have.
+// deliverable retries, the self-scheduling ticks). Running one early is a bug.
 func TestAnETAMessageWaitsForItsTime(t *testing.T) {
 	rdb := testRedis(t)
 	ranAt := make(chan time.Time, 1)
@@ -433,7 +430,7 @@ func TestAJobCutOffAtTheGraceIsPutBackBeforeTheWorkerExits(t *testing.T) {
 	}
 }
 
-// The three metrics the tier was built to have.
+// The three metrics the consumer exists to report.
 func TestSnapshotReportsDepthInFlightAndTrueQueueWait(t *testing.T) {
 	rdb := testRedis(t)
 	release := make(chan struct{})

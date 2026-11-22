@@ -30,9 +30,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/routeanalytics"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/answerpdf"
 )
 
-// databaseVariable names a throwaway Postgres at this tier's schema (a
+// databaseVariable names a throwaway Postgres at the API's schema (a
 // pgvector/pgvector:pg17 brought up to date by soloclef_schema's
 // `migrate up`). The tests **truncate the tables they seed**, so it must
 // never name a database anyone uses. With it unset every test of the routes
@@ -56,14 +57,14 @@ INSERT INTO "user" (id, email, display_name, avatar_url) VALUES
   ('bbbbbbbb-0000-4000-8000-000000000002', 'ben@example.org', NULL, NULL),
   ('dddddddd-0000-4000-8000-000000000004', 'dee@example.org', 'Dee', NULL);
 INSERT INTO new_chat_threads (id, title, archived, updated_at, user_id, source, created_at) VALUES
-  (1, 'Cell Biology', false, '2026-01-05T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'surfsense', '2026-01-01T10:00:00.5Z'),
-  (2, 'Plans 50% done', false, '2026-01-06T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'surfsense', '2026-01-02T00:00:00Z'),
-  (3, 'Ben''s cell notes', false, '2026-01-07T00:00:00Z', 'bbbbbbbb-0000-4000-8000-000000000002', 'surfsense', '2026-01-03T00:00:00Z'),
-  (4, 'Old cells', true, '2026-01-04T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'surfsense', '2026-01-01T00:00:00Z'),
-  (5, 'Left behind', false, '2026-01-03T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'surfsense', '2026-01-01T00:00:00Z'),
+  (1, 'Cell Biology', false, '2026-01-05T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'soloclef', '2026-01-01T10:00:00.5Z'),
+  (2, 'Plans 50% done', false, '2026-01-06T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'soloclef', '2026-01-02T00:00:00Z'),
+  (3, 'Ben''s cell notes', false, '2026-01-07T00:00:00Z', 'bbbbbbbb-0000-4000-8000-000000000002', 'soloclef', '2026-01-03T00:00:00Z'),
+  (4, 'Old cells', true, '2026-01-04T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'soloclef', '2026-01-01T00:00:00Z'),
+  (5, 'Left behind', false, '2026-01-03T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'soloclef', '2026-01-01T00:00:00Z'),
   (6, 'Made by the artifact API', false, '2026-01-08T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'artifact_api', '2026-01-01T00:00:00Z'),
-  (10, 'Ten', false, '2026-01-02T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'surfsense', '2026-01-01T00:00:00Z'),
-  (90, 'Elsewhere cells', false, '2026-01-09T00:00:00Z', 'dddddddd-0000-4000-8000-000000000004', 'surfsense', '2026-01-01T00:00:00Z');
+  (10, 'Ten', false, '2026-01-02T00:00:00Z', 'aaaaaaaa-0000-4000-8000-000000000001', 'soloclef', '2026-01-01T00:00:00Z'),
+  (90, 'Elsewhere cells', false, '2026-01-09T00:00:00Z', 'dddddddd-0000-4000-8000-000000000004', 'soloclef', '2026-01-01T00:00:00Z');
 SELECT setval('new_chat_threads_id_seq', 1000);
 -- Thread 1's two messages share created_at to the microsecond, as a turn's
 -- question and answer do, and the answer has the LOWER id only in order of
@@ -88,8 +89,12 @@ type world struct {
 	registry *turns.Registry
 	// forgetErr, when set, is what Forget answers instead of forgetting.
 	forgetErr atomic.Pointer[error]
-	events    *captured
-	now       time.Time
+	// printed is every document Print was given; printErr, when set, is
+	// what Print answers instead of a PDF.
+	printed  []printedAnswer
+	printErr atomic.Pointer[error]
+	events   *captured
+	now      time.Time
 }
 
 // captured records analytics events.
@@ -172,7 +177,16 @@ func newWorldFor(tb testing.TB) *world {
 			}
 			return checkpoints.DeleteTree(ctx, "chat-"+itoa(threadID))
 		},
-		Tools:    listTools,
+		Tools: listTools,
+		// The typesetting itself is answerpdf's, tested there against the
+		// sandbox image; here Print records what the route asked for.
+		Print: func(_ context.Context, userID string, threadID int64, doc answerpdf.Document) ([]byte, error) {
+			if failure := w.printErr.Load(); failure != nil {
+				return nil, *failure
+			}
+			w.printed = append(w.printed, printedAnswer{userID: userID, threadID: threadID, doc: doc})
+			return []byte("%PDF-1.7 answer"), nil
+		},
 		Events:   routeanalytics.Capture{Sink: w.events},
 		StopWait: 2 * time.Second, Logger: logger,
 		Now: func() time.Time { return w.now },
@@ -184,7 +198,7 @@ func newWorldFor(tb testing.TB) *world {
 	api := humago.New(mux, huma.DefaultConfig("test", "0.0.1"))
 	Routes{Service: w.service, Errors: errorenvelope.Writer{ReportURL: "https://notes.example/contact"}}.Register(api)
 	withCaller := http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		// The caller is whoever the tier's gate resolved; here, a header.
+		// The caller is whoever the API's gate resolved; here, a header.
 		// Whether an API key may act for an account at all is that gate's
 		// question (internal/principal) and is tested there.
 		if caller := request.Header.Get("X-Test-Caller"); caller != "" {
@@ -204,6 +218,13 @@ func newWorldFor(tb testing.TB) *world {
 		pool.Close()
 	})
 	return w
+}
+
+// printedAnswer is one call of Print.
+type printedAnswer struct {
+	userID   string
+	threadID int64
+	doc      answerpdf.Document
 }
 
 // answered is one answer.

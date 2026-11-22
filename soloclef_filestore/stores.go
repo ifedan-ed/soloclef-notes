@@ -19,11 +19,10 @@ var ErrBackendNotRead = errors.New("filestore: the storage backend is not one th
 // # Why there is more than one
 //
 // A row records the backend its bytes were written to, and that record is
-// what a read follows (the Python tier's app/file_storage/factory.py does
-// the same). FILE_STORAGE_BACKEND only says where *new* files go. So the day
-// a deployment moves it from "local" to "s3", every file written before is
-// still a "local" row, and still on the volume. A process holding only the
-// configured store would refuse every one of them.
+// what a read follows. FILE_STORAGE_BACKEND only says where *new* files go.
+// So the day a deployment moves it from "local" to "s3", every file written
+// before is still a "local" row, and still on the volume. A process holding
+// only the configured store would refuse every one of them.
 //
 // # What is in the set, and what is not a fallback
 //
@@ -100,7 +99,7 @@ func NewStores(configured Store, alsoRead ...Store) (*Stores, error) {
 
 // Configured is the name of the backend the deployment writes new files to.
 // It answers one question only -- where the bytes of a record that names no
-// backend are, which is where the Python tier looks for them too -- and is
+// backend are -- and is
 // never a second place to look for a row that does name one.
 func (s *Stores) Configured() string { return s.configured }
 

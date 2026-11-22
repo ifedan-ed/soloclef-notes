@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// quietPaths are the probes the Python tier does not log while they succeed.
+// quietPaths are the health probes, which are not logged while they succeed:
+// they arrive every few seconds and would bury the real requests.
 var quietPaths = map[string]bool{
 	"/ready": true, "/health": true, "/healthz": true, "/api/v1/health": true,
 }
@@ -18,8 +19,9 @@ var quietPaths = map[string]bool{
 // before anything was answered.
 const clientClosedRequest = 499
 
-// statusRecorder remembers the status so the access line can report it. The
-// Python middleware assumes 500 until the response starts, for the same reason.
+// statusRecorder remembers the status so the access line can report it. It
+// assumes 500 until the response starts, so a handler that panics or never
+// writes is logged as the failure it is.
 type statusRecorder struct {
 	http.ResponseWriter
 	status int

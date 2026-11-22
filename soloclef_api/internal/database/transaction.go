@@ -10,15 +10,13 @@ import (
 
 // Write runs one route's statements inside one transaction and commits it.
 //
-// Every query this tier runs is generated as :one or :many against a pool, and
+// Every query the API runs is generated as :one or :many against a pool, and
 // a read needs nothing more: one statement is its own transaction. A write does
-// not. The Python routes hold a single SQLAlchemy session open across every
-// statement they run and call commit() once at the end, so a route that reads a
-// row, changes a second and inserts a third either does all three or none —
-// and the refusals it raises in between leave nothing behind, because the
-// session is rolled back.
+// not: a route that reads a row, changes a second and inserts a third must do
+// all three or none, and a refusal it decides in between must leave nothing
+// behind.
 //
-// Reproducing that is the whole seam: work is handed a pgx.Tx, which satisfies
+// That is the whole seam: work is handed a pgx.Tx, which satisfies
 // each slice's generated DBTX, so the same generated queries run inside the
 // transaction with no second way of reaching the database. The transaction is
 // rolled back unless work returns without error and the commit succeeds, which

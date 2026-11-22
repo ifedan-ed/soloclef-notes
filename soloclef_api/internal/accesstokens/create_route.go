@@ -10,9 +10,9 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // CreatePath is where the settings page asks for a new key.
@@ -81,7 +81,7 @@ func (r Routes) serveCreate(ctx huma.Context) {
 			// After the commit, so a key that was never stored is never
 			// counted.
 			effects.After(func() {
-				r.Analytics.Record(caller, CreatedEvent, func(properties *pythonjson.Object) {
+				r.Analytics.Record(caller, CreatedEvent, func(properties *wirejson.Object) {
 					properties.Set("pat_id", row.ID)
 					properties.Set("has_expiry", row.ExpiresAt != nil)
 				})
@@ -93,7 +93,7 @@ func (r Routes) serveCreate(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(BuildCreated(created.ID, requested.Label, minted, created.ExpiresAt))
+	body, err := wirejson.Marshal(BuildCreated(created.ID, requested.Label, minted, created.ExpiresAt))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the new key", err)
 		return
@@ -101,13 +101,13 @@ func (r Routes) serveCreate(ctx huma.Context) {
 	// Never kept by a cache on the way: this answer is the only copy of the
 	// key there will ever be.
 	response.Header().Set("Cache-Control", "no-store")
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // BuildCreated renders a new key as the settings page reads it
 // (createPatResponse): the whole key under "token", once.
-func BuildCreated(id int64, label string, minted NewKey, expiresAt *time.Time) *pythonjson.Object {
-	entry := pythonjson.NewObject()
+func BuildCreated(id int64, label string, minted NewKey, expiresAt *time.Time) *wirejson.Object {
+	entry := wirejson.NewObject()
 	entry.Set("id", id)
 	entry.Set("label", label)
 	entry.Set("token", minted.Key)

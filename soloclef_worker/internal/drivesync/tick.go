@@ -25,7 +25,7 @@ import (
 // The tick is a message that schedules its own successor through the
 // worker's delayed delivery, exactly as the queued-job reconciler's is
 // (internal/jobreconcile, "How it is scheduled", which gives the whole
-// argument): no beat entry, no scheduler process to keep single, and a
+// argument): no scheduler process to keep single, and a
 // fence in Redis so that there is one tick an interval however many workers
 // start.
 
@@ -67,7 +67,7 @@ func Message(request drivesyncjob.Request) produce.Message {
 	return produce.Message{
 		Task: Task, Kwargs: request.Kwargs(),
 		// Keyword arguments only: the (empty) positional arguments are
-		// written as a tuple, as Celery's send_task writes them.
+		// written as a tuple, the protocol's empty args.
 		ArgsAsTuple: true,
 		// The outcome is the documents' own statuses; nobody reads a result.
 		IgnoreResult: true,

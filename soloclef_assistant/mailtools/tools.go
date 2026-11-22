@@ -24,8 +24,8 @@ import (
 // to be answered from, not archived: past these the result says it was
 // cut, and the model says so rather than guessing the rest. An attachment
 // asked for is read in full, up to the file reader's own bound
-// (fileread.MaxChars), as the Python tier read one: it was asked for by
-// name, so it is the point of the call.
+// (fileread.MaxChars): it was asked for by name, so it is the point of the
+// call.
 const (
 	mostBodyChars   = 20_000
 	mostHeaderChars = 300
@@ -104,7 +104,7 @@ func (t *Tools) mailboxes(ctx context.Context, userID string) ([]mailbox, error)
 
 // noMailboxes is the result when the account has none (the last one was
 // removed after the turn began).
-const noMailboxes = "The user has no connected mailbox. Tell them one is added in Connectors, under Email (IMAP) or Stalwart (JMAP)."
+const noMailboxes = "The user has no connected mailbox. Tell them one is added in Settings, Connectors, Mail."
 
 // named is the account's mailbox with this id.
 func (t *Tools) named(ctx context.Context, userID, accountID string) (mailbox, error) {
@@ -189,9 +189,9 @@ func (t *Tools) listAccounts(userID string) tool.Tool {
 				b.WriteString("- account_id=" + strconv.Quote(box.account.ID) + " " + box.label())
 				switch {
 				case box.account.NeedsReconnect && box.jmap:
-					b.WriteString(" [cannot be read until the user reconnects it in Connectors, Stalwart (JMAP)]")
+					b.WriteString(" [cannot be read until the user connects it again in Connectors, Mail, with a new app password]")
 				case box.account.NeedsReconnect:
-					b.WriteString(" [cannot be read until the user reconnects it in Connectors, Email (IMAP)]")
+					b.WriteString(" [cannot be read until the user reconnects it in Connectors, Mail]")
 				case box.jmap && box.canSend:
 					b.WriteString(" [JMAP: messages are named by message_id; draft_email can prepare a message for the user to send]")
 				case box.jmap:

@@ -53,20 +53,16 @@
 // document and no file) under the format "markdown", and needs a decision
 // about what such a document may contain.
 //
-// # What this does better than the specialist it replaces
+// # Design
 //
 //   - A deck or a quiz is checked completely before anything is stored, and
-//     every problem is reported at once. It used to be written to a sandbox
-//     file, verified by a second tool, and saved by a third, with a signed
-//     receipt passed between them to prove the three had seen the same
-//     bytes.
+//     every problem is reported at once, in the one call that saves it.
 //   - The file and its rows are one unit: a failed save leaves no rows and
 //     no orphaned file.
 //   - Who the artifact belongs to (account, thread, person) is fixed by
 //     the server for the turn. The model cannot name another account.
 //   - A quiz question that does not say which option is right is refused;
-//     so is one without a rationale per option, which the viewer shows and
-//     the old validator only asked for in its prompt.
+//     so is one without a rationale per option, which the viewer shows.
 //   - A mind map needs no sandbox and no browser, is stored in one spelling
 //     whatever indentation the model used, and a label that is itself
 //     Markdown structure ("1. Steps", "> note") is refused instead of being

@@ -53,7 +53,7 @@ type Row struct {
 	Snippet string `json:"snippet"`
 	Source  string `json:"source"`
 	// Both are always null: the apps only ever load a result's image from
-	// this server, and this tier has no image proxy. They are in the row
+	// this server, and the API has no image proxy. They are in the row
 	// because the apps' schema names them.
 	ThumbnailURL *string `json:"thumbnail_url"`
 	FaviconURL   *string `json:"favicon_url"`
@@ -250,9 +250,9 @@ func indexRunes(text, word []rune) int {
 // are greyed out, each with why, and what reads a pasted page.
 type sourcesStatus struct {
 	Unavailable map[string]string `json:"unavailable"`
-	// PageReader is always "crawler": this tier reads a page itself. The
-	// apps also know "browserbase", a rendering service this tier does not
-	// call.
+	// PageReader is "browserbase" when a pasted page drawn by script is
+	// read in Browserbase's browser (Reads.RenderWith), and "crawler" when
+	// every page is read by this server's own fetch alone.
 	PageReader string `json:"page_reader"`
 }
 
@@ -268,7 +268,16 @@ func (r Routes) sources(x *exchange) {
 	if !x.owned() {
 		return
 	}
-	status := sourcesStatus{Unavailable: map[string]string{sourceScholar: notAvailable}, PageReader: "crawler"}
+	reader := "crawler"
+	renders, err := r.Reads.Renders(x.ctx.Context(), x.userID)
+	if err != nil {
+		x.fail("could not read the account's browser account", err)
+		return
+	}
+	if renders {
+		reader = "browserbase"
+	}
+	status := sourcesStatus{Unavailable: map[string]string{sourceScholar: notAvailable}, PageReader: reader}
 	for _, source := range []string{sourceExa, sourceTavily} {
 		// Only whether a key exists is asked, and only that is told.
 		connected, err := r.Web.Connected(x.ctx.Context(), x.userID, webProviders[source])

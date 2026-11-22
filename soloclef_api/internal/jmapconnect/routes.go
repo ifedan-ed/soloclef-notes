@@ -6,15 +6,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/jmapaccounts"
 )
 
@@ -24,46 +23,28 @@ type Mailboxes interface {
 	Accounts(ctx context.Context, ownerID string) ([]jmapaccounts.Account, error)
 	Test(ctx context.Context, ownerID, accountID string) (jmapaccounts.Probe, error)
 	ConnectAppPassword(ctx context.Context, ownerID, label, serverURL, username, password string) (jmapaccounts.Account, error)
-	ConnectGrant(ctx context.Context, ownerID, serverURL, clientID string, metadata jmapaccounts.Metadata, grant jmapaccounts.Grant) (jmapaccounts.Account, error)
-	Disconnect(ctx context.Context, ownerID, accountID string) (bool, error)
+	Disconnect(ctx context.Context, ownerID, accountID string) error
 }
 
-// SignInServer is the requests made to a server's OAuth endpoints
-// (jmapaccounts.OAuth).
-type SignInServer interface {
-	Discover(ctx context.Context, serverURL string) (jmapaccounts.Metadata, error)
-	Preflight(ctx context.Context, serverURL, authorizationURL string) error
-	Exchange(ctx context.Context, tokenEndpoint, clientID, redirectURI, code, verifier string, now time.Time) (jmapaccounts.Grant, error)
-}
-
-// Routes serves the eight routes. Every field is required.
+// Routes serves the four routes. Every field is required.
 type Routes struct {
 	Mailboxes Mailboxes
-	OAuth     SignInServer
-	Settings  Settings
-	Now       func() time.Time
 	Errors    errorenvelope.Writer
 	Logger    *slog.Logger
 }
 
 // Check reports what is missing. Called once at start-up.
 func (r Routes) Check() error {
-	if r.Mailboxes == nil || r.OAuth == nil || r.Now == nil || r.Logger == nil {
-		return errors.New("jmapconnect: Mailboxes, OAuth, Now and Logger are all required")
+	if r.Mailboxes == nil || r.Logger == nil {
+		return errors.New("jmapconnect: Mailboxes and Logger are both required")
 	}
-	return r.Settings.Check()
+	return nil
 }
 
-// Register adds the eight operations.
+// Register adds the four operations.
 func (r Routes) Register(api huma.API) {
 	type account struct {
 		AccountID string `path:"account_id" doc:"The mailbox's id"`
-	}
-	type callback struct {
-		Code  string `query:"code"`
-		Error string `query:"error"`
-		State string `query:"state"`
-		Iss   string `query:"iss"`
 	}
 	stream := func(serve func(huma.Context)) *huma.StreamResponse { return &huma.StreamResponse{Body: serve} }
 	operation := func(id, method, path, summary, description string, status int) huma.Operation {
@@ -71,29 +52,17 @@ func (r Routes) Register(api huma.API) {
 			DefaultStatus: status, Tags: []string{"connectors"}}
 	}
 	huma.Register(api, operation("list-jmap-accounts", http.MethodGet, AccountsPath, "The caller's JMAP mailboxes",
-		"Oldest first. Never a password or a token.", 0),
+		"Oldest first, each with its last test. Never a password.", 0),
 		func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.list), nil })
 	huma.Register(api, operation("add-jmap-account", http.MethodPost, AccountsPath, "Connect a JMAP mailbox with an app password",
-		"Signs in first; stores the app password sealed only if it works. A session only.", http.StatusCreated),
+		"Signs in first; stores the app password sealed only if it works. The same mailbox again is replaced in place. A session only.", http.StatusCreated),
 		func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.addAppPassword), nil })
 	huma.Register(api, operation("delete-jmap-account", http.MethodDelete, AccountPath, "Remove a JMAP mailbox",
-		"Removes the mailbox and its drafts, and revokes its sign-in at the server where it can.", 0),
+		"Removes the mailbox and its drafts. The app password itself is deleted on the mail server.", http.StatusNoContent),
 		func(context.Context, *account) (*huma.StreamResponse, error) { return stream(r.remove), nil })
 	huma.Register(api, operation("test-jmap-account", http.MethodPost, AccountTestPath, "Test a JMAP mailbox",
-		"Signs in, counts the folders and says whether the sign-in may send. A session only.", 0),
+		"Signs in, counts the folders, says whether the sign-in may send, and records the result. A session only.", 0),
 		func(context.Context, *account) (*huma.StreamResponse, error) { return stream(r.test), nil })
-	huma.Register(api, operation("jmap-oauth-availability", http.MethodGet, AvailabilityPath, "Whether Stalwart sign-in is offered",
-		"Whether this deployment has Stalwart's sign-in set up. Only that.", 0),
-		func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.availability), nil })
-	huma.Register(api, operation("jmap-oauth-connect", http.MethodPost, ConnectPath, "Start a Stalwart sign-in",
-		"Answers the server's sign-in page. The attempt is bound to this browser by a cookie. A session only.", 0),
-		func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.connect), nil })
-	huma.Register(api, operation("jmap-oauth-callback", http.MethodGet, CallbackPath, "The server's sign-in callback",
-		"Where the server sends the person back. Saves the mailbox for the browser that started the sign-in.", 0),
-		func(context.Context, *callback) (*huma.StreamResponse, error) { return stream(r.callback), nil })
-	huma.Register(api, operation("jmap-oauth-client-document", http.MethodGet, ClientDocumentPath, "This app's OAuth client document",
-		"The client metadata document a Stalwart server reads this app's redirect URI from.", 0),
-		func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.clientDocument), nil })
 }
 
 // call is one request's common parts.
@@ -139,5 +108,5 @@ func (r Routes) send(c call, status int, body any) {
 		r.failed(c, "could not render the response", err)
 		return
 	}
-	pythonjson.Send(c.response, status, rendered)
+	wirejson.Send(c.response, status, rendered)
 }

@@ -50,13 +50,13 @@ func NormalizeServerURL(raw string) (string, bool) {
 
 // Credentials turns a connection's stored config into an account.
 type Credentials struct {
-	// SecretKey is the deployment's SECRET_KEY, which the Python tier
-	// encrypts every stored token with.
+	// SecretKey is the deployment's SECRET_KEY, which every stored token is
+	// encrypted with.
 	SecretKey string
 	// ServerURL is the one Nextcloud this deployment connects to
 	// (NEXTCLOUD_BASE_URL), normalized. People never type an address, so a
 	// connection row is only used when it names this server: a row cannot
-	// point the app password, or this tier's requests, anywhere else.
+	// point the app password, or this process's requests, anywhere else.
 	ServerURL string
 }
 

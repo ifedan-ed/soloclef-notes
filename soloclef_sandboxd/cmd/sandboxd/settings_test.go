@@ -17,6 +17,9 @@ func fullSettings() map[string]string {
 		"SOLOCLEF_SANDBOXD_DOCKER_SOCKET": "/var/run/docker.sock",
 		"SOLOCLEF_SANDBOXD_KEY_FILE":      "/run/secrets/sandbox_api_key",
 		"SOLOCLEF_SANDBOXD_KEY_COPY":      "/run/sandbox-key/api_key",
+		"SOLOCLEF_SANDBOXD_CLAIMS_DIR":    "/var/lib/sandboxd/claims",
+		"SOLOCLEF_SANDBOXD_SPARE_CPU":     "2",
+		"SOLOCLEF_SANDBOXD_SPARE_MEMORY":  "6Gi",
 	}
 }
 
@@ -33,8 +36,19 @@ func TestEverySettingIsRequired(t *testing.T) {
 	if _, err := load(func(n string) string { return values[n] }); err == nil {
 		t.Error("a listen address with a host was accepted; the health probe dials 127.0.0.1 on the port")
 	}
-	if _, err := load(func(n string) string { return fullSettings()[n] }); err != nil {
-		t.Errorf("full settings: %v", err)
+	for name, bad := range map[string]string{"SOLOCLEF_SANDBOXD_SPARE_CPU": "two", "SOLOCLEF_SANDBOXD_SPARE_MEMORY": "6G"} {
+		values := fullSettings()
+		values[name] = bad
+		if _, err := load(func(n string) string { return values[n] }); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%s: %v", name, bad, err)
+		}
+	}
+	loaded, err := load(func(n string) string { return fullSettings()[n] })
+	if err != nil {
+		t.Fatalf("full settings: %v", err)
+	}
+	if loaded.Spare.NanoCPUs != 2e9 || loaded.Spare.MemoryBytes != 6<<30 {
+		t.Errorf("the spare's limits: %+v", loaded.Spare)
 	}
 }
 

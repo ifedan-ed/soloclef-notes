@@ -8,7 +8,6 @@ import { buildReportMailto } from "@/lib/brand/report";
 import { useSupportEmail } from "@/lib/brand/use-support-email";
 import { useReloadOnChunkError } from "@/lib/chunk-reload/use-reload-on-chunk-error";
 import { reportClientError } from "@/lib/client-error-report";
-import { detectEnvironment } from "@/lib/env-config";
 
 function buildBasicIssueUrl(error: Error & { digest?: string }, to: string) {
 	const lines = [
@@ -21,7 +20,6 @@ function buildBasicIssueUrl(error: Error & { digest?: string }, to: string) {
 		"",
 		`- **Error:** ${error.message}`,
 		...(error.digest ? [`- **Digest:** \`${error.digest}\``] : []),
-		`- **Environment:** ${detectEnvironment()}`,
 		`- **Timestamp:** ${new Date().toISOString()}`,
 		`- **Page:** \`${typeof window !== "undefined" ? window.location.pathname : "unknown"}\``,
 		`- **User Agent:** \`${typeof navigator !== "undefined" ? navigator.userAgent : "unknown"}\``,

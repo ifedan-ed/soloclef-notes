@@ -12,19 +12,16 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// UpdateRoute serves PATCH /users/me (update_current_user_profile).
+// UpdateRoute serves PATCH /users/me.
 //
-// It owes nothing outside its own row: `UserManager.update(safe=True)` ends in
-// `user_db.update`, and this deployment overrides none of fastapi-users'
-// `on_after_update`, so there is no hook, no event, no capture and no mail.
-// The branches of that method that would have mattered — the email change's
-// uniqueness check and the password hash — are unreachable, because `UserUpdate`
-// declares neither field and forbids every field it did not declare.
+// It owes nothing outside its own row: no hook, no event, no capture and no
+// mail. The address and the password cannot be changed here, because the
+// body declares neither field and refuses every field it did not declare.
 type UpdateRoute struct {
 	Pool   *pgxpool.Pool
 	Errors errorenvelope.Writer
@@ -37,9 +34,7 @@ func (r UpdateRoute) Register(api huma.API) {
 		Method:      http.MethodPatch,
 		Path:        UpdatePath,
 		Summary:     "Change the caller's own profile",
-		Description: "The same response as the Python tier's " +
-			"PATCH /users/me, byte for byte, and the same row.",
-		Tags: []string{"users"},
+		Tags:        []string{"users"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
 	})
@@ -56,9 +51,8 @@ func (r UpdateRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	// The session is checked before the body's own failures, because
-	// require_session_context is a *dependency* and FastAPI solves a route's
-	// dependencies before it validates the route's parameters.
+	// The session is checked before the body's own failures, so an API key
+	// is told 403 whatever it sent (requireSession).
 	caller, ok := requireSession(ctx, r.Errors, r.Logger, response, requestID, updateUnserved)
 	if !ok {
 		return
@@ -70,9 +64,8 @@ func (r UpdateRoute) serve(ctx huma.Context) {
 
 	updated, err := database.Write(ctx.Context(), r.Pool,
 		func(ctx context.Context, tx pgx.Tx, _ *database.Effects) (Profile, error) {
-			// A body that mentions nothing writes nothing: the Python session
-			// has no changed attribute to flush, so it emits no UPDATE and
-			// answers with the row as it stands.
+			// A body that mentions nothing writes nothing: no UPDATE, and
+			// the answer is the row as it stands.
 			if !changes.Mentions() {
 				return ProfileIn(ctx, tx, caller.UserID)
 			}
@@ -83,12 +76,12 @@ func (r UpdateRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(Build(updated))
+	body, err := wirejson.Marshal(Build(updated))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the account", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r UpdateRoute) fail(ctx huma.Context, response http.ResponseWriter,

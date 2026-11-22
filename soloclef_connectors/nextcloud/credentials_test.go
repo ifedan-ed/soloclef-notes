@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// A token the Python tier's own library wrote for a secret made up for
-// these tests (soloclef_connectors/storedtoken's tests say how, and test the reader).
+// A token a reference Fernet implementation wrote for a secret made up for
+// these tests (storedtoken's tests say how, and test the reader).
 const (
 	vectorSecret = "test-vector-secret-not-a-real-key"
 	vectorLong   = "gAAAAABq9Iq7NAQ3pWlKWW79LYRYl2pUa2e-F60LMLbmkg_d7PBJjjTciR3kxkfQw9zp6_TjtxReKRTayvKrw6CQrg83OsSDHGne0cjbivazpSPUqjsQo-s="

@@ -1,11 +1,15 @@
 import { settingsPath } from "@/lib/dashboard-paths";
 
 /**
- * Exa and Tavily as native connectors: each is one API key of the person's
- * own, checked against the provider before it is saved and used by the
- * notebook research box and the chat's web search alike.
+ * Exa and Tavily (web search) and Browserbase (the browser for pages drawn
+ * by JavaScript) as native connectors. The deployment decides, per
+ * provider, whose key it uses (`mode`): the server's own for everyone, shown
+ * as provided by the server with nothing to see or change; or each
+ * person's own, one key (and for Browserbase its project) checked against
+ * the provider before it is saved. The notebook research box and the chat
+ * use the same key.
  */
-export const WEB_SEARCH_PROVIDERS = ["exa", "tavily"] as const;
+export const WEB_SEARCH_PROVIDERS = ["exa", "tavily", "browserbase"] as const;
 export type WebSearchProvider = (typeof WEB_SEARCH_PROVIDERS)[number];
 
 export function isWebSearchProvider(value: unknown): value is WebSearchProvider {
@@ -18,6 +22,8 @@ export interface WebSearchProviderInfo {
 	connectorType: string;
 	/** Where the person makes a key at the provider. */
 	keyPage: string;
+	/** Browserbase's sessions are opened in a project, which it asks for too. */
+	needsProject: boolean;
 }
 
 export const WEB_SEARCH_PROVIDER_INFO: Record<WebSearchProvider, WebSearchProviderInfo> = {
@@ -25,11 +31,19 @@ export const WEB_SEARCH_PROVIDER_INFO: Record<WebSearchProvider, WebSearchProvid
 		title: "Exa",
 		connectorType: "EXA_WEB_SEARCH",
 		keyPage: "https://dashboard.exa.ai/api-keys",
+		needsProject: false,
 	},
 	tavily: {
 		title: "Tavily",
 		connectorType: "TAVILY_WEB_SEARCH",
 		keyPage: "https://app.tavily.com/home",
+		needsProject: false,
+	},
+	browserbase: {
+		title: "Browserbase",
+		connectorType: "BROWSERBASE",
+		keyPage: "https://www.browserbase.com/settings",
+		needsProject: true,
 	},
 };
 

@@ -5,14 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// testdata/tokens.json is the body the Python tier returned for GET /api/v1/pats
-// against these rows, captured over HTTP. The labels are the seed's own: the
-// curly quotes and the angle brackets are there because they decide the
-// bytes — the Python renderer escapes none of them.
-func TestTheKeyListIsThePythonTiersBytes(t *testing.T) {
+// testdata/tokens.json is the body GET /api/v1/pats must answer for these
+// rows. The curly quotes and the angle brackets in the labels are there
+// because they decide the bytes — the renderer escapes none of them.
+func TestTheKeyListIsTheExactAnswer(t *testing.T) {
 	moment := func(text string) *time.Time {
 		parsed, err := time.Parse(time.RFC3339Nano, text)
 		if err != nil {
@@ -21,10 +20,10 @@ func TestTheKeyListIsThePythonTiersBytes(t *testing.T) {
 		return &parsed
 	}
 	tokens := []Token{
-		{ID: 2, Label: "Second key — “quoted” & <tagged>", Prefix: "ss_pat_comparis",
+		{ID: 2, Label: "Second key — “quoted” & <tagged>", Prefix: "sc_pat_comparis",
 			ExpiresAt: moment("2027-01-01T00:00:00Z"), LastUsedAt: moment("2026-11-01T00:00:00Z"),
 			CreatedAt: *moment("2026-10-06T00:00:00Z")},
-		{ID: 1, Label: "Owner key", Prefix: "ss_pat_comparis",
+		{ID: 1, Label: "Owner key", Prefix: "sc_pat_comparis",
 			CreatedAt: *moment("2026-10-05T00:00:00.25Z")},
 	}
 
@@ -32,7 +31,7 @@ func TestTheKeyListIsThePythonTiersBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := pythonjson.Marshal(BuildList(tokens))
+	got, err := wirejson.Marshal(BuildList(tokens))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +42,7 @@ func TestTheKeyListIsThePythonTiersBytes(t *testing.T) {
 
 // An account with no keys is an empty array, not null.
 func TestNoKeysIsAnEmptyArray(t *testing.T) {
-	got, err := pythonjson.Marshal(BuildList(nil))
+	got, err := wirejson.Marshal(BuildList(nil))
 	if err != nil {
 		t.Fatal(err)
 	}

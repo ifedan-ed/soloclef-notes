@@ -2,7 +2,7 @@ package requestbody
 
 import "strconv"
 
-// AtLeast is pydantic's `ge=` constraint, worded as it words it.
+// AtLeast words the refusal for a number below its minimum.
 func AtLeast(minimum int64) string {
 	return "Input should be greater than or equal to " + strconv.FormatInt(minimum, 10)
 }

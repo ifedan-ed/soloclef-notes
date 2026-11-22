@@ -5,7 +5,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 )
 
-// Requested is a validated PromptCreate (app/schemas/prompts.py).
+// Requested is a validated create body.
 type Requested struct {
 	Name   string
 	Prompt string

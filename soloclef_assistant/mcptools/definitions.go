@@ -26,8 +26,8 @@ type definition struct {
 // the tool and the server decides what it accepts.
 var emptySchema = json.RawMessage(`{"type":"object","properties":{}}`)
 
-// cachedTools is config.cached_tools, the shape the Python tier writes after
-// a live discovery and both tiers read.
+// cachedTools is config.cached_tools, the shape written after a live
+// discovery and read by every turn and by the API's connector routes.
 type cachedTools struct {
 	DiscoveredAt  string       `json:"discovered_at"`
 	ServerVersion *string      `json:"server_version"`

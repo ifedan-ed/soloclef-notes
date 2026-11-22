@@ -400,7 +400,7 @@ func TestDeletingAnAutomationRemovesItsRunsThreads(t *testing.T) {
 	bobs := h.made(status, body, http.StatusCreated)
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO new_chat_threads (id, user_id, title, source) VALUES
-		  (501, $1, 'A run of Alice''s', 'artifact_api'), (502, $1, 'Alice''s own conversation', 'surfsense'),
+		  (501, $1, 'A run of Alice''s', 'artifact_api'), (502, $1, 'Alice''s own conversation', 'soloclef'),
 		  (503, $2, 'A run of Bob''s', 'artifact_api')`, alice, bob); err != nil {
 		t.Fatal(err)
 	}

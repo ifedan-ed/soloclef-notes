@@ -29,40 +29,36 @@ import (
 //
 // # The worker's contract
 //
-// The render is the Python worker's (app/tasks/celery_tasks/
-// deliverable_job_tasks.py) and has not been ported yet: until it is, the
-// Go worker answers the message by marking the job failed at once
-// (soloclef_worker/internal/videojob), so the card does not spin. The
-// contract below is the one the port keeps. The worker is told by:
+// The worker renders the video (soloclef_worker/internal/videojob). It is
+// told by:
 //
 //   - task "deliverables.execute_queued", keyword argument job_id, no
 //     positional arguments;
 //   - on the heavy queue ("<default queue>.heavy"; the routing table is
-//     soloclef_celery/routing, the same list Celery's task_routes has);
+//     soloclef_celery/routing);
 //   - published under the task id the row's celery_task_id names,
 //     "deliverable-job:<id>:attempt:1". The worker claims a job only for
 //     the message whose id matches, so that a duplicate delivery or an old
 //     attempt can never run a job twice.
 //
-// It reads the job's request column as its VideoJobRequestV1
-// (app/deliverables/video/executor.py), which refuses unknown fields:
+// It reads the job's request column (soloclef_worker/internal/videojob,
+// request.go), refusing unknown fields:
 // version, brief, source_references, revision_artifact_id, root_thread_id,
 // source_material, source_condensed, max_seconds. videoRequest below is
 // that shape.
 //
 // The row is committed before the message is published, and is its own
-// outbox: if publishing fails, the minute-by-minute reconciler
-// ("deliverables.reconcile_queued") publishes every queued row that has
+// outbox: if publishing fails, the reconciler ("deliverables.reconcile_queued",
+// soloclef_worker/internal/jobreconcile) publishes every queued row that has
 // gone stale, under the same id. So a failed publish is logged and the job
 // is still reported as started, because it is.
 //
-// # What this does better than the tool it replaces
+// # Design
 //
-//   - The video is written from the material. The old tool queued a brief
-//     and a list of source names; the worker then wrote the video from the
-//     brief alone, filling in from the model's general knowledge. The
-//     material the specialist was handed is now the job's source_material,
-//     which the worker already knows how to fit to its model's context.
+//   - The video is written from the material. The material the specialist
+//     was handed is the job's source_material, which the worker fits to its
+//     model's context, so the video is not written from the brief alone and
+//     filled in from the model's general knowledge.
 //   - A second run of the same call returns the job the first one queued
 //     only if it is the same thread's; a provider that reuses a call id
 //     cannot hand one conversation another's video.
@@ -216,9 +212,9 @@ func (v Videos) Check() error {
 }
 
 // VideoMessage is the message that asks the worker to render a queued
-// video, as the contract above describes it. A tier publishes it on its own
-// queue under taskID, the one id the job's row lets claim it; this is here
-// so that every tier that queues a video sends the same bytes.
+// video, as the contract above describes it. A program publishes it on its
+// own queue under taskID, the one id the job's row lets claim it; this is
+// here so that every program that queues a video sends the same bytes.
 func VideoMessage(jobID int64, taskID string) produce.Message {
 	return produce.Message{
 		Task: VideoTask, Kwargs: map[string]any{"job_id": jobID}, ID: taskID,

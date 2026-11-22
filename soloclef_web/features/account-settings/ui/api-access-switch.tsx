@@ -61,8 +61,7 @@ export function ApiAccessSwitch() {
 			<div className="space-y-1">
 				<Label htmlFor="api-access-enabled">API and agent access</Label>
 				<p className="text-sm text-muted-foreground">
-					When this is on, your API keys can read and change everything in your account: your
-					notebooks, documents, notes and chats. When it is off, they are refused.
+					Your API keys can read and change everything in your account while this is on.
 				</p>
 			</div>
 			<Switch

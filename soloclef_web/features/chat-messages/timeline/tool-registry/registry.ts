@@ -46,6 +46,14 @@ const DeleteGoogleDriveFileToolUI = dynamic(
 	{ ssr: false }
 );
 
+const NextcloudChangeApproval = dynamic(
+	() =>
+		import("@/features/nextcloud-pim/ui/nextcloud-change-approval").then((m) => ({
+			default: m.NextcloudChangeApproval,
+		})),
+	{ ssr: false }
+);
+
 /**
  * Headers-only tools — the timeline shows their ``ItemHeader`` (title +
  * sub-bullets) but mounts no tool body beneath. Two reasons to use
@@ -82,6 +90,15 @@ const TOOLS_BY_NAME = {
 	link_preview: NullApprovalBody,
 	multi_link_preview: NullApprovalBody,
 	scrape_webpage: NullApprovalBody,
+	// A change to a Nextcloud contact, event or note: the card shows the
+	// change, field by field, before it is approved.
+	create_nextcloud_contact: NextcloudChangeApproval,
+	update_nextcloud_contact: NextcloudChangeApproval,
+	create_nextcloud_event: NextcloudChangeApproval,
+	update_nextcloud_event: NextcloudChangeApproval,
+	delete_nextcloud_event: NextcloudChangeApproval,
+	create_nextcloud_note: NextcloudChangeApproval,
+	update_nextcloud_note: NextcloudChangeApproval,
 } as unknown as Record<string, TimelineToolComponent>;
 
 /**

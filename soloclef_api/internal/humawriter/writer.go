@@ -1,7 +1,7 @@
 // Package humawriter lets a Huma handler answer through an http.ResponseWriter.
 //
-// This tier's refusals are written by one package, errorenvelope, so that every
-// error leaves in the same shape as the Python tier's. That package writes to an
+// The API's refusals are written by one package, errorenvelope, so that every
+// error leaves in the same shape. That package writes to an
 // http.ResponseWriter; a Huma streaming handler is handed a huma.Context. This
 // is the adapter between them, and nothing more.
 package humawriter
@@ -62,7 +62,7 @@ func (w *writer) Write(body []byte) (int, error) {
 // ended at the first link, and every stream was held to the server's one
 // write timeout however well its client was reading.
 //
-// The router this tier uses (humago) writes straight to net/http's writer,
+// The router the API uses (humago) writes straight to net/http's writer,
 // so its body writer is one. For an adapter whose body writer is something
 // else this returns nil, which ResponseController reports as "not
 // supported" -- and a route that needs the deadline then says so and

@@ -15,8 +15,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/rollingdeadline"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_filestore"
 	"git.danvics.com/danvics/soloclef/soloclef_filestore/objecthttp"
 )
@@ -86,7 +86,7 @@ type DownloadRoute struct {
 
 // Register adds the operation. The path parameters are declared as strings,
 // here and on every route below, so that an id that is not a whole number is
-// refused with this tier's own 422 envelope rather than with Huma's.
+// refused with the API's own 422 envelope rather than with Huma's.
 func (r DownloadRoute) Register(api huma.API) {
 	requireStallTimeout("DownloadRoute", r.StallTimeout)
 	huma.Register(api, huma.Operation{
@@ -302,9 +302,8 @@ func (r SlideAudioRoute) serve(ctx huma.Context) {
 	}
 	// A slide records its backend beside its key, and that record is what is
 	// followed. One written before the backend was recorded names none, and
-	// then the bytes are looked for in the configured backend -- the one
-	// place the writer itself looks when it reads them back
-	// (app/artifacts/media/video/storage.py). That is the meaning of an
+	// then the bytes are looked for in the configured backend, where such a
+	// slide was written. That is the meaning of an
 	// absent record, not a second try: a slide that does name a backend is
 	// read from that one and no other.
 	backend := r.Files.Configured()
@@ -312,8 +311,8 @@ func (r SlideAudioRoute) serve(ctx huma.Context) {
 		backend = recorded
 	}
 
-	// The writer stores WAV or MP3 and nothing else, and names the key with
-	// the matching extension (app/artifacts/media/video/storage.py).
+	// The video job stores WAV or MP3 and nothing else, and names the key
+	// with the matching extension (soloclef_worker/internal/videojob).
 	extension, mediaType := ".mp3", "audio/mpeg"
 	if strings.EqualFold(path.Ext(key), ".wav") {
 		extension, mediaType = ".wav", "audio/wav"
@@ -338,10 +337,10 @@ func (r SlideAudioRoute) serve(ctx huma.Context) {
 // slideNumbered is the stored slide with this number, or nil. The number is
 // compared as digits against a JSON integer: a slide whose number was stored
 // as text, a float or a truth has no number.
-func slideNumbered(slides []byte, number string) *pythonjson.Object {
+func slideNumbered(slides []byte, number string) *wirejson.Object {
 	list, _ := decodeColumn(slides).([]any)
 	for _, entry := range list {
-		slide, isObject := entry.(*pythonjson.Object)
+		slide, isObject := entry.(*wirejson.Object)
 		if !isObject {
 			continue
 		}

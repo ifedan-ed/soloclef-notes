@@ -6,9 +6,7 @@ import (
 )
 
 // Each case here is one of the detector's rules, and each rule exists because
-// the regular expression it replaced broke it. The answers are the ones the
-// Python app's own tests (test_table_aware_chunking.py) asserted against the
-// Python detector.
+// a loose pipe-line regular expression breaks it (markdown_tables.go).
 
 func TestWhatIsAndIsNotATable(t *testing.T) {
 	cases := []struct {
@@ -152,8 +150,8 @@ func TestOnlyALabelledParagraphTravelsWithTheTable(t *testing.T) {
 		{
 			name: "bold text below is not a footnote marker",
 			text: "| A | B |\n|---|---|\n| 1 | 2 |\n\n**Important** but not a note.\n",
-			// A single * opens a footnote; ** opens bold. Python says so with
-			// a negative lookahead, which RE2 has not got, so isNotesParagraph
+			// A single * opens a footnote; ** opens bold. A regexp would say so
+			// with a negative lookahead, which RE2 has not got, so isNotesParagraph
 			// says it by hand -- this is the case that tells them apart.
 			after: "",
 		},
@@ -188,7 +186,7 @@ func TestOnlyALabelledParagraphTravelsWithTheTable(t *testing.T) {
 	}
 }
 
-// The answers are the ones the Python test parametrises over.
+// Escaped pipes are cell text, never a cell boundary.
 func TestSplitCellsTreatsAnEscapedPipeAsText(t *testing.T) {
 	cases := []struct {
 		line string

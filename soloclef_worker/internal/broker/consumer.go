@@ -16,8 +16,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_celery/monotonic"
 )
 
-// Runner runs one task body. Phase 3 implements it; phase 2 only decides when
-// a message reaches it, and what happens to the message afterwards.
+// Runner runs one task body. The consumer decides when a message reaches it,
+// and what happens to the message afterwards.
 //
 // An error means the job finished badly, which under acks_late is still
 // finished: the message is acknowledged and the failure is the result. Only
@@ -39,7 +39,7 @@ var (
 )
 
 // Consumer takes messages off the queues it was configured with and hands them
-// to a Runner, keeping Celery's own bookkeeping as it goes.
+// to a Runner, keeping the unacked registry's bookkeeping as it goes.
 type Consumer struct {
 	cfg      Config
 	rdb      redis.UniversalClient
@@ -207,8 +207,8 @@ func (c *Consumer) take(ctx context.Context, wanted []string) (*celery.Message, 
 
 	if err := c.registry.Claim(popCtx, msg); err != nil {
 		// The message is off the list and unrecorded. Say so loudly: this is
-		// the one window in which a crash loses work, and it is the window
-		// Celery's own transport has too.
+		// the one window in which a crash loses work (kombu's transport has
+		// the same one).
 		c.log.Error("a message was taken but could not be claimed", "task", msg.Task, "id", msg.ID, "error", err)
 		return nil, "", false, err
 	}
@@ -253,7 +253,8 @@ func (c *Consumer) dispatch(runCtx context.Context, msg *celery.Message, queue s
 // schedule hands a message that is not due yet to the scheduled set and
 // lets go of it. If that cannot be written, the claim is still in Redis and
 // the message is restored after the visibility window, like a job whose ack
-// failed: late, and not lost. Holding it here instead is what this replaces.
+// failed: late, and not lost. It is not held in the worker, where it would
+// occupy a slot for the whole of its delay (scheduled.go).
 func (c *Consumer) schedule(msg *celery.Message) {
 	ctx, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
@@ -378,8 +379,8 @@ func (c *Consumer) pause(ctx context.Context, howLong time.Duration) {
 	}
 }
 
-// renewClaims keeps every held claim fresh. Without it the one-hour window
-// kombu defaults to would restore this worker's own eight-hour jobs under it.
+// renewClaims keeps every held claim fresh. Without it a job that runs longer
+// than the visibility window would be restored under itself and run twice.
 func (c *Consumer) renewClaims(ctx context.Context) {
 	ticker := time.NewTicker(c.cfg.RenewInterval)
 	defer ticker.Stop()

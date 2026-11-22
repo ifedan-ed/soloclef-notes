@@ -12,11 +12,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/posthogcapture"
 )
 
-// The body is compared against what posthog-python put on the wire for the same
-// event, captured from the running Python tier against a stand-in for PostHog.
-// Only uuid and the two times are free: posthog-python makes a fresh uuid per
-// event and stamps the moment it sent the batch.
-func TestTheBatchIsTheOneThePythonLibraryPosts(t *testing.T) {
+// The body is compared with the batch PostHog's capture endpoint accepts,
+// posted to a stand-in for PostHog. Only uuid and the two times are free: a
+// fresh uuid per event and the moment the batch was sent.
+func TestTheBatchIsTheOnePostHogAccepts(t *testing.T) {
 	sent := make(chan struct {
 		path  string
 		body  []byte
@@ -89,7 +88,7 @@ func TestTheBatchIsTheOneThePythonLibraryPosts(t *testing.T) {
 	if len(event.UUID) != 36 {
 		t.Errorf("uuid %q is not a uuid", event.UUID)
 	}
-	// These are the properties a PostHog query spans both tiers with.
+	// These are the properties the PostHog queries read.
 	for name, want := range map[string]any{
 		"source":         "backend",
 		"auth_method":    "pat",

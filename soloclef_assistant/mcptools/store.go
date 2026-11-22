@@ -35,7 +35,7 @@ type Rows interface {
 	// of every statement, so an id from elsewhere names nothing.
 	Connection(ctx context.Context, userID string, connectorID int64) (*Connection, error)
 	// StoreDefinitions saves a server's tool list on its row, where every
-	// process (and the Python tier) reads it instead of asking the server.
+	// process reads it instead of asking the server.
 	StoreDefinitions(ctx context.Context, userID string, connectorID int64, cached []byte) error
 	// MarkAuthExpired flags a connection whose server refused its key.
 	// changed is true the first time only.
@@ -89,8 +89,9 @@ func (p Postgres) MarkAuthExpired(ctx context.Context, userID string, connectorI
 	return changed > 0, err
 }
 
-// The keys of a connection's config this package reads or writes. They are
-// the Python tier's, because both tiers read the same rows.
+// The keys of a connection's config this package reads or writes. The API's
+// settings routes read and write the same rows, and stored connections
+// already carry these keys, so they are fixed.
 const (
 	keyServer = "server_config"
 	keyOrigin = "server_origin"

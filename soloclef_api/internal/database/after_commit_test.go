@@ -4,8 +4,8 @@ import "testing"
 
 // The rule the whole write seam rests on: an effect registered inside a
 // transaction fires once, after the commit, in the order it was registered —
-// and never when nothing was committed. The transaction half of that is proved
-// against a real database by the comparison in custom/docs/go-api-tier.md; this
+// and never when nothing was committed. The transaction half of that is
+// proved against a real database by the slices' opt-in database tests; this
 // is the collection itself.
 func TestEffectsFireInOrderOnlyWhenRun(t *testing.T) {
 	var fired []string

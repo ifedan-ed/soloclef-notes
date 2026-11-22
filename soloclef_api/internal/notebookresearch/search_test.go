@@ -99,7 +99,7 @@ func TestAPubMedSearchIsProgressThenItsPapersThenDone(t *testing.T) {
 		len(paper["badges"].([]any)) != 2 {
 		t.Errorf("first row's paper = %v", paper)
 	}
-	// The apps' schema names both; this tier has no image proxy.
+	// The apps' schema names both; the API has no image proxy.
 	if _, named := first["thumbnail_url"]; !named || first["thumbnail_url"] != nil {
 		t.Errorf("thumbnail_url = %v, want a null that is present", first["thumbnail_url"])
 	}

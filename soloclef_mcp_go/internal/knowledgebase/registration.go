@@ -6,7 +6,7 @@ import (
 )
 
 // Definitions are every knowledge-base tool, reads before writes, in the order
-// the Python server registers them.
+// tools/list publishes them.
 func Definitions(client *restclient.Client) []tooldefinition.Definition {
 	return append(
 		readDefinitions(client),

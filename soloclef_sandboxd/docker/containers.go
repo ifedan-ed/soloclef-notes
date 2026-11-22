@@ -75,6 +75,12 @@ func (c *Client) Start(ctx context.Context, id string) error {
 	return c.call(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", nil, nil, nil)
 }
 
+// Rename gives a container a new name. A name already taken is a conflict
+// (IsConflict), and a container that is gone is not found (IsNotFound).
+func (c *Client) Rename(ctx context.Context, id, name string) error {
+	return c.call(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/rename", url.Values{"name": {name}}, nil, nil)
+}
+
 // Remove kills and removes a container with its anonymous volumes. One that
 // is already gone is not an error: removing is what the caller wanted.
 func (c *Client) Remove(ctx context.Context, id string) error {
@@ -87,7 +93,9 @@ func (c *Client) Remove(ctx context.Context, id string) error {
 
 // Container is one container as a list returns it.
 type Container struct {
-	ID     string            `json:"Id"`
+	ID string `json:"Id"`
+	// Names are the container's names, each with a leading slash.
+	Names  []string          `json:"Names"`
 	Labels map[string]string `json:"Labels"`
 	// State is "running", "exited", "created" and so on.
 	State string `json:"State"`

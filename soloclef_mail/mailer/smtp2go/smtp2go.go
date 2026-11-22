@@ -32,8 +32,7 @@ type Mailer struct {
 	client   *http.Client
 }
 
-// New refuses what app/mailer/smtp2go_api.py's constructor refuses, at start
-// rather than at the first send.
+// New refuses bad settings at start rather than at the first send.
 func New(settings Settings) (*Mailer, error) {
 	if settings.APIKey == "" {
 		return nil, errors.New("smtp2go: SMTP2GO_API_KEY is required when MAIL_TRANSPORT=smtp2go_api")
@@ -59,7 +58,7 @@ func New(settings Settings) (*Mailer, error) {
 	}, nil
 }
 
-// Send posts one message and maps the answer onto the port's three failures.
+// Send posts one message and maps the answer onto mailer's three failures.
 func (m *Mailer) Send(ctx context.Context, message mailer.Message) error {
 	sender := message.Sender
 	if sender == "" {
@@ -104,7 +103,7 @@ type answer struct {
 	} `json:"data"`
 }
 
-// classify is smtp2go_api.py's ladder, in its order.
+// classify maps smtp2go's answer onto mailer's failures, in this order.
 //
 // A 200 that reports no successful recipient is permanent, not transient: the
 // provider took the request and refused the message in it, which is the same

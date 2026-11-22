@@ -56,7 +56,7 @@ func choices(stored Stored, lists Lists) Choices {
 }
 
 // served is every route of the package on Huma, behind the body reader the
-// tier puts in front of a write, with the caller the gate would have
+// API puts in front of a write, with the caller the gate would have
 // resolved in the context.
 func served(c Choices, caller principal.Principal) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

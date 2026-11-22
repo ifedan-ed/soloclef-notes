@@ -4,10 +4,10 @@
  * `brand.json` is the single source for the web app. The API's brand name
  * is its own setting (SOLOCLEF_API_BRAND_NAME in docker/.env.go.example), set
  * to the same name.
- * Cookie and browser storage keys keep their old `surfsense` spelling on
- * purpose: renaming them signs everyone out and strands what browsers
- * already hold (`custom/docs/rename-soloclef.md`); only what a person sees
- * reads from here.
+ *
+ * Only what a person sees reads from here. Cookie and browser storage keys
+ * are fixed identifiers with their own `soloclef` prefix, not the brand name,
+ * so renaming the product for a deployment does not forget anyone's choices.
  *
  * The name, colours and logo are the product's. The site's address and its
  * contact address are the server's own, so `brand.json` leaves them empty and

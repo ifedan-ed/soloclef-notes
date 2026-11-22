@@ -16,8 +16,8 @@ import "encoding/json"
 //	 "feedback": null}
 //
 // `ready` is set once suggestions were written, even if there were none, so
-// the model is asked once a version and not on every open. The shape is the
-// Python tier's, so the entries it stored are read as they are.
+// the model is asked once a version and not on every open. Stored entries
+// are read in this shape, so it does not change without reading both.
 
 // The three states of a suggestion.
 const (

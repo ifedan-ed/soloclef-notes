@@ -2,8 +2,7 @@
 //
 // The answer is only about this replica: the proxy uses it to decide whether to
 // send it traffic, so it checks the one dependency a request needs — the
-// database — and nothing else. The path is this tier's own; the Python tier's
-// probes stay the Python tier's.
+// database — and nothing else.
 package health
 
 import (
@@ -14,8 +13,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Path is where the probe answers.
@@ -55,13 +54,13 @@ func (r Route) serve(ctx huma.Context) {
 			slog.String("error", err.Error()))
 	}
 
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("database", database)
-	encoded, err := pythonjson.Marshal(body)
+	encoded, err := wirejson.Marshal(body)
 	if err != nil {
 		encoded = []byte(`{"database":"unknown"}`)
 		status = http.StatusServiceUnavailable
 	}
 
-	pythonjson.Send(humawriter.New(ctx), status, encoded)
+	wirejson.Send(humawriter.New(ctx), status, encoded)
 }

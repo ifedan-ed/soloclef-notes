@@ -7,26 +7,25 @@ import (
 	"unicode/utf8"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The two bodies this package reads: a new podcast, and an edited brief.
 //
 // Both are read strictly. A number has to be a JSON number -- not "2", not
-// true -- and a key has to be one the body declares. The Python models
-// coerced the first and ignored the second, which is how a request with a
-// misspelt `speaker_count` made a two-speaker podcast and said nothing.
-// Nothing first-party depended on either: the web app validates what it
-// sends against the same shapes, and no app sends the create at all.
+// true -- and a key has to be one the body declares, so a request with a
+// misspelt `speaker_count` is refused rather than making a two-speaker
+// podcast and saying nothing. The web app validates what it sends against
+// the same shapes, and no app sends the create at all.
 
 // bodyAt is where every failure of a body is located.
 var bodyAt = []string{requestbody.BodyRoot}
 
 // decodeBody is the body as an object, or the one failure that says it is
-// not one. The error is a body the tier's body reader should have turned
+// not one. The error is a body the API's body reader should have turned
 // away before the route ran (internal/requestbody.Middleware).
-func decodeBody(contentType string, body []byte) (*pythonjson.Object, []errorenvelope.Failure, error) {
+func decodeBody(contentType string, body []byte) (*wirejson.Object, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(contentType, body)
 	if err != nil {
 		return nil, nil, err
@@ -37,10 +36,9 @@ func decodeBody(contentType string, body []byte) (*pythonjson.Object, []errorenv
 	return object, nil, nil
 }
 
-// The defaults and bounds of a new podcast (app/podcasts/duration_limits.py
-// and the create model). The lengths are a few seconds by default because a
-// first take is meant to be cheap; the brief gate is where a real length is
-// chosen.
+// The defaults and bounds of a new podcast. The lengths are a few seconds
+// by default because a first take is meant to be cheap; the brief gate is
+// where a real length is chosen.
 const (
 	defaultSpeakerCount = 2
 	defaultMinSeconds   = 20
@@ -73,7 +71,7 @@ type creation struct {
 //	min_seconds      15 to 86400; optional, 20
 //	max_seconds      15 to 86400 and at least min_seconds; optional, 30
 //	focus            text of at most 2000 characters, or null; optional
-func readCreation(body *pythonjson.Object) (creation, []errorenvelope.Failure) {
+func readCreation(body *wirejson.Object) (creation, []errorenvelope.Failure) {
 	var wrong faults
 	refuseOtherKeys(&wrong, body, bodyAt, "title", "source_content",
 		"thread_id", "speaker_count", "min_seconds", "max_seconds", "focus")
@@ -98,8 +96,7 @@ func readCreation(body *pythonjson.Object) (creation, []errorenvelope.Failure) {
 	request.MinSeconds = boundedNumber(&wrong, body, "min_seconds", defaultMinSeconds, minDurationSeconds, maxDurationSeconds)
 	request.MaxSeconds = boundedNumber(&wrong, body, "max_seconds", defaultMaxSeconds, minDurationSeconds, maxDurationSeconds)
 	if len(wrong.found) == before && request.MaxSeconds < request.MinSeconds {
-		// Said here, about the request. The Python route found out while
-		// building the brief, after the row was made, and answered a 500.
+		// Said here, about the request, before any row is made.
 		wrong.add(durationReversed, bodyAt, "max_seconds")
 	}
 
@@ -125,7 +122,7 @@ func readCreation(body *pythonjson.Object) (creation, []errorenvelope.Failure) {
 // boundedNumber is an optional whole number between two bounds, and its
 // default when the body does not name it. Named, it has to be a number: a
 // null is not "use the default", it is a mistake.
-func boundedNumber(wrong *faults, body *pythonjson.Object, name string, fallback, least, most int64) int64 {
+func boundedNumber(wrong *faults, body *wirejson.Object, name string, fallback, least, most int64) int64 {
 	value, present := body.Get(name)
 	if !present {
 		return fallback
@@ -159,7 +156,7 @@ type briefEdit struct {
 //
 // The brief is checked here for being a brief. Whether its voices exist and
 // speak its language is the roster's question, asked by the route.
-func readBriefEdit(body *pythonjson.Object) (briefEdit, []errorenvelope.Failure) {
+func readBriefEdit(body *wirejson.Object) (briefEdit, []errorenvelope.Failure) {
 	var wrong faults
 	refuseOtherKeys(&wrong, body, bodyAt, "spec", "expected_version")
 

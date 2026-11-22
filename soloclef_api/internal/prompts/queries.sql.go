@@ -44,9 +44,9 @@ type CreatePromptRow struct {
 	CreatedAt time.Time
 }
 
-// create_prompt's insert. created_at and version are passed in rather than
-// defaulted in SQL because both were Python-side defaults on the model,
-// evaluated in the application.
+// The create's insert. created_at and version are passed in rather than
+// defaulted in SQL: the columns have no defaults, so the clock is the API's
+// (CreateRoute.Now) and a test can name it.
 func (q *Queries) CreatePrompt(ctx context.Context, arg CreatePromptParams) (CreatePromptRow, error) {
 	row := q.db.QueryRow(ctx, createPrompt,
 		arg.UserID,
@@ -77,7 +77,7 @@ type DeletePromptParams struct {
 	UserID string
 }
 
-// delete_prompt's write. The owner is in the predicate as well as in the
+// The delete's write. The owner is in the predicate as well as in the
 // lookup that already resolved the row, so the statement cannot act on a row
 // the 404 did not agree to.
 func (q *Queries) DeletePrompt(ctx context.Context, arg DeletePromptParams) error {
@@ -110,7 +110,7 @@ type PromptOfAccountRow struct {
 	CreatedAt time.Time
 }
 
-// The row update_prompt and delete_prompt resolve before anything else. The
+// The row the update and the delete resolve before anything else. The
 // owner is part of the predicate, so another account's prompt is "Prompt not
 // found" rather than refused — the two routes were never existence oracles the
 // way the log and folder routes were.
@@ -152,15 +152,12 @@ type PromptsOfAccountRow struct {
 // The caller's own prompts only: user_id is the predicate rather than a check
 // afterwards, so this route is not an oracle for anyone else's prompts.
 //
-// The ORDER BY carries the id as well as the timestamp, and so does the Python
-// route as of 2026-11-08. created_at is **not unique** — the defaults a new
-// account is given are written in one flush — and ordering by it alone leaves
-// the tied rows to the plan, which is not the same plan on both tiers: a
-// prepared statement switches to a generic plan on its fifth execution on a
-// connection, and the two drivers' connection reuse differs. That is exactly
-// what stopped GET /api/v1/folders being ported, and the id closes it here
-// (custom/docs/go-api-tier.md, "The folder list's order is not a property
-// either tier has").
+// The ORDER BY carries the id as well as the timestamp. created_at is **not
+// unique** — the defaults a new account is given are written together
+// — and ordering by it alone leaves the tied rows to the plan, which can
+// change between executions (a prepared statement switches to a generic plan
+// on its fifth execution on a connection). The id makes the order a property
+// of the rows.
 func (q *Queries) PromptsOfAccount(ctx context.Context, userID string) ([]PromptsOfAccountRow, error) {
 	rows, err := q.db.Query(ctx, promptsOfAccount, userID)
 	if err != nil {
@@ -223,7 +220,7 @@ type UpdatePromptRow struct {
 	CreatedAt time.Time
 }
 
-// update_prompt's write, run only when the body mentioned at least one field
+// The update's write, run only when the body mentioned at least one field
 // (update_route.go). Each CASE is one of those mentions: an unmentioned
 // column keeps its value and an explicit null is written as NULL, which every
 // column here refuses — a 500.

@@ -643,7 +643,6 @@ func TestWhoMayAskAndWhatIsRefused(t *testing.T) {
 		"an empty message":                    {ada, `{"chat_id":1,"user_query":"   "}`, 422, "empty"},
 		"no thread named":                     {ada, `{"user_query":"x"}`, 422, "chat_id"},
 		"a body that is not an object":        {ada, `[1,2]`, 422, ""},
-		"a scraper that was cut":              {ada, `{"chat_id":1,"user_query":"x","preferred_tool":"reddit"}`, 422, "reddit tool is not available"},
 		"an unknown scope":                    {ada, `{"chat_id":1,"user_query":"x","retrieval_scope":"everything"}`, 422, "retrieval_scope"},
 		"web only, with a document mentioned": {ada, `{"chat_id":1,"user_query":"x","retrieval_scope":"web","mentioned_document_ids":[4]}`, 422, "cannot be limited to the web"},
 		"an image, which is not read yet":     {ada, `{"chat_id":1,"user_query":"x","user_images":[{"media_type":"image/png","data":"AAAA"}]}`, 422, "Images"},
@@ -755,26 +754,29 @@ func TestTheSmallRoutesAreTheOwners(t *testing.T) {
 	}
 }
 
-// What the person picked and mentioned reaches the turn's agent, is put
-// before their message for the model, and is not saved into their message.
-func TestThePickAndTheMentionsReachTheTurn(t *testing.T) {
+// What the person mentioned and switched off reaches the turn's agent and
+// is not saved into their message. A pick an installed phone build still
+// sends ("preferred_tool") is accepted and changes nothing: the scope stays
+// as sent and nothing is put before the message.
+func TestTheMentionsReachTheTurnAndAnInstalledBuildsPickIsIgnored(t *testing.T) {
 	script := modeltest.NewScript(modeltest.Reply{Text: "Ok."})
 	a := newApp(t, script, nil)
-	body := `{"chat_id":1,"user_query":"Find trials","preferred_tool":"pubmed","mentioned_document_ids":[4,5],"mentioned_folder_ids":[9],
+	body := `{"chat_id":1,"user_query":"Find trials","preferred_tool":"pubmed","disabled_tools":["exa_web_search"],"mentioned_document_ids":[4,5],"mentioned_folder_ids":[9],
 		"mentioned_documents":[{"id":4,"title":"Notes","kind":"doc","document_type":"FILE"},{"id":9,"title":"Folder","kind":"folder"},{"id":5,"title":"No type","kind":"doc"}]}`
 	a.ask(ada, body)
 	turn := a.assembly.builds[0]
-	// A pick widens a documents-only scope: picking a web source is asking
-	// for the web.
-	if turn.PreferredTool != "pubmed" || turn.Scope != "all" || len(turn.DocumentIDs) != 2 || turn.FolderIDs[0] != 9 || turn.UserID != ada {
+	if turn.Scope != "documents" || len(turn.DocumentIDs) != 2 || turn.FolderIDs[0] != 9 || turn.UserID != ada || strings.Join(turn.DisabledTools, ",") != "exa_web_search" {
 		t.Fatalf("turn = %+v", turn)
 	}
-	sent := script.Requests()[0].Messages[1].Content
-	if !strings.Contains(sent, "<tool_preference>") || !strings.Contains(sent, "PubMed") || !strings.HasSuffix(sent, "Find trials") {
+	if sent := script.Requests()[0].Messages[1].Content; sent != "Find trials" {
 		t.Errorf("the model was sent %q", sent)
 	}
+	// Any value is accepted, a source that never existed included.
+	if got := a.call(ada, http.MethodPost, TurnPath, `{"chat_id":1,"user_query":"x","preferred_tool":"reddit"}`); got.status != http.StatusOK {
+		t.Errorf("a retired pick was refused: %d %s", got.status, got.raw)
+	}
 	// The chip that could not be drawn again (a document with no type) is
-	// left out; the note about the pick is the model's, not the row's.
+	// left out.
 	want := `[{"type":"text","text":"Find trials"},{"type":"mentioned-documents","documents":[{"id":4,"title":"Notes","kind":"doc","document_type":"FILE"},{"id":9,"title":"Folder","kind":"folder"}]}]`
 	if got := a.rows.messages[0].Content; got != want {
 		t.Errorf("user row\n got %s\nwant %s", got, want)

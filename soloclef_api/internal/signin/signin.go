@@ -52,11 +52,10 @@
 // refused sign-in says `LOGIN_BAD_CREDENTIALS`, the code both apps map to
 // their "wrong email or password" text.
 //
-// # What it does better than the Python
+// # Rules
 //
-//   - **A deactivated account cannot refresh.** The Python rotation checked
-//     only that the account existed, so a deactivated account kept a working
-//     session for as long as its refresh token lived.
+//   - **A deactivated account cannot refresh**, so it never keeps a working
+//     session for as long as its refresh token lives.
 //   - **Password hashing is bounded.** Argon2id costs 64 MiB a try; at most
 //     a few run at once (passwords.go), so a burst of sign-ins queues instead
 //     of exhausting the container's memory.
@@ -68,8 +67,7 @@
 //     settings with defaults; nothing about them differs by deployment.
 //   - **A phone stays signed in while it is used.** Each refresh starts its
 //     180 days again and nothing caps it from the sign-in; only half a year
-//     unused ends it (lifetimes.go), where the Python tier gave it a fixed
-//     term.
+//     unused ends it (lifetimes.go).
 //   - **A password is changed where the person is signed in**
 //     (password_change.go): with the current password, or for an account
 //     single sign-on made, from a sign-in the provider proved in the last ten
@@ -77,9 +75,8 @@
 //   - **Ending a sign-in ends its access tokens at once.** Signing out, a
 //     device signed out from the list, signing out everywhere, a reset or
 //     `set-password`, and a replayed refresh token all end the family, and
-//     the gate refuses every access token of an ended family. The Python
-//     tier ended only the refresh token, and the access token kept working
-//     for the rest of its hour.
+//     the gate refuses every access token of an ended family, rather than
+//     letting it work for the rest of its hour.
 package signin
 
 import "net/http"

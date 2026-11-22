@@ -33,7 +33,7 @@ func testProducer(t *testing.T) (Producer, *recordingBroker) {
 	ids := 0
 	return Producer{
 		Broker:  broker,
-		Routes:  routing.Table{Default: "surfsense"},
+		Routes:  routing.Table{Default: "notes"},
 		Origin:  "gen1@api",
 		ReplyTo: "00000000-0000-4000-8000-00000000ffff",
 		NewID: func() (string, error) {
@@ -96,7 +96,7 @@ func TestSendPublishesUnderTheIdItIsGiven(t *testing.T) {
 	if id != taskID || msg.ID != taskID || msg.RootID != taskID {
 		t.Errorf("returned %q, published id %q and root %q; want %q for all three", id, msg.ID, msg.RootID, taskID)
 	}
-	if push.key != "surfsense.heavy" {
+	if push.key != "notes.heavy" {
 		t.Errorf("pushed to %q, want the heavy queue", push.key)
 	}
 	if msg.Kwargs["job_id"] != float64(42) {
@@ -108,8 +108,8 @@ func TestSendPublishesUnderTheIdItIsGiven(t *testing.T) {
 // kombu's priority list rather than the bare queue name.
 func TestSendRoutesEveryTaskWhereTheTableSendsIt(t *testing.T) {
 	cases := map[string]struct{ queue, key string }{
-		"erase_account":            {"surfsense", "surfsense"},
-		"podcast.draft_transcript": {"surfsense.heavy", "surfsense.heavy"},
+		"erase_account":            {"notes", "notes"},
+		"podcast.draft_transcript": {"notes.heavy", "notes.heavy"},
 	}
 	for task, want := range cases {
 		producer, broker := testProducer(t)
@@ -144,9 +144,9 @@ func TestAnExplicitQueueAndPriorityPickTheList(t *testing.T) {
 	}
 }
 
-// countdown is genuinely in use (app/notebooks/autoname/task.py settles 4s,
-// deliverable_job_tasks.py backs off to 60s), and Celery sends it as an eta of
-// now plus the countdown rather than as a countdown of its own.
+// countdown is genuinely in use (the scheduled ticks, retry back-offs), and
+// the protocol carries it as an eta of now plus the countdown rather than as
+// a countdown of its own.
 func TestACountdownBecomesAnETA(t *testing.T) {
 	producer, broker := testProducer(t)
 	if _, err := producer.Send(context.Background(), Message{
@@ -191,7 +191,7 @@ func TestAnExpiryWritesBothFieldsCeleryWrites(t *testing.T) {
 }
 
 // The stamp is what makes queue wait measurable at all: the broker records
-// nothing itself (app/celery_app.py's before_task_publish).
+// nothing itself.
 func TestTheEnqueueStampIsOnTheMessage(t *testing.T) {
 	producer, broker := testProducer(t)
 	if _, err := producer.Send(context.Background(), Message{Task: "delete_document"}); err != nil {
@@ -219,7 +219,7 @@ func TestAnUnreadableClockLeavesTheStampOff(t *testing.T) {
 	if !msg.EnqueuedAt.IsZero() {
 		t.Errorf("stamped anyway: %v", msg.EnqueuedAt)
 	}
-	if strings.Contains(push.value, "surfsense.enqueued_at_ns") {
+	if strings.Contains(push.value, "soloclef.enqueued_at_ns") {
 		t.Error("the header is present with no reading in it")
 	}
 }
@@ -227,9 +227,9 @@ func TestAnUnreadableClockLeavesTheStampOff(t *testing.T) {
 var errAnyClockFailure = errors.New("this clock cannot be read")
 
 // A producer that cannot name itself, or a task with no name, or a countdown
-// in the past: each would publish a message that is not the one Celery's
-// client writes, so none of them publishes at all.
-func TestSendRefusesWhatCeleryWouldNotHavePublished(t *testing.T) {
+// in the past: each would publish a message the protocol has no reading of,
+// so none of them publishes at all.
+func TestSendRefusesAMessageTheProtocolCannotCarry(t *testing.T) {
 	good, _ := testProducer(t)
 	cases := map[string]struct {
 		producer Producer

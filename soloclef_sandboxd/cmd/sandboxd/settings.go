@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"git.danvics.com/danvics/soloclef/soloclef_sandboxd/sandboxes"
 )
 
 // settings is the service's configuration. Every one is required: the
@@ -32,6 +34,15 @@ type settings struct {
 	// KeyCopy is where a copy of the key is published for the API and the
 	// worker (publishKey says why).
 	KeyCopy string
+	// ClaimsDir is the service's own directory (a volume) for the record
+	// of each spare given to a thread (sandboxes/claims.go).
+	ClaimsDir string
+	// Spare is the warm spare's CPU and memory limits, in the spelling the
+	// API's and the worker's sandbox settings use ("2", "6Gi"). The Compose
+	// file sets them from those very settings, so the requests they send
+	// take the spare; a request with other limits gets a container made
+	// for it.
+	Spare sandboxes.Limits
 }
 
 func load(getenv func(string) string) (settings, error) {
@@ -52,12 +63,21 @@ func load(getenv func(string) string) (settings, error) {
 		DockerSocket: read("SOLOCLEF_SANDBOXD_DOCKER_SOCKET"),
 		KeyFile:      read("SOLOCLEF_SANDBOXD_KEY_FILE"),
 		KeyCopy:      read("SOLOCLEF_SANDBOXD_KEY_COPY"),
+		ClaimsDir:    read("SOLOCLEF_SANDBOXD_CLAIMS_DIR"),
 	}
+	spareCPU, spareMemory := read("SOLOCLEF_SANDBOXD_SPARE_CPU"), read("SOLOCLEF_SANDBOXD_SPARE_MEMORY")
 	if len(missing) > 0 {
 		return settings{}, fmt.Errorf("sandboxd: not set: %s", strings.Join(missing, ", "))
 	}
 	if !strings.HasPrefix(s.Listen, ":") {
 		return settings{}, fmt.Errorf("sandboxd: SOLOCLEF_SANDBOXD_LISTEN %q must be a port, like :8080", s.Listen)
+	}
+	var err error
+	if s.Spare.NanoCPUs, err = sandboxes.ParseCPU(spareCPU); err != nil {
+		return settings{}, fmt.Errorf("sandboxd: SOLOCLEF_SANDBOXD_SPARE_CPU: %w", err)
+	}
+	if s.Spare.MemoryBytes, err = sandboxes.ParseMemory(spareMemory); err != nil {
+		return settings{}, fmt.Errorf("sandboxd: SOLOCLEF_SANDBOXD_SPARE_MEMORY: %w", err)
 	}
 	return s, nil
 }

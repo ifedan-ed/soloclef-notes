@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Stored is one `podcast_runs` row as a route holds it, with the two jsonb
@@ -56,9 +56,9 @@ func decodeColumn(raw []byte) (any, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	// pythonjson keeps an object's keys in order and an integer at any
+	// wirejson keeps an object's keys in order and an integer at any
 	// width, so nothing about the stored value is lost on the way in.
-	return pythonjson.Decode(raw)
+	return wirejson.Decode(raw)
 }
 
 // NewPodcast is a podcast to be created at the brief gate.

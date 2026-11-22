@@ -10,9 +10,9 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/voices"
 )
 
@@ -36,7 +36,7 @@ import (
 // used to pass every check up to the render, which failed after the draft
 // had been paid for.
 //
-// The body is read by the tier's body reader before the route runs, so the
+// The body is read by the API's body reader before the route runs, so the
 // pair is listed in cmd/api's `withBodies`.
 type BriefRoute struct {
 	Podcasts Database
@@ -111,7 +111,7 @@ func (r BriefRoute) serve(ctx huma.Context) {
 		}
 		keepDeliveryNotes(edit.Brief, loaded.Spec)
 
-		spec, err := pythonjson.Marshal(edit.Brief.rendered)
+		spec, err := wirejson.Marshal(edit.Brief.rendered)
 		if err != nil {
 			return err
 		}
@@ -144,7 +144,7 @@ func (r BriefRoute) serve(ctx huma.Context) {
 		answer.fail("the brief is replaced and its answer could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, rendered)
+	wirejson.Send(response, http.StatusOK, rendered)
 }
 
 // voiceFaults is what the roster has to say about a brief: a language no

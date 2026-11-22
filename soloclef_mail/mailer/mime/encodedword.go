@@ -1,16 +1,17 @@
-// Package mime builds the message app/mailer/smtp.py's _build_mime builds, and
-// the bytes smtplib puts in DATA for it.
+// Package mime builds a transactional email's bytes, and the DATA an SMTP
+// session sends for them.
 //
-// Every rule in here is Python's, not RFC 2047's own reading of itself: which
+// Every rule in here follows one fixed reference, CPython's email package on
+// email.policy.default, rather than RFC 2047's own reading of itself: which
 // of base64 and quoted-printable an encoded word uses, when a header folds,
 // which transfer encoding a body gets, what a part's headers are and in which
 // order. The RFC permits many spellings and a recipient's spam filter sees the
-// one we send, so the one we send is the one that has been going out.
+// one we send, so the one we send is the one that has been going out. The
+// comments name the reference function each rule follows.
 //
-// The reference bytes were recorded from the Python sender's builder and
-// smtplib's own flattening (testdata/python_mime_bytes.json), and
-// mime_bytes_test.go compares against them. Nothing here is "tidied": a different fold point is a
-// different message.
+// The reference bytes are recorded in testdata/mime_bytes.json, and
+// mime_bytes_test.go compares against them. Nothing here is "tidied": a
+// different fold point is a different message.
 package mime
 
 import (

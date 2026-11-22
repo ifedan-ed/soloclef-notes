@@ -19,18 +19,18 @@
 // trades Google's code for a grant, refuses one without the `drive.file`
 // scope or without a refresh token, asks Drive which account it is, and
 // writes the grant into the account's one Drive connection with its tokens
-// and the client secret sealed (soloclef_connectors/storedtoken) in the fields the
-// Python tier wrote, so every reader of a Drive row reads either tier's.
+// and the client secret sealed (soloclef_connectors/storedtoken), in the
+// shape every stored Drive row has, so every reader reads every row.
 //
 // The scope is `drive.file`: the grant reaches only the files a person
 // picks in the Google Picker. The Picker runs in the browser and needs an
 // access token, which is the one credential this package hands out: short
 // lived, the owner's own, and useless beyond the files they picked.
 //
-// # What changed from the Python
+// # Guarantees
 //
 //   - The attempt's cookie is sealed, not only signed: the PKCE verifier in
-//     it is no longer readable by whoever holds the cookie.
+//     it is not readable by whoever holds the cookie.
 //   - The grant is saved with the account's row locked, so two consents
 //     finishing at once make one connection.
 //   - Disconnecting and the Picker name the owner in the statement.

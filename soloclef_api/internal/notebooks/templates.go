@@ -3,8 +3,8 @@ package notebooks
 import (
 	"context"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/trimspace"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // seedTemplate is one report template as it ships.
@@ -93,7 +93,7 @@ func shownTemplates(ctx context.Context, db DBTX, userID string) ([]any, error) 
 			title, description, prompt = edit.Title, edit.Description, edit.Prompt
 		}
 		// ReportTemplateRead, in the order it declares its fields.
-		read := pythonjson.NewObject()
+		read := wirejson.NewObject()
 		read.Set("key", seed.key)
 		read.Set("format", seed.format)
 		read.Set("title", title)
@@ -105,29 +105,29 @@ func shownTemplates(ctx context.Context, db DBTX, userID string) ([]any, error) 
 	return templates, nil
 }
 
-// storedEdit is what save_template stores for a request, which is not what
-// the request sent:
+// storedEdit is what a template edit stores, which is not what the request
+// sent:
 //
-//	row.title = (title or "").strip() or seed.title
-//	row.description = (description or "").strip() if description is not None else seed.description
-//	row.prompt = prompt.strip() or seed.prompt
+//	title        stripped; the seed's when absent or blank
+//	description  stripped (blank stays blank); the seed's when absent
+//	prompt       stripped; the seed's when blank
 //
-// The three lines differ on purpose. A blank title and a blank prompt each
+// The three rules differ on purpose. A blank title and a blank prompt each
 // fall back to the seed's; a blank description is stored as the empty
 // string, and only an absent one falls back -- so saving a template without
 // naming its description *replaces* an edited description with the seed's.
 func storedEdit(seed *seedTemplate, edit templateEdit) (title, description, prompt string) {
 	title = seed.title
 	if edit.Title != nil {
-		if stripped := pythontext.Strip(*edit.Title); stripped != "" {
+		if stripped := trimspace.Strip(*edit.Title); stripped != "" {
 			title = stripped
 		}
 	}
 	description = seed.description
 	if edit.Description != nil {
-		description = pythontext.Strip(*edit.Description)
+		description = trimspace.Strip(*edit.Description)
 	}
-	prompt = pythontext.Strip(edit.Prompt)
+	prompt = trimspace.Strip(edit.Prompt)
 	if prompt == "" {
 		prompt = seed.prompt
 	}

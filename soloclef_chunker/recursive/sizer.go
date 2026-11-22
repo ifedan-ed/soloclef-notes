@@ -5,13 +5,13 @@ package recursive
 //
 // It is the one seam in this package. Everything else -- which delimiters,
 // in which order, with which minimum piece, merged how -- is chonkie's core,
-// called directly. What a "size of 512" counts is not: it is whatever
-// EMBEDDING_TOKENIZER names on the Python side, so the caller supplies it
-// here too rather than this package guessing.
+// called directly. What a "size of 512" counts is not: the embedding profile
+// decides it (soloclef_worker/internal/embedding), so the caller supplies it
+// rather than this package guessing.
 //
 // *chonkie.Tokenizer satisfies this as it stands, which is the point: the
-// vocabulary that sizes a Go chunk is then the same file the backend image
-// bakes, read by the same library.
+// vocabulary that sizes a chunk is then the same file the indexer image
+// bakes, read by HuggingFace's own library.
 type Sizer interface {
 	// Count is how many units text holds. chonkie calls this
 	// `count_tokens` and uses it for every size decision it makes.
@@ -25,17 +25,16 @@ type Sizer interface {
 	// Offsets, not pieces, and never a decode: chonkie's own last level
 	// encodes the text, slices the ids and decodes each slice back, which
 	// for a SentencePiece vocabulary turns every newline into a space and
-	// loses a space at some piece boundaries. The Python side overrides that
-	// level for the same reason (app/config/verbatim_chunker.py); the two
-	// have to cut in the same places.
+	// loses a space at some piece boundaries. The stored chunks were cut at
+	// token start offsets instead, so each stays a substring of its
+	// document, and this has to cut in the same places.
 	SplitOffsets(text string, size int) ([]int, error)
 }
 
 // Characters is chonkie's `character` tokenizer: one unit per Unicode code
 // point, cutting every size code points.
 //
-// It is the sizing the Python side uses when EMBEDDING_TOKENIZER is unset,
-// and the sizing the chunks stored before 2026-11-09 were cut to. It is a
+// It is the sizing a character-sized embedding profile names, and the sizing the chunks stored before 2026-11-09 were cut to. It is a
 // legitimate choice a caller makes by name, not a fallback: a Chunker with no
 // Sizer refuses to chunk rather than quietly becoming this one.
 //

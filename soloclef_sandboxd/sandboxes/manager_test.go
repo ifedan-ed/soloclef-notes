@@ -25,6 +25,11 @@ type fakeEngine struct {
 	createDelay time.Duration
 	createErr   error
 	startErr    error
+	renameErr   error
+	imageErr    error
+	// image is the id the sandbox image's reference names; a test changes
+	// it to stand for a rebuild.
+	image string
 	// exec answers a command line; nil is exit 0 with no output.
 	exec    func(cmd []string, options docker.ExecOptions) (int, error)
 	execs   [][]string
@@ -38,7 +43,32 @@ type fakeContainer struct {
 }
 
 func newFakeEngine() *fakeEngine {
-	return &fakeEngine{containers: map[string]*fakeContainer{}}
+	return &fakeEngine{containers: map[string]*fakeContainer{}, image: "sha256:first"}
+}
+
+func (f *fakeEngine) Rename(_ context.Context, id, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.renameErr != nil {
+		return f.renameErr
+	}
+	c := f.containers[id]
+	if c == nil {
+		return &docker.Error{Status: 404, Message: "no such container"}
+	}
+	for other, o := range f.containers {
+		if other != id && o.name == name {
+			return &docker.Error{Status: 409, Message: "name in use"}
+		}
+	}
+	c.name = name
+	return nil
+}
+
+func (f *fakeEngine) ImageID(context.Context, string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.image, f.imageErr
 }
 
 func (f *fakeEngine) Create(_ context.Context, name string, spec docker.ContainerSpec) (string, error) {
@@ -88,7 +118,7 @@ func (f *fakeEngine) List(_ context.Context, labels ...string) ([]docker.Contain
 			matches = matches && c.spec.Labels[key] == value
 		}
 		if matches {
-			found = append(found, docker.Container{ID: id, Labels: c.spec.Labels, State: c.state})
+			found = append(found, docker.Container{ID: id, Names: []string{"/" + c.name}, Labels: c.spec.Labels, State: c.state})
 		}
 	}
 	return found, nil
@@ -120,9 +150,21 @@ func (f *fakeEngine) count() int {
 
 const testPath = "/opt/python/bin:/usr/bin:/bin"
 
+// testSpare is the spare's limits in these tests: thread()'s.
+var testSpare = Limits{NanoCPUs: 2e9, MemoryBytes: 2 << 30}
+
+// newTestManager is a manager with no spare: these tests are of the
+// containers made for threads (spare_test.go has the spare's).
 func newTestManager(t *testing.T, engine Engine) *Manager {
 	t.Helper()
-	m, err := New(engine, "teststack", Image{Reference: "sandbox:local", Path: testPath, User: "1000:1000"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newTestManagerIn(t, engine, t.TempDir())
+}
+
+// newTestManagerIn is one keeping its claims in dir, so a test can restart
+// the service on the same directory.
+func newTestManagerIn(t *testing.T, engine Engine, dir string) *Manager {
+	t.Helper()
+	m, err := New(engine, "teststack", Image{Reference: "sandbox:local", Path: testPath, User: "1000:1000"}, testSpare, dir, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,25 +179,31 @@ func TestNewRefusesWhatCannotBeRight(t *testing.T) {
 	engine := newFakeEngine()
 	good := Image{Reference: "sandbox:local", Path: testPath, User: "1000:1000"}
 	for name, try := range map[string]func() error{
-		"a stack that is not a project's name": func() error { _, err := New(engine, "Bad Stack", good, nil); return err },
+		"a stack that is not a project's name": func() error { _, err := New(engine, "Bad Stack", good, testSpare, t.TempDir(), nil); return err },
 		"no image": func() error {
 			image := good
 			image.Reference = ""
-			_, err := New(engine, "s", image, nil)
+			_, err := New(engine, "s", image, testSpare, t.TempDir(), nil)
 			return err
 		},
 		"commands as root": func() error {
 			image := good
 			image.User = "0:0"
-			_, err := New(engine, "s", image, nil)
+			_, err := New(engine, "s", image, testSpare, t.TempDir(), nil)
 			return err
 		},
 		"a user by name": func() error {
 			image := good
 			image.User = "ubuntu"
-			_, err := New(engine, "s", image, nil)
+			_, err := New(engine, "s", image, testSpare, t.TempDir(), nil)
 			return err
 		},
+		"a spare without limits": func() error { _, err := New(engine, "s", good, Limits{}, t.TempDir(), nil); return err },
+		"a claims directory that is missing": func() error {
+			_, err := New(engine, "s", good, testSpare, t.TempDir()+"/none", nil)
+			return err
+		},
+		"a relative claims directory": func() error { _, err := New(engine, "s", good, testSpare, "claims", nil); return err },
 	} {
 		if try() == nil {
 			t.Errorf("%s was accepted", name)
@@ -237,7 +285,7 @@ func TestTheAccountsLimitCountsItsThreadsOnly(t *testing.T) {
 	if (errs[0] == nil) == (errs[1] == nil) || !(errors.Is(errs[0], ErrAccountFull) || errors.Is(errs[1], ErrAccountFull)) {
 		t.Fatalf("two threads against a limit of one: %v", errs)
 	}
-	// Another account is not held to it, and the old video kind is gone.
+	// Another account is not held to it, and no kind but thread is asked for.
 	if _, _, err := m.Acquire(ctx, thread("3", "other", 1)); err != nil {
 		t.Errorf("another account: %v", err)
 	}

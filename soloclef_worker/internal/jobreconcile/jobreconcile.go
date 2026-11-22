@@ -35,7 +35,7 @@
 // # How it is scheduled
 //
 // As a message, by the worker's own delayed delivery (internal/broker,
-// scheduled.go), not by the beat. Each run publishes the next one first,
+// scheduled.go), not by a scheduler process. Each run publishes the next one first,
 // with a countdown to the next whole interval: the consumer parks it in
 // the scheduled set, where it costs no slot, and takes it when it is due.
 // The chain is therefore as durable as any message: a worker that dies in
@@ -66,14 +66,14 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/videojob"
 )
 
-// Task is the tick's name. It is the name the Python tier's beat entry
-// had, so a log search for it finds both.
+// Task is the tick's name.
 const Task = "deliverables.reconcile_queued"
 
 // Queued is a job that has waited too long: what to publish it as.
 type Queued struct {
 	ID int64
-	// TaskID is the row's celery_task_id, the only id its claim accepts.
+	// TaskID is the row's celery_task_id (the column's name; it holds the
+	// queue message's id), the only id its claim accepts.
 	// Empty means the row names none, and nothing could ever claim it.
 	TaskID string
 }

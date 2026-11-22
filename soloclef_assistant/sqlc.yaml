@@ -1,5 +1,5 @@
 # The queries of the chat's tools that read the database, generated from
-# the migrations in ../soloclef_schema/migrations exactly as the API tier's
+# the migrations in ../soloclef_schema/migrations exactly as the API's
 # are (soloclef_api/sqlc.yaml says why each override is what it is).
 #
 #   sqlc generate

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Video is the row the video route reads: the artifact and its document's
@@ -21,7 +21,7 @@ type Video struct {
 
 // BuildVideo is the payload a video artifact is played from, or the 404 for
 // an artifact that has none.
-func BuildVideo(found Video) (*pythonjson.Object, *Refusal) {
+func BuildVideo(found Video) (*wirejson.Object, *Refusal) {
 	if found.Format != videoFormat {
 		return nil, &Refusal{Status: http.StatusNotFound, Message: notAVideo}
 	}
@@ -35,7 +35,7 @@ func BuildVideo(found Video) (*pythonjson.Object, *Refusal) {
 	}
 	slides := slidesForPlayer(found.ID, stored)
 
-	payload := pythonjson.NewObject()
+	payload := wirejson.NewObject()
 	payload.Set("artifact_id", found.ID)
 	payload.Set("title", found.Title)
 	// An artifact that has a payload at all is ready to play.
@@ -66,11 +66,11 @@ var storageKeys = []string{"audio_storage_key", "audio_file", "storage_backend"}
 func slidesForPlayer(artifactID int64, slides []any) []any {
 	out := make([]any, 0, len(slides))
 	for _, raw := range slides {
-		stored, isObject := raw.(*pythonjson.Object)
+		stored, isObject := raw.(*wirejson.Object)
 		if !isObject {
 			continue
 		}
-		slide := pythonjson.NewObject()
+		slide := wirejson.NewObject()
 		for _, key := range stored.Keys() {
 			if !slices.Contains(storageKeys, key) {
 				slide.Set(key, stored.GetOrNil(key))

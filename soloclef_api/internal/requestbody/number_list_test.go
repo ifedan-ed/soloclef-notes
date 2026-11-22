@@ -15,12 +15,11 @@ func modelOf(t *testing.T, body string) *Model {
 	return NewModel(object)
 }
 
-// Every vector here came out of the Python tier: the same JSON body was posted
-// to POST /api/v1/messages/comments/batch and the answer read off. The
-// surprising two are the last: 201 items with a bad item among them is
+// Every way a list of integers is read or refused. The surprising two are
+// the last: 201 items with a bad item among them is
 // answered with the *length* failure and not the item's, and an id no column
 // can hold is not a refusal at all.
-func TestAListOfIntegersIsReadAsPydanticReadsOne(t *testing.T) {
+func TestAListOfIntegersIsRead(t *testing.T) {
 	cases := []struct {
 		name       string
 		body       string
@@ -119,7 +118,7 @@ func TestAListOfIntegersIsReadAsPydanticReadsOne(t *testing.T) {
 
 // The maximum is checked against the length the request sent, before any item
 // is read: 201 items with an unreadable one among them is answered with the
-// length failure alone. Asked of the running tier both ways.
+// length failure alone.
 func TestTheMaximumLengthIsCheckedBeforeTheItemsAre(t *testing.T) {
 	numbers := make([]string, 0, 201)
 	numbers = append(numbers, `"x"`)

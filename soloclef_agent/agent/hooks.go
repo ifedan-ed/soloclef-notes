@@ -9,9 +9,7 @@ import (
 )
 
 // Hooks are how behaviour is put around the two things a turn does: call the
-// model, and run a tool. The Python chat hung twenty-six add-ons on its loop
-// for this, each in a numbered slot whose order mattered and was written
-// down nowhere but the list. Here a hook is one function that is handed the
+// model, and run a tool. A hook is one function that is handed the
 // call and the next step, and does whatever it likes before and after
 // calling it, or instead of calling it. The order is the order of the slice,
 // the first hook outermost, which is all there is to know.

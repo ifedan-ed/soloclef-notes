@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // quizState is one person's run through one generation of a quiz.
@@ -60,8 +60,8 @@ func newQuizState(generation int64, questions int) quizState {
 	}
 }
 
-func (s quizState) render() *pythonjson.Object {
-	object := pythonjson.NewObject()
+func (s quizState) render() *wirejson.Object {
+	object := wirejson.NewObject()
 	object.Set("generation", s.generation)
 	object.Set("mode", s.mode)
 	object.Set("active_question_indices", numberList(s.active))
@@ -83,7 +83,7 @@ func (s quizState) render() *pythonjson.Object {
 // is not 0 to 3, or belongs to a question the quiz does not have, is dropped
 // and the rest of the state stands.
 func readQuizState(value any, generation int64, questions int) (quizState, bool) {
-	stored, isObject := value.(*pythonjson.Object)
+	stored, isObject := value.(*wirejson.Object)
 	if !isObject || !storedGeneration(stored, generation) {
 		return quizState{}, false
 	}
@@ -93,7 +93,7 @@ func readQuizState(value any, generation int64, questions int) (quizState, bool)
 	}
 	active, activeIsList := indices(stored.GetOrNil("active_question_indices"), questions)
 	skipped, skippedIsList := indices(stored.GetOrNil("skipped_question_indices"), questions)
-	rawAnswers, hasAnswers := stored.GetOrNil("answers").(*pythonjson.Object)
+	rawAnswers, hasAnswers := stored.GetOrNil("answers").(*wirejson.Object)
 	if !activeIsList || !skippedIsList || !hasAnswers {
 		return quizState{}, false
 	}
@@ -131,7 +131,7 @@ func readQuizState(value any, generation int64, questions int) (quizState, bool)
 // keeps every answer the state holds. A value that is not a state, or one
 // naming a question past the format's limit, implies no quiz: zero.
 func quizSizeIn(value any) int {
-	stored, isObject := value.(*pythonjson.Object)
+	stored, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return 0
 	}
@@ -143,7 +143,7 @@ func quizSizeIn(value any) int {
 		return min(len(active), maxQuestions)
 	}
 	skipped, skippedIsList := indices(stored.GetOrNil("skipped_question_indices"), maxQuestions)
-	answers, hasAnswers := stored.GetOrNil("answers").(*pythonjson.Object)
+	answers, hasAnswers := stored.GetOrNil("answers").(*wirejson.Object)
 	if !skippedIsList || !hasAnswers {
 		return 0
 	}

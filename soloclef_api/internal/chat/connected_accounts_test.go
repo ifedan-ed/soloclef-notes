@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -152,7 +153,7 @@ func withAccounts(t *testing.T, script *modeltest.Script, data *rows, apps Conne
 	}
 	cloud := &nextcloudtools.Tools{
 		Rows: clouds{}, Files: noFiles{}, Credentials: credentials, Transport: http.DefaultTransport,
-		Timing: nextcloud.Timing{Listing: time.Second, Stall: time.Second, MaxRetryWait: time.Second}, Logger: logger,
+		Timing: nextcloud.Timing{Listing: time.Second, Stall: time.Second, MaxRetryWait: time.Second}, Now: time.Now, Logger: logger,
 	}
 	if err := cloud.Check(); err != nil {
 		t.Fatal(err)
@@ -176,7 +177,7 @@ func shown(t *testing.T, assembly Assembly, turn Turn, script *modeltest.Script)
 	}
 	defer built.Close()
 	before := len(script.Requests())
-	if _, err := built.Agent.Start(context.Background(), "probe-"+turn.UserID+turn.Scope+turn.PreferredTool, []model.Message{model.User("x")}, event.Discard); err != nil {
+	if _, err := built.Agent.Start(context.Background(), "probe-"+turn.UserID+turn.Scope+strings.Join(turn.DisabledTools, ","), []model.Message{model.User("x")}, event.Discard); err != nil {
 		t.Fatal(err)
 	}
 	request := script.Requests()[before]
@@ -232,9 +233,9 @@ func TestMailAndDriveToolsAreOfferedToTheAccountThatConnectedThem(t *testing.T) 
 	if has(names, every...) != 0 || strings.Contains(system, "<email>") || strings.Contains(system, "<google_drive>") || strings.Contains(system, "<nextcloud>") {
 		t.Errorf("an account with nothing connected was offered %v", names)
 	}
-	// A picked source is that source alone.
-	if names, _, _ = shown(t, assembly, Turn{ThreadID: 1, UserID: ada, Scope: "all", PreferredTool: "pubmed"}, script); has(names, every...) != 0 {
-		t.Errorf("a message that picked PubMed was offered %v", names)
+	// An installed phone build's "documents" scope does not hide them.
+	if names, _, _ = shown(t, assembly, Turn{ThreadID: 1, UserID: ada, Scope: "documents"}, script); has(names, every...) != len(every) {
+		t.Errorf("a documents-scoped chat was offered %v", names)
 	}
 	// A notebook's chat has them too, its sources still first.
 	data.about.Notebook = &Notebook{ID: 5, Title: "Biology", DocumentIDs: []int64{12}}
@@ -364,6 +365,14 @@ func TestEveryOfferedToolIsInTheCatalogue(t *testing.T) {
 		// does not list them. A figure is drawn in the answer and sends
 		// nothing anywhere: there is nothing to ask first about.
 		case assembly.MemoryToolName, assembly.KnowledgeBaseName, deliverables.DelegateName, automationdrafts.ToolName, mailtools.DraftTool, figuretool.ToolName:
+			continue
+		}
+		// A change to a Nextcloud contact, event or note asks every time,
+		// so no mark applies to it either.
+		if slices.Contains(nextcloudtools.ChangingNames(), name) {
+			if listed[name] {
+				t.Errorf("%s asks every time and is listed on the settings page", name)
+			}
 			continue
 		}
 		if !listed[name] {

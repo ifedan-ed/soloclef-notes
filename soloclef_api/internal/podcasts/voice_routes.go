@@ -10,8 +10,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/voices"
 )
 
@@ -19,8 +19,8 @@ import (
 // picker offers, all of them or those that speak one language.
 //
 // It answers a signed-in caller and asks nothing more of them. The list is
-// the same for everyone and is nobody's in particular; what it must not be is open
-// to the internet, which on the Python tier it was.
+// the same for everyone and is nobody's in particular; what it must not be
+// is open to the internet.
 type VoicesRoute struct {
 	Voices Catalogue
 	Errors errorenvelope.Writer
@@ -83,19 +83,19 @@ func (r VoicesRoute) serve(ctx huma.Context) {
 	// reads as "matches every language".
 	options := make([]any, 0, len(offered))
 	for _, voice := range offered {
-		option := pythonjson.NewObject()
+		option := wirejson.NewObject()
 		option.Set("voice_id", voice.ID)
 		option.Set("display_name", voice.DisplayName)
 		option.Set("language", voice.Language)
 		option.Set("gender", string(voice.Gender))
 		options = append(options, option)
 	}
-	body, err := pythonjson.Marshal(options)
+	body, err := wirejson.Marshal(options)
 	if err != nil {
 		answer.fail("the voices could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // LanguagesRoute serves GET /api/v1/podcasts/languages: the languages the
@@ -140,15 +140,15 @@ func (r LanguagesRoute) serve(ctx huma.Context) {
 		languages = append(languages, tag)
 	}
 	// LanguageOptions, as the web and mobile apps parse it.
-	options := pythonjson.NewObject()
+	options := wirejson.NewObject()
 	options.Set("languages", languages)
 	options.Set("allows_custom", offering.AllowsCustom)
-	body, err := pythonjson.Marshal(options)
+	body, err := wirejson.Marshal(options)
 	if err != nil {
 		answer.fail("the languages could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // PreviewRoute serves GET /api/v1/podcasts/voices/{voice_id}/preview: a few

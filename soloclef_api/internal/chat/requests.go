@@ -39,7 +39,7 @@ type Mention struct {
 	AccountName   string `json:"account_name,omitempty"`
 }
 
-// turnRequest is the body of POST /new_chat, as far as this tier reads it.
+// turnRequest is the body of POST /new_chat, as far as the API reads it.
 //
 // The apps send more (the page's own copy of the history, and the
 // file-system mode and ids an older app still sends); those fields are
@@ -48,9 +48,16 @@ type Mention struct {
 // history in particular is never read from the request: what the model is
 // shown is what the server stored, not what a client says was said.
 type turnRequest struct {
-	ChatID        int64     `json:"chat_id"`
-	Query         string    `json:"user_query"`
-	Scope         string    `json:"retrieval_scope"`
+	ChatID int64  `json:"chat_id"`
+	Query  string `json:"user_query"`
+	Scope  string `json:"retrieval_scope"`
+	// PreferredTool is read only to be ignored. It was the composer's
+	// per-message pick of one source, which is gone: tools are chosen once
+	// in the tools menu (DisabledTools) and the model decides which a
+	// question needs. Installed phone builds still send it until they
+	// update (internal/installedbuilds; the chat area of cmd/api's contract
+	// test sends it), and refusing it would break them, so any value is
+	// accepted and changes nothing.
 	PreferredTool string    `json:"preferred_tool"`
 	DocumentIDs   []int64   `json:"mentioned_document_ids"`
 	FolderIDs     []int64   `json:"mentioned_folder_ids"`
@@ -71,7 +78,7 @@ func failure(field, message string) errorenvelope.Failure {
 }
 
 // decode reads a JSON object body into target. Unknown fields are allowed:
-// the apps send fields this tier does not use, and a newer app must not be
+// the apps send fields the API does not use, and a newer app must not be
 // refused by an older server for one more.
 func decode(raw []byte, target any) []errorenvelope.Failure {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -109,15 +116,6 @@ func readTurn(raw []byte) (turnRequest, []errorenvelope.Failure) {
 	case scopeDocuments, scopeWeb, scopeAll:
 	default:
 		failures = append(failures, failure("retrieval_scope", "retrieval_scope must be documents, web or all"))
-	}
-	if request.PreferredTool != "" {
-		if !assembly.IsPick(request.PreferredTool) {
-			failures = append(failures, failure("preferred_tool", "The "+request.PreferredTool+" tool is not available in chat"))
-		} else if request.Scope == scopeDocuments {
-			// Picking a web tool is asking for the web: the scope follows
-			// the pick instead of silently hiding the picked tool.
-			request.Scope = scopeAll
-		}
 	}
 	if len(request.DisabledTools) > maxDisabledTools {
 		failures = append(failures, failure("disabled_tools", "Too many tools are listed as switched off"))

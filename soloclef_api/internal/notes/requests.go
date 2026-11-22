@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The bodies. Each is read with internal/requestbody's readers, every field
@@ -132,7 +132,7 @@ func ReadFiling(contentType string, body []byte) (Filing, []errorenvelope.Failur
 
 // decoded is the first step of every reader: the body as an object, or the
 // one failure that says it is not one.
-func decoded(contentType string, body []byte) (*pythonjson.Object, []errorenvelope.Failure, error) {
+func decoded(contentType string, body []byte) (*wirejson.Object, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(contentType, body)
 	if err != nil {
 		return nil, nil, err

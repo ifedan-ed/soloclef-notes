@@ -12,27 +12,20 @@ import (
 
 // failures writes this slice's 500s, and there are two kinds of them.
 //
-// Starlette has two error handlers and only one is inside its CORS
-// middleware (internal/corsmirror; custom/docs/go-api-tier.md, divergence 5).
-// Which one answers is decided by whether the Python route catches:
+// A 500 either carries the CORS headers or it does not
+// (internal/corsmirror.Suppress):
 //
-//   - get_document_by_chunk_id and get_document_chunks_paginated wrap their
-//     whole body in `except Exception` and raise an HTTPException(500). That
-//     is answered by ExceptionMiddleware, inside the CORS middleware, so the
-//     500 carries the CORS headers. `caught` writes it.
-//     get_documents_status, get_document_type_counts and
-//     search_document_titles do the same.
-//   - list_document_versions, get_document_version and
-//     restore_document_version have no try at all. Whatever goes wrong in
-//     them is answered by ServerErrorMiddleware, the outermost middleware, so
-//     the 500 carries none. `uncaught` writes it.
+//   - the chunk routes, the status poll, the counts and the title search
+//     answer a failed read with `caught`, which keeps the CORS headers, so
+//     the browser can read the envelope.
+//   - the version routes and the restore answer with `uncaught`, which
+//     suppresses them.
 //
-// The body is the same sanitised envelope either way: app.py never lets a
-// 500's own reason out.
+// The body is the same sanitised envelope either way: a 500's own reason
+// never leaves the server.
 //
-// A route that catches still has one `uncaught` failure: rendering. The
-// response model is serialised after the route has returned, so nothing the
-// route wrapped in a try can catch it.
+// A route that catches still has one `uncaught` failure: an answer that
+// could not be encoded.
 type failures struct {
 	ctx       huma.Context
 	errors    errorenvelope.Writer

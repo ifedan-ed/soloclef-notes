@@ -8,8 +8,7 @@ import (
 )
 
 // The title is a topic of at most eight words, in the language of what it
-// is drawn from, with one of the icons the customise dialog offers. The
-// words are app/notebooks/autoname/naming.py's.
+// is drawn from, with one of the icons the customise dialog offers.
 
 const (
 	maxTitleRunes   = 60

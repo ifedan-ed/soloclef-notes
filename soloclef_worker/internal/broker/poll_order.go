@@ -1,11 +1,9 @@
-// Package broker consumes Soloclef's Celery queues off Redis.
+// Package broker consumes Soloclef's task queues off Valkey.
 //
 // Everything here is written against the layout kombu's Redis transport
-// already uses on this host: one Redis list per queue and priority step
-// (soloclef_celery/queues), and an `unacked` registry standing in for the
-// broker ack Redis does not have. A Python Celery worker and this worker
-// therefore read and write the same keys, which is what makes handing a queue
-// over — or handing it straight back — a change of which process consumes.
+// uses, which is the layout the queued messages are in: one list per queue
+// and priority step (soloclef_celery/queues), and an `unacked` registry
+// standing in for the broker ack Redis does not have.
 package broker
 
 import (

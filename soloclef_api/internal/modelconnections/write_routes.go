@@ -12,10 +12,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 )
 
@@ -72,20 +72,20 @@ type Writer interface {
 //
 // Any account, in an interactive session, for its own connections, which
 // are all to an OpenAI-compatible endpoint (providers.go): "anyone can add
-// any OpenAI-compatible API and use it". This tier calls the endpoint
+// any OpenAI-compatible API and use it". The API calls the endpoint
 // itself, to list its models, to test it and to chat with it, and every
 // one of those calls goes through the egress guard (ownmodels.Egress), so
 // the address a person names cannot be a way into this server's network.
 // That guard is the one control, and it is enough: there is no
-// administrator's tier of providers left to hold back.
+// administrator's list of providers left to hold back.
 //
 // A key and an agent are refused: what a model is reached with, and with
 // whose key, is the person's decision on the settings screen.
 //
 // # A row of a provider that is gone
 //
-// A connection stored to another provider (the Python tier's, or this
-// tier's before it offered one provider) is listed, so the person sees it,
+// A connection stored to a provider no longer offered is listed, so the
+// person sees it,
 // and may be removed. Everything else about it (testing it, listing or
 // switching its models, changing it) is refused with providerRetired: it
 // could only ever be stored, never used.
@@ -300,12 +300,12 @@ func (w writeRequest) answer(id int64) {
 		w.failed("the connection could not be rendered", err)
 		return
 	}
-	rendered, err := pythonjson.Marshal(item)
+	rendered, err := wirejson.Marshal(item)
 	if err != nil {
 		w.failed("could not render the connection", err)
 		return
 	}
-	pythonjson.Send(w.response, http.StatusOK, rendered)
+	wirejson.Send(w.response, http.StatusOK, rendered)
 }
 
 func (r WriteRoutes) create(ctx huma.Context) {
@@ -412,7 +412,7 @@ func (r WriteRoutes) remove(ctx huma.Context) {
 		request.refuse(http.StatusNotFound, connectionAbsent)
 		return
 	}
-	pythonjson.Send(request.response, http.StatusOK, []byte(`{"status":"deleted"}`))
+	wirejson.Send(request.response, http.StatusOK, []byte(`{"status":"deleted"}`))
 }
 
 // WriteRouteList is the eleven write, test and model routes as "METHOD path", for

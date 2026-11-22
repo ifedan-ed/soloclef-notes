@@ -16,8 +16,8 @@ app, an iPhone app and an MCP server for AI agents.
 - Search PubMed, arXiv, medRxiv/bioRxiv, Exa and Tavily and add results as
   sources. Fast research returns snippets; deep research also reads the top
   pages and open full texts.
-- A notebook's chat searches PubMed, arXiv and bioRxiv/medRxiv when its
-  sources don't answer, and adds papers and pages for you, by PubMed id, DOI,
+- A notebook's chat searches PubMed, arXiv, bioRxiv/medRxiv and the web when
+  its sources don't answer, and adds papers and pages for you, by PubMed id, DOI,
   arXiv id or link, with open full texts where they exist. Papers are added
   at once; a web page waits for your approval.
 - Files are read locally with pymupdf4llm by default, or with Datalab,
@@ -26,13 +26,30 @@ app, an iPhone app and an MCP server for AI agents.
 **Chat**
 - Answers come from the sources you tick, with numbered citations; click one to
   open the passage.
-- The chat can also read your connected mail, Google Drive, Nextcloud and MCP
-  servers when you ask about them. Each connection has its own switch.
+- One Tools menu in the chat box sets which tools the assistant may use: your
+  sources, web search, page reading, the paper indexes, memory, figures,
+  automations and each connection, including every MCP server you add. Choose
+  once; the choice is kept, and the assistant decides which tools each
+  question needs.
+- Bring any MCP server (Streamable HTTP or SSE): its tools join the chat's
+  Tools menu next to the built-in ones.
+- The chat also reads your connected mail, Google Drive and Nextcloud when you
+  ask about them.
+- With Nextcloud connected, the chat works with your contacts, calendars and
+  Notes app too: it finds and reads them, and adds or changes contacts,
+  events and notes, and deletes events. Every change is shown on a card,
+  field by field, and made only when you approve it. Repeating events are
+  read occurrence by occurrence, and a change to one asks whether it is for
+  that occurrence or the whole series.
+- Pages drawn by JavaScript can be read in a cloud browser (Browserbase), when
+  the server has it switched on.
+- Web search (Exa, Tavily) and Browserbase page reading run on the server's
+  keys or on each person's own; the deployment chooses which, per service.
 - The chat draws charts and diagrams in its answers when they help: bar, line
   and clinical charts, flowcharts, timelines, comparison tables and concept
   maps, in light and dark.
-- Copy an answer with its formatting, or download it as Markdown, with a list
-  of sources at the end.
+- Copy an answer with its formatting, or download it as a PDF or as Markdown,
+  with a list of sources at the end.
 - What the chat makes in a notebook is listed in that notebook's Studio.
 - Every tool runs without asking unless you mark it "Ask first" in Settings,
   except adding a web page to a notebook, which always asks.
@@ -72,8 +89,9 @@ app, an iPhone app and an MCP server for AI agents.
   you can edit. Nothing is saved until you press Create.
 
 **Mail**
-- Connect IMAP, Microsoft 365 or a Stalwart (JMAP) mailbox. The assistant can
-  search and read mail and attachments, and write drafts.
+- Connect a JMAP or IMAP mailbox, or Microsoft 365 by its own sign-in. The
+  assistant can search and read mail and attachments, and write drafts from
+  JMAP mailboxes.
 - Nothing is sent until you press Send on the draft, which shows exactly what
   will go out. Unusual messages (many recipients, new recipients, large
   attachments, many sends in an hour) need an extra confirmation. Drafts from
@@ -101,9 +119,16 @@ app, an iPhone app and an MCP server for AI agents.
 - Bring your own models: connect any OpenAI-compatible API with your own key,
   alongside the models the server provides.
 
+**Operations**
+- Optional error reports to GlitchTip or Sentry: the website's, the phone
+  app's and the server's own. The website and the app send through the API,
+  which checks, limits and scrubs each report; neither holds a collector key.
+
 **For agents**
 - An MCP server (Streamable HTTP at `/mcp`, or stdio) lets Claude Code, Cursor
   and other agents search and read your notebooks and notes, with an API key.
+  The key is checked when the agent connects, so a wrong or revoked key is
+  refused at once.
 - Add your own MCP servers (Streamable HTTP or SSE, with API key, bearer token
   or OAuth sign-in). Their secrets are encrypted at rest.
 
@@ -171,15 +196,20 @@ the web app's code files of each earlier build for 14 days after it was
 replaced, for the 20 most recent builds at most. Deleting the volume is safe;
 open tabs then reload once.
 
+Every service runs under a memory and a CPU ceiling from `docker/.env.go`,
+and the API, the indexer and the worker share a small pool of Postgres
+connections through pgbouncer
+([details](docs/operations.md#resource-limits)).
+
 ## Documentation
 
 The full guide is in [`docs/`](docs/) and on the documentation site: every
 feature, how to use it, and how to set up single sign-on, email, Google Drive,
-Microsoft and Stalwart mail, push notifications and Studio.
+Microsoft mail, push notifications and Studio.
 
 
 ## Licence
 
-Apache License 2.0 (see [`LICENSE`](LICENSE)). Soloclef started as a fork of
-[SurfSense](https://github.com/MODSetter/SurfSense). The parse service uses
-MuPDF, which is AGPL.
+Apache License 2.0 (see [`LICENSE`](LICENSE)), which carries the copyright
+notice of [SurfSense](https://github.com/MODSetter/SurfSense). The parse
+service uses MuPDF, which is AGPL.

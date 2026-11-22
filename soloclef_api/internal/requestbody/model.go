@@ -2,27 +2,26 @@ package requestbody
 
 import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// Model reads one pydantic model's fields out of a decoded body.
+// Model reads one body shape's fields out of a decoded body.
 //
-// Fields are read in the order they are declared on the model, because that is
-// the order FastAPI reports their failures in — not the order they appear in the
+// Fields are read in the order the route declares them, because that is the
+// order their failures are reported in — not the order they appear in the
 // request. Every field is read even after one has failed, because a request with
 // three bad fields is answered with all three.
 type Model struct {
-	body     *pythonjson.Object
+	body     *wirejson.Object
 	failures []errorenvelope.Failure
-	// outOfRange is a value Python reads and the route then fails on — an
-	// integer too wide for its column. It is not a validation failure on
-	// either tier: the Python route answers it after the body has validated,
+	// outOfRange is a whole number too wide for its column. It is not a
+	// validation failure: the route answers it after the body has validated,
 	// as its sanitised 500.
 	outOfRange bool
 }
 
 // NewModel reads from a body that has already decoded to an object.
-func NewModel(body *pythonjson.Object) *Model {
+func NewModel(body *wirejson.Object) *Model {
 	return &Model{body: body}
 }
 

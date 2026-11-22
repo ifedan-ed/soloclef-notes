@@ -32,8 +32,8 @@ const test = base.extend<{ notes: NoteMaker; cleanup: number[] }>({
  * - A task that asks for a web page nobody is present to approve does not
  *   end "Succeeded": the page reader always asks, a run has nobody to ask,
  *   so the call is refused and the run ends "Needs attention" naming the
- *   tool. (The Python tier left that to the model, which had to call a
- *   report_outcome tool to say so; a model that forgot reported success.)
+ *   tool. The worker decides this itself rather than trusting the model to
+ *   report it, so a model that forgets cannot end the run "Succeeded".
  */
 
 type Run = { id: number; status: string };

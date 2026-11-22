@@ -16,7 +16,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 )
 
-// An OpenAI-compatible connection a person added is the one kind this tier
+// An OpenAI-compatible connection a person added is the one kind the API
 // calls itself (ownmodels, "The one exception"): its models are listed from
 // its own GET {base}/models, and it is tested by asking it a question at
 // its own POST {base}/chat/completions. Both go through the egress guard,

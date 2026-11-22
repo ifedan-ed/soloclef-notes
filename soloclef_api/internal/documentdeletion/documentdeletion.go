@@ -26,16 +26,12 @@
 // points at: the row that knows a file's key is deleted only after the file
 // is.
 //
-// # Better than the route it replaces
+// # Gone when it answers
 //
-// The Python route marked the document and enqueued a Celery task that did
-// the work, so "deleted successfully" meant "queued", and a document that
-// was pending or processing could not be deleted at all: one stuck in
-// processing had to be repaired in the database. Here the answer is given
-// when the document is gone, and a document in any state can be deleted,
-// because the indexing worker checks the marker before it writes
-// (soloclef_worker/internal/indexstore). The Python task also left every
-// vector in the vector store for a sweeper to find.
+// The answer is given when the document is gone — its vectors included —
+// not when its deletion is queued, and a document in any state can be
+// deleted, pending or processing too, because the indexing worker checks
+// the marker before it writes (soloclef_worker/internal/indexstore).
 //
 // # Whose document
 //
@@ -48,8 +44,8 @@
 //
 // A note and an artifact are documents too, and their deletes
 // (internal/notes, internal/artifacts) remove them with the same Removal,
-// as does the removal of a connection with its documents. Nothing in this
-// tier hands a single document's deletion to a queue any more. Removal
+// as does the removal of a connection with its documents. Nothing hands a
+// single document's deletion to a queue. Removal
 // takes a document id alone: each caller has already read the row with its
 // owner, and the removal's own statements cannot reach another document
 // (every one names the document id). StateOf is what the note and artifact
@@ -72,18 +68,17 @@ const (
 	Unfinished = "The document could not be fully deleted right now. Delete it again to finish."
 )
 
-// ErrStatusIsNotAnObject is a status column holding something a dict's .get
-// cannot be called on, which is a 500 on the Python tier for the same row.
+// ErrStatusIsNotAnObject is a status column holding something other than an
+// object that is not empty either, which no state can be read from.
 var ErrStatusIsNotAnObject = errors.New("documentdeletion: status is not an object")
 
-// StateOf is `document.status.get("state") if document.status else None`.
+// StateOf reads a document's `state` out of its status column.
 //
-// It answers the empty string for every status Python reads as no state at
-// all, which includes the falsy ones it never calls .get on — {} and the
-// handful of non-objects that are falsy — and for a state that is not a
-// string, because such a value equals none of the three the route compares
-// against. A status that is truthy and not an object is the one case Python
-// raises on, and this returns that rather than inventing a state.
+// It answers the empty string for every status that means no state at all
+// — null, {} and the empty non-objects (false, 0, "", []) — and for a state
+// that is not a string, because such a value equals none of the three the
+// route compares against. A non-empty status that is not an object is an
+// error, rather than an invented state.
 func StateOf(raw []byte) (string, error) {
 	var status any
 	if len(raw) == 0 {

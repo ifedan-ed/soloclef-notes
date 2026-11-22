@@ -23,11 +23,6 @@ import { regeneratedQuestion } from "@/features/chat-thread/regenerated-question
 import { askForTurnStatusCheck } from "@/features/chat-thread/server-turn/turn-status-signal";
 import { failedSendDraftAtom } from "@/features/composer-tools/failed-send-draft";
 import {
-	preferredToolAtom,
-	submittedPreferredToolAtom,
-} from "@/features/composer-tools/preferred-tool.atom";
-import { preferredToolRequestFields } from "@/features/composer-tools/preferred-tool-request";
-import {
 	applyActionLogSse,
 	applyActionLogUpdatedSse,
 	markActionRevertedInCache,
@@ -347,18 +342,9 @@ export async function startNewChat(ctx: EngineContext, message: AppendMessage): 
 	const mentionPayload = deriveMentionedPayload(activeMentions);
 	const submittedRetrievalScope = jotaiStore.get(submittedRetrievalScopeAtom);
 	jotaiStore.set(submittedRetrievalScopeAtom, null);
-	// The forced tool is for this one turn: consume both the snapshot and the
-	// live pick so it never leaks into a later send, regenerate or resume.
-	const preferredTool =
-		jotaiStore.get(submittedPreferredToolAtom) ?? jotaiStore.get(preferredToolAtom);
-	jotaiStore.set(submittedPreferredToolAtom, null);
-	jotaiStore.set(preferredToolAtom, null);
-	const turnToolFields = preferredToolRequestFields(
-		scopeForMentionKinds(
-			submittedRetrievalScope ?? jotaiStore.get(retrievalScopeAtom),
-			activeMentions.map((mention) => mention.kind)
-		),
-		preferredTool
+	const retrievalScope = scopeForMentionKinds(
+		submittedRetrievalScope ?? jotaiStore.get(retrievalScopeAtom),
+		activeMentions.map((mention) => mention.kind)
 	);
 	if (activeMentions.length > 0) {
 		jotaiStore.set(mentionedDocumentsAtom, []);
@@ -372,10 +358,9 @@ export async function startNewChat(ctx: EngineContext, message: AppendMessage): 
 
 	const disabledTools = jotaiStore.get(disabledToolsAtom);
 
-	// The message never reached the server: give the composer back its text and
-	// the tool chip, which the submit already cleared.
-	const restoreDraft = () =>
-		jotaiStore.set(failedSendDraftAtom, { text: userQuery, tool: preferredTool });
+	// The message never reached the server: give the composer back its text,
+	// which the submit already cleared.
+	const restoreDraft = () => jotaiStore.set(failedSendDraftAtom, { text: userQuery });
 
 	// Lazy thread creation: create thread on first message if it doesn't exist.
 	let currentThreadId = threadId;
@@ -506,7 +491,7 @@ export async function startNewChat(ctx: EngineContext, message: AppendMessage): 
 					newChatRequestBody({
 						threadId: streamThreadId,
 						userQuery,
-						turnToolFields,
+						retrievalScope,
 						messageHistory,
 						mentionPayload,
 						mentionedDocuments: allMentionedDocs,
@@ -628,7 +613,7 @@ export async function startNewChat(ctx: EngineContext, message: AppendMessage): 
 						)
 					);
 					// Subagent interrupts carry ``tool_call_id``; parent-side ones
-					// (doom-loop, permission asks) carry only the langgraph
+					// (doom-loop, permission asks) carry only the
 					// ``interrupt_id``. Either addresses the pause on resume — skip
 					// only when neither is present.
 					const interruptId = String(

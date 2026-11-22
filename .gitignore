@@ -22,7 +22,6 @@ automation-frontend-builder-plan.md
 # Credentials kept beside the stack. Never commit these.
 browserbase-key.txt
 oidc-client-secret.txt
-surfsense-litellm-key.txt
 plans/**/__pycache__/
 
 # Timestamped copies of docker/.env hold every secret the live one does.
@@ -39,14 +38,12 @@ docker/backups/
 # values only and are kept; its secret files never are.
 !.env.go.example
 docker/secrets-go/
+# A deployment's own Compose additions (secret file paths, networks).
+docker/override.go.yml
 
-# Build output and caches, matched anywhere rather than per module. Each
-# module carries its own .gitignore, which is why these were never here --
-# and why a `git add -A` from the root once committed 8,614 files of
-# surfsense_web/.next, __pycache__ and 170 stored documents out of the
-# pre-rename directories, which had lost their .gitignore in the rename.
-# Anchored patterns cannot protect a directory that no longer exists in
-# the layout; these can.
+# Build output and caches, matched anywhere rather than per module, so a
+# `git add -A` from the root cannot commit them even from a directory that
+# has lost its own .gitignore. (The Python caches are the parse service's.)
 __pycache__/
 *.py[cod]
 *.egg-info/

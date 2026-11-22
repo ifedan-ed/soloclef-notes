@@ -172,7 +172,7 @@ func TestAFileThatCannotBeSent(t *testing.T) {
 		"a row whose key is a directory": {
 			func(s *studio) { s.file.Key = "artifacts/7/31" },
 			fileURL, 404, "Artifact file not found", "missing from the file store"},
-		"a row recorded in a backend this tier does not read": {
+		"a row recorded in a backend the API does not read": {
 			func(s *studio) { s.file.Backend = "s3" },
 			fileURL, 500, "An internal error occurred. Please try again or report this issue if it persists.",
 			`not one this process reads: \"s3\" (it reads \"local\")`},
@@ -390,7 +390,7 @@ func TestASlideWithNoNarrationToSend(t *testing.T) {
 			func(s *studio) {
 				s.slides.Slides = []byte(`[{"slide_number": 2, "audio_storage_key": "video_presentations/7/31/gone.mp3"}]`)
 			}, slideURL, 404, "Slide audio file not found"},
-		"the narration is in a backend this tier does not read": {
+		"the narration is in a backend the API does not read": {
 			func(s *studio) {
 				s.slides.Slides = []byte(`[{"slide_number": 2, "audio_storage_key": "` + audioStorageKey + `", "storage_backend": "s3"}]`)
 			}, slideURL, 500, "An internal error occurred. Please try again or report this issue if it persists."},

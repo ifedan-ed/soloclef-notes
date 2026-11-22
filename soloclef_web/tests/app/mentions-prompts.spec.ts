@@ -100,22 +100,20 @@ test.describe("Composer: sources only", () => {
 		isPhone,
 	}) => {
 		// A notebook chat answers from its sources only, so the composer offers
-		// no search scope. The Tools menu (one web tool for one message) stays.
+		// no search scope. The tools control (chosen once, kept) stays.
 		await openNotebook(page, notebook.id, "Chat");
 		const root = page.locator(".aui-composer-root");
-		await expect(
-			root.getByRole("button", { name: "Pick a tool for the next message" })
-		).toBeVisible();
+		await expect(root.getByRole("button", { name: "Choose the assistant's tools" })).toBeVisible();
 		// The old switch: "Sources" / "+ Web" segments labelled "Search scope".
 		await expect(root.getByLabel(/Search scope/i)).toHaveCount(0);
 		await expect(root.getByLabel(/Answer from this notebook's sources/)).toHaveCount(0);
 		await expect(root.getByText(/^\+ Web$|Sources \+ Web/)).toHaveCount(0);
 
 		if (isPhone) {
-			await root.getByRole("button", { name: "Upload files, manage tools and more" }).click();
+			await root.getByRole("button", { name: "Upload files and more" }).click();
 			const drawer = page.getByRole("dialog");
 			await expect(drawer.getByRole("button", { name: /Upload files/ })).toBeVisible();
-			await expect(drawer.getByRole("button", { name: /Manage tools/ })).toBeVisible();
+			await expect(drawer.getByRole("button", { name: /Manage tools/ })).toHaveCount(0);
 			await expect(drawer.getByText(/Search Scope/i)).toHaveCount(0);
 			await expectNoOverflow(page, "phone + menu");
 			await page.keyboard.press("Escape");

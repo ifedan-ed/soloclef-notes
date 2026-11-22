@@ -10,8 +10,8 @@
 -- remember "always allow" answers here; now every tool runs without asking
 -- and a row is a tool the person wants to be asked about first
 -- (soloclef_api/internal/agentrules). Every row in the table is an "always
--- allow" (or a rule the Python app wrote and the Go chat never read), which
--- under the new rule says nothing, so all of them go.
+-- allow" (or a rule the chat never read), which under the new rule says
+-- nothing, so all of them go.
 --
 -- The scope, pattern and action columns go with them: a mark is one tool,
 -- in every chat, and its existence is the whole answer. connector_id names

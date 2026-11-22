@@ -39,8 +39,8 @@ const (
 	Task = "index_document"
 	// Queue is the only queue the indexing worker consumes
 	// (indextask.Queue). It is named on every message, because the routing
-	// table would otherwise put the task on the default queue, where a
-	// Python worker would refuse it.
+	// table would otherwise put the task on the default queue, which the
+	// indexer does not read.
 	Queue = "soloclef.index"
 )
 

@@ -9,10 +9,8 @@
  * connected here. So there is exactly one provider, "openai_compatible", and
  * the server refuses any other.
  *
- * The grid used to offer Bedrock, Azure, Vertex AI, Ollama, LM Studio and
- * more, carried over from the Python app. Those connections were stored and
- * then never called by anything: the chat, the studio and the jobs open only
- * an OpenAI-compatible connection's models. They are gone. What stays are
+ * The chat, the studio and the jobs open only an OpenAI-compatible
+ * connection's models, so the grid offers no other kind. What it has are
  * presets: a known provider that speaks the OpenAI protocol at a public
  * address, whose only difference from "OpenAI-compatible" is that the base
  * URL is already typed. Each one was checked to answer both GET /models and

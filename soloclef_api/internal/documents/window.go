@@ -1,15 +1,13 @@
 package documents
 
-// windowBounds is get_document_by_chunk_id's
+// windowBounds is the cited chunk's window,
 //
 //	start = max(0, cited_idx - chunk_window)
 //	end = min(total_chunks, cited_idx + chunk_window + 1)
 //
-// for a window that may be wider than an int64. Python's integers are
-// unbounded and neither expression reaches a statement until `max` and `min`
-// have brought it back inside the document, so a window of twenty digits is
-// simply every chunk: `start` is 0 and `end` is the total. Written with the
-// same two additions in int64 it would overflow instead -- at a window of
+// for a window that may be wider than an int64. A window of twenty digits
+// is simply every chunk: `start` is 0 and `end` is the total. Written with
+// the two additions in int64 it would overflow instead -- at a window of
 // int64's own maximum, which a client can send -- and answer about a
 // different part of the document.
 //

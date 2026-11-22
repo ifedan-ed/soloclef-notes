@@ -147,8 +147,9 @@ func (w *Writer) closeBlocks() {
 	w.closeReasoning()
 }
 
-// timestamp formats the time as Python's datetime.isoformat does for a UTC
-// time: microseconds, left out altogether when they are zero, and "+00:00".
+// timestamp formats the time as ISO 8601 in UTC with microseconds, left out
+// altogether when they are zero, and "+00:00": the form the reasoning
+// frames' startedAt and completedAt have always had in stored messages.
 func (w *Writer) timestamp() string {
 	now := w.cfg.Now().UTC()
 	if now.Nanosecond()/1000 == 0 {
@@ -159,8 +160,8 @@ func (w *Writer) timestamp() string {
 
 // modelCallID returns the id the model gave the call, without the path that
 // makes it unique among nested agents. The clients know it as
-// "langchainToolCallId" and join the action log on it; the field keeps its
-// old name because the name is part of the wire.
+// "langchainToolCallId" and join the action log on it. The name is part of
+// the wire: installed phone builds and stored messages read it, so it stays.
 func modelCallID(ev event.Event) string {
 	if ev.Parent == "" {
 		return ev.CallID

@@ -6,28 +6,28 @@ import (
 	"unicode/utf8"
 )
 
-// The three validations save_memory runs before it writes, in its order. Each
-// returns the Python route's message word for word; the route turns it into a
-// 400.
+// The three validations the assistant's save runs before it writes, in its
+// order. Each returns the message the route turns into a 400, which the
+// chat's memory tool shows the model.
 
-// strippedPreamble is validation.py:strip_preamble_to_first_heading, which
-// drops whatever a model wrote before the document's first heading.
+// strippedPreamble drops whatever a model wrote before the document's first
+// heading.
 //
 // Note which split it uses: splitlines here but no strip beforehand, and the
 // join is stripped. A document with no heading at all is returned stripped.
 func strippedPreamble(content string) string {
-	lines := pythonSplitLines(content)
+	lines := memorySplitLines(content)
 	for index, text := range lines {
-		if strings.HasPrefix(text, "## ") && pythonStrip(text[3:]) != "" {
-			return pythonStrip(strings.Join(lines[index:], "\n"))
+		if strings.HasPrefix(text, "## ") && memoryStrip(text[3:]) != "" {
+			return memoryStrip(strings.Join(lines[index:], "\n"))
 		}
 	}
-	return pythonStrip(content)
+	return memoryStrip(content)
 }
 
-// tooLong is validation.py:validate_memory_size. The numbers are grouped with
-// commas because Python's format spec is "{:,}", and the length is counted in
-// characters because Python's len() of a str counts code points.
+// tooLong refuses a document past HardLimit. The numbers are grouped with
+// commas, and the length is counted in characters (code points), the unit
+// the limit is stated in.
 func tooLong(content string) (string, bool) {
 	length := utf8.RuneCountInString(content)
 	if length <= HardLimit {
@@ -38,14 +38,14 @@ func tooLong(content string) (string, bool) {
 		"removing outdated entries, and shortening descriptions.", true
 }
 
-// headingless is validation.py:validate_heading_sanity: content the document
+// headingless refuses content the document
 // cannot hold is refused whatever its length, because the document stores the
 // render of what it parsed and content it parses nothing out of renders to the
 // empty string. An empty submission is still a deliberate clear, and legacy
 // bullets still parse. Only the assistant's save (Save) runs it: a person's
 // loose text is filed under Notes instead (SaveWrittenByPerson).
 func headingless(content string) (string, bool) {
-	stripped := pythonStrip(content)
+	stripped := memoryStrip(content)
 	if stripped == "" {
 		return "", false
 	}
@@ -58,7 +58,7 @@ func headingless(content string) (string, bool) {
 	return "Memory must be markdown with at least one ## heading.", true
 }
 
-// grouped is Python's "{:,}" for a non-negative count.
+// grouped writes a non-negative count with a comma between thousands.
 func grouped(count int) string {
 	digits := strconv.Itoa(count)
 	var text strings.Builder

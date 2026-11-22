@@ -5,7 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Build renders one folder as the web and phone apps read it: these keys,
@@ -14,19 +14,19 @@ import (
 // A folder's answer names no owner. The caller is the owner of every folder
 // they can be sent, so an owner field would say nothing, and leaving it out
 // means no answer here ever carries an account id.
-func Build(folder Folder) (*pythonjson.Object, error) {
+func Build(folder Folder) (*wirejson.Object, error) {
 	metadata, err := readMetadata(folder.Metadata)
 	if err != nil {
 		return nil, err
 	}
 
-	rendered := pythonjson.NewObject()
+	rendered := wirejson.NewObject()
 	rendered.Set("id", folder.ID)
 	rendered.Set("name", folder.Name)
 	rendered.Set("position", folder.Position)
 	rendered.Set("parent_id", numberOrNil(folder.ParentID))
-	rendered.Set("created_at", pythonjson.PydanticDateTime(folder.CreatedAt))
-	rendered.Set("updated_at", pythonjson.PydanticDateTime(folder.UpdatedAt))
+	rendered.Set("created_at", wirejson.DateTimeZ(folder.CreatedAt))
+	rendered.Set("updated_at", wirejson.DateTimeZ(folder.UpdatedAt))
 	rendered.Set("metadata", metadata)
 	return rendered, nil
 }
@@ -35,7 +35,7 @@ func Build(folder Folder) (*pythonjson.Object, error) {
 func BuildBreadcrumb(chain []Breadcrumb) []any {
 	rendered := make([]any, 0, len(chain))
 	for _, link := range chain {
-		one := pythonjson.NewObject()
+		one := wirejson.NewObject()
 		one.Set("id", link.ID)
 		one.Set("name", link.Name)
 		rendered = append(rendered, one)
@@ -51,15 +51,15 @@ func readMetadata(stored []byte) (any, error) {
 	if len(stored) == 0 {
 		return nil, nil
 	}
-	value, err := pythonjson.Decode(stored)
+	value, err := wirejson.Decode(stored)
 	if err != nil {
 		return nil, err
 	}
-	object, isObject := value.(*pythonjson.Object)
+	object, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return nil, nil
 	}
-	return pythonjson.PydanticValues(object), nil
+	return wirejson.DecimalFloats(object), nil
 }
 
 func numberOrNil(value *int64) any {
@@ -81,17 +81,17 @@ func sendFolder(ctx huma.Context, response http.ResponseWriter, requestID string
 
 // send is the one place a body becomes bytes.
 func send(ctx huma.Context, response http.ResponseWriter, requestID string, fail failures, body any) {
-	encoded, err := pythonjson.Marshal(body)
+	encoded, err := wirejson.Marshal(body)
 	if err != nil {
 		fail.fail(ctx, response, requestID, "could not render the answer", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, encoded)
+	wirejson.Send(response, http.StatusOK, encoded)
 }
 
 // sendMessage answers with one sentence, as `{"message": ...}`.
 func sendMessage(ctx huma.Context, response http.ResponseWriter, requestID string, fail failures, message string) {
-	answer := pythonjson.NewObject()
+	answer := wirejson.NewObject()
 	answer.Set("message", message)
 	send(ctx, response, requestID, fail, answer)
 }

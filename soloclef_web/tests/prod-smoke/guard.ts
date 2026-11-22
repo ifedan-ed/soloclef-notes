@@ -64,7 +64,7 @@ function prodBaseURL(): string {
 	if (!url) throw new Error("PROD_BASE_URL is not set");
 	return url;
 }
-const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME || "surfsense_session";
+const SESSION_COOKIE = "soloclef_session";
 
 /**
  * Extra cookies for a proxy in front of the app (e.g. an SSO outpost),
@@ -101,19 +101,6 @@ export const test = base.extend<ProdFixtures>({
 		if (process.env.PROD_EXTRA_HEADERS) {
 			await context.setExtraHTTPHeaders(JSON.parse(process.env.PROD_EXTRA_HEADERS));
 		}
-		// Keep new-user overlays out of the way (local only, never sent).
-		let userId: string | null = null;
-		try {
-			userId = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64").toString()).sub ?? null;
-		} catch {}
-		await context.addInitScript(
-			({ uid }) => {
-				try {
-					if (uid) localStorage.setItem(`surfsense-tour-${uid}`, "true");
-				} catch {}
-			},
-			{ uid: userId }
-		);
 		await use(context);
 	},
 	// Auto: the guard is on before the first navigation of every test.

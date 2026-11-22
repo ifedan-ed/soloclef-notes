@@ -1,4 +1,5 @@
 import {
+	AppWindow,
 	Brain,
 	File,
 	FileText,
@@ -49,6 +50,10 @@ export const getConnectorIcon = (connectorType: EnumConnectorName | string, clas
 			return <Image src="/connectors/exa.svg" alt="Exa" {...imgProps} />;
 		case "TAVILY_WEB_SEARCH":
 			return <Image src="/connectors/tavily.svg" alt="Tavily" {...imgProps} />;
+		// Browserbase, the browser for pages drawn by JavaScript: a browser
+		// window, since its own mark is not shipped here.
+		case "BROWSERBASE":
+			return <AppWindow {...iconProps} />;
 		// Document types and search modes that share this icon set
 		case "CRAWLED_URL":
 			return <Globe {...iconProps} />;

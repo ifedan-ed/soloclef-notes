@@ -1,5 +1,5 @@
-// Package drivefile is what both tiers must agree on about one Google Drive
-// file: which document it is, and what it is stored as.
+// Package drivefile is what the API and the worker must agree on about one
+// Google Drive file: which document it is, and what it is stored as.
 //
 // The API makes a file's document when a person picks it in the Google
 // Picker; the worker finds that same document later, when it downloads the

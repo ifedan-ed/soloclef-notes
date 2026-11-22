@@ -55,8 +55,7 @@ func TestTheKeyChosenIsTheOneTheTokenNames(t *testing.T) {
 		t.Fatalf("got %v, want the key named second", chosen)
 	}
 
-	// A token naming no key id is checked against the first key in the set,
-	// which is what jwt._key_for returns for kid=None.
+	// A token naming no key id is checked against the first key in the set.
 	chosen, err = keyFor(document, nil)
 	if err != nil {
 		t.Fatalf("keyFor: %v", err)
@@ -75,11 +74,10 @@ func TestTheKeyChosenIsTheOneTheTokenNames(t *testing.T) {
 	}
 }
 
-// A key this tier cannot verify with must still occupy its place in the set,
-// or a token naming no key id would be checked against a *different* key here
-// than in the Python tier — where jwt.PyJWKSet keeps such a key and the
-// verification then fails.
-func TestAKeyThisTierCannotUseKeepsItsPlace(t *testing.T) {
+// A key the API cannot verify with must still occupy its place in the set,
+// or a token naming no key id would be checked against the next key instead
+// of being refused.
+func TestAKeyTheAPICannotUseKeepsItsPlace(t *testing.T) {
 	usable := newRSAKey(t)
 	document := keySet(t,
 		map[string]any{"kty": "oct", "kid": "shared", "k": base64.RawURLEncoding.EncodeToString([]byte("secret"))},

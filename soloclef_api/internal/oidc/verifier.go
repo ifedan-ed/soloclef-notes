@@ -11,12 +11,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// acceptedAlgorithms is access_token.ACCEPTED_ALGORITHMS: signatures made with
-// a public/private key pair only. "none" and the HMAC family are never
+// acceptedAlgorithms are signatures made with a public/private key pair
+// only. "none" and the HMAC family are never
 // accepted, whatever the discovery document says.
 var acceptedAlgorithms = []string{"RS256", "RS384", "RS512", "PS256", "ES256", "ES384"}
 
-// keyRefreshCooldown is access_token.KEY_REFRESH_COOLDOWN_SECONDS: a token
+// keyRefreshCooldown limits key-set reads: a token
 // naming a key id that is not in the cached set makes the set be read again, so
 // a key rotation needs no restart, but at most once a minute, so a stream of
 // forged tokens with made-up key ids cannot become a stream of requests to the
@@ -74,16 +74,16 @@ func (v *Verifier) claims(ctx context.Context, token string) (rawClaims, error) 
 	claims := rawClaims{}
 	parser := jwt.NewParser(
 		jwt.WithValidMethods([]string{header.Algorithm}),
-		// The claims are checked by checkClaims, which is PyJWT's own
-		// validation rather than this library's.
+		// The claims are checked by checkClaims, which is stricter than
+		// this library's own validation.
 		jwt.WithoutClaimsValidation(),
 	)
 	if _, err := parser.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) {
 		if key.PublicKey == nil {
-			// A key the provider publishes that this tier cannot verify with.
-			// The Python tier hands the same token to the same key and the
-			// verification fails there too.
-			return nil, fmt.Errorf("the key named is not one this tier can verify with")
+			// A key the provider publishes that the API cannot verify with:
+			// the token was signed with it, so it is refused rather than
+			// tried against another key.
+			return nil, fmt.Errorf("the key named is not one the API can verify with")
 		}
 		return key.PublicKey, nil
 	}); err != nil {
@@ -155,8 +155,8 @@ func (v *Verifier) mayForceRefresh() bool {
 	return true
 }
 
-// keyFor is access_token._key_for: the key with that id, or the first key in the
-// set when the token names none.
+// keyFor is the key with that id, or the first key in the set when the token
+// names none.
 func keyFor(document []byte, keyID *string) (*signingKey, error) {
 	keys, err := parseKeySet(document)
 	if err != nil {
@@ -180,7 +180,7 @@ func (v *Verifier) now() time.Time {
 
 // rawClaims keeps each claim as the bytes the token carried, so a claim's JSON
 // type is still readable when it is checked. The accessors the JWT library
-// requires are never called: this tier validates the claims itself.
+// requires are never called: the API validates the claims itself.
 type rawClaims map[string]json.RawMessage
 
 func (rawClaims) GetExpirationTime() (*jwt.NumericDate, error) { return nil, nil }

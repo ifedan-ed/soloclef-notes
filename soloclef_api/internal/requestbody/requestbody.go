@@ -1,22 +1,21 @@
-// Package requestbody reads a request body the way a pydantic model reads it,
-// and reports what it cannot read as the Python tier's own 422 rather than in
-// words of this tier's own.
+// Package requestbody reads a request's JSON body against the shape a route
+// declares, and reports what it cannot read as the 422 envelope's failures
+// (internal/errorenvelope).
 //
-// The first write handed over takes a JSON body, which is a validation surface
-// no read route had: a field that is missing, one of the wrong type, one too
-// long, a list whose third item is a number. FastAPI reports all of them at
-// once, in the model's field order, with the location path pydantic gives each
-// one — and app.py's _validation_error_handler turns that into the envelope
-// internal/errorenvelope writes. So the failures are produced here and written
-// there, exactly as a path parameter's are (internal/requestnumber).
+// A body can fail in many ways at once: a field that is missing, one of the
+// wrong type, one too long, a list whose third item is a number. They are
+// all reported together, in the shape's field order, each with its location
+// path. So the failures are produced here and written there, exactly as a
+// path parameter's are (internal/requestnumber).
 //
 // A body that is not JSON at all is refused by Middleware before the route
-// runs, as FastAPI refused it before solving a route's dependencies: a 422
-// "JSON decode error" for a body that is not valid JSON, and a 400 for one that
-// is not UTF-8 (ErrUndecodable and ErrNotUTF8). The 422 is located at the body
-// and not at a byte offset. pydantic-core reported its own parser's offset
-// ("1" for `{`), which is a fact of that parser and not of the body; a client
-// shows the message, and the message is the same.
+// runs: a 422 "JSON decode error" for a body that is not valid JSON, and a
+// 400 for one that is not UTF-8 (ErrUndecodable and ErrNotUTF8). The 422 is
+// located at the body and not at a byte offset; a client shows the message.
+//
+// The messages are fixed sentences the web app and the phone app show, and
+// some match on (FieldRequired, JSONDecodeError), so they change only with
+// the clients.
 package requestbody
 
 import "errors"
@@ -30,25 +29,24 @@ var ErrUndecodable = errors.New("requestbody: the body is not valid JSON")
 var ErrNotUTF8 = errors.New("requestbody: the body is not UTF-8")
 
 // JSONDecodeError is the message a body that is not valid JSON is refused
-// with: pydantic's own, so a client that matched on it still does.
+// with. Clients match on it.
 const JSONDecodeError = "JSON decode error"
 
 // UnparseableBody is the sentence a body that is not UTF-8, or that did not
-// arrive whole, is refused with in a 400: FastAPI's own words for the same.
+// arrive whole, is refused with in a 400.
 const UnparseableBody = "There was an error parsing the body"
 
-// The messages pydantic gives, as the Python tier was asked for them one case
-// at a time.
+// The messages each kind of field failure is reported with.
 const (
 	// FieldRequired is reported for a field that is absent, and for a body that
 	// is absent or JSON null, where the missing field is the model itself.
 	FieldRequired = "Field required"
 	// NotAnObject is the model-level message for a body that decoded to
-	// something other than an object, and for one whose content type FastAPI
-	// does not read as JSON at all.
+	// something other than an object, and for one whose content type is not
+	// read as JSON at all.
 	NotAnObject = "Input should be a valid dictionary or object to extract fields from"
-	// NotAString is reported for any field typed str whose value is not one,
-	// including null: pydantic does not coerce a number to a string.
+	// NotAString is reported for any text field whose value is not text,
+	// including null: a number is not coerced to a string.
 	NotAString = "Input should be a valid string"
 	// NotAList is reported for a field typed list whose value is not one.
 	NotAList = "Input should be a valid list"
@@ -75,7 +73,7 @@ const (
 )
 
 // BodyRoot is the first element of every failure's location path for a body
-// field. app.py drops it from the message it builds and keeps it in
+// field. The envelope drops it from the message it builds and keeps it in
 // error.fields, which is why it is part of the location rather than added
 // there.
 const BodyRoot = "body"

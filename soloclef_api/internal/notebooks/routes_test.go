@@ -137,7 +137,7 @@ func TestRefusedBeforeAnythingIsRead(t *testing.T) {
 	}
 }
 
-// A failure nobody expected is the tier's 500, and a browser can read it.
+// A failure nobody expected is the API's 500, and a browser can read it.
 func TestAFailureKeepsItsCORSHeaders(t *testing.T) {
 	who := &caller{userID: testpostgres.Alice, method: principal.MethodSession}
 	server := httptest.NewServer(served(failing{}, who, time.Now))

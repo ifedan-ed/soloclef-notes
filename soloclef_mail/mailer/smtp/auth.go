@@ -5,15 +5,14 @@ import (
 	"net/smtp"
 )
 
-// auth picks the mechanism smtplib's login would have picked, out of the two
-// Go can speak.
+// auth picks the AUTH mechanism, out of the two Go can speak.
 //
-// smtplib prefers CRAM-MD5, then PLAIN, then LOGIN. CRAM-MD5 is not here: the
-// standard library does not implement it, and writing it would be writing a
-// keyed digest by hand for a mechanism no provider this app uses still
-// advertises. So PLAIN when it is offered, LOGIN when it is not, and a refusal
-// to guess when neither is -- never an unauthenticated send, which the server
-// would answer with "relay denied" anyway.
+// CRAM-MD5 is not here: the standard library does not implement it, and
+// writing it would be writing a keyed digest by hand for a mechanism no
+// provider this app uses still advertises. So PLAIN when it is offered, LOGIN
+// when it is not, and a refusal to guess when neither is -- never an
+// unauthenticated send, which the server would answer with "relay denied"
+// anyway.
 func (s *session) auth(client *smtp.Client) (smtp.Auth, error) {
 	ok, mechanisms := client.Extension("AUTH")
 	if !ok {

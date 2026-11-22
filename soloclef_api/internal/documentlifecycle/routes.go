@@ -26,7 +26,7 @@ import (
 // required; none has a default, because each is a choice of the deployment.
 type Dependencies struct {
 	Pool *pgxpool.Pool
-	// Queue is the tier's producer (internal/celeryqueue). The index job
+	// Queue is the API's producer (internal/celeryqueue). The index job
 	// names its own queue on every message, so the producer's default queue
 	// does not matter to it.
 	Queue celeryqueue.Enqueuer

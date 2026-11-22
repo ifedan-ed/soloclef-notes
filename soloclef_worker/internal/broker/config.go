@@ -7,22 +7,14 @@ import (
 	"time"
 )
 
-// Settings Celery already enforces on these queues (app/celery_app.py). They
-// are constants here because this worker has to live inside them, not choose
-// them: the Python client is still the producer.
 const (
-	// KombuVisibilityWindow is the window a Celery worker on the Redis
-	// transport gives itself before it treats another worker's in-flight
-	// message as lost (kombu's Channel.visibility_timeout default, which
-	// nothing in app/celery_app.py overrides).
-	KombuVisibilityWindow = 3600 * time.Second
+	// MinVisibilityWindow is the shortest visibility window accepted: an
+	// hour (kombu's own default), so a claim that misses a few renewals
+	// is not restored under a job that is still running.
+	MinVisibilityWindow = 3600 * time.Second
 
-	// CeleryHardTimeLimit is task_time_limit: the longest a job may run.
-	CeleryHardTimeLimit = 28800 * time.Second
-
-	// CelerySoftTimeLimit is task_soft_time_limit: when a job is asked to
-	// stop, ten minutes before it is made to.
-	CelerySoftTimeLimit = 28200 * time.Second
+	// HardTimeLimit is the longest any job may run: eight hours.
+	HardTimeLimit = 28800 * time.Second
 )
 
 var (
@@ -38,9 +30,9 @@ var (
 	// smaller than the classes routed to it is a limit that never applies.
 	ErrQueueLimitBelowClassSum = errors.New("broker: queue limit below the sum of the task classes it carries")
 
-	// ErrVisibilityWindowTooShort refuses a window that would let this worker
-	// reclaim a message a live Celery worker is still running.
-	ErrVisibilityWindowTooShort = errors.New("broker: visibility window shorter than Celery's own")
+	// ErrVisibilityWindowTooShort refuses a window short enough to restore a
+	// message whose job is still running after a few missed renewals.
+	ErrVisibilityWindowTooShort = errors.New("broker: visibility window shorter than the one-hour minimum")
 
 	// ErrPopTimeoutTooShort refuses a BRPOP block Redis cannot express, which
 	// would silently become one second.
@@ -64,15 +56,14 @@ type Config struct {
 	TaskConcurrency map[string]int
 
 	// TaskQueue names the queue each limited task class is routed to
-	// (task_routes in app/celery_app.py), which is what makes the rule above
+	// (soloclef_celery/routing), which is what makes the rule above
 	// checkable rather than a note. A class with a limit but no entry here is
 	// taken as carried by whichever queue delivers it.
 	TaskQueue map[string]string
 
 	// VisibilityWindow is how long an unacked message stays this worker's
 	// before any worker may restore it. It must be at least
-	// KombuVisibilityWindow, because a Python worker uses that number for
-	// messages this worker holds as readily as for its own.
+	// MinVisibilityWindow.
 	VisibilityWindow time.Duration
 
 	// RenewInterval is how often an in-flight message's claim is refreshed, so
@@ -114,7 +105,7 @@ type Config struct {
 	// is at least ShutdownGrace plus HandBack.
 	HandBack time.Duration
 
-	// Name identifies this worker in the result rows it writes.
+	// Name identifies this worker in its log lines.
 	Name string
 }
 
@@ -128,7 +119,7 @@ func DefaultConfig() Config {
 
 		// One hour longer than the 8h hard limit, so a job that runs to its
 		// limit is never restored under itself.
-		VisibilityWindow:   CeleryHardTimeLimit + time.Hour,
+		VisibilityWindow:   HardTimeLimit + time.Hour,
 		RenewInterval:      5 * time.Minute,
 		RestoreInterval:    100 * time.Second,
 		PopTimeout:         time.Second,
@@ -161,8 +152,8 @@ func (c Config) Validate() error {
 	if err := c.validateQueueSizing(); err != nil {
 		return err
 	}
-	if c.VisibilityWindow < KombuVisibilityWindow {
-		return fmt.Errorf("%w: %v < %v", ErrVisibilityWindowTooShort, c.VisibilityWindow, KombuVisibilityWindow)
+	if c.VisibilityWindow < MinVisibilityWindow {
+		return fmt.Errorf("%w: %v < %v", ErrVisibilityWindowTooShort, c.VisibilityWindow, MinVisibilityWindow)
 	}
 	if c.RenewInterval <= 0 || c.RenewInterval >= c.VisibilityWindow {
 		return fmt.Errorf("broker: renew interval %v does not fit the %v window", c.RenewInterval, c.VisibilityWindow)

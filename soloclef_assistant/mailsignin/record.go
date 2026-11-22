@@ -13,9 +13,8 @@ import (
 //
 // It sits in the same list as password mailboxes, with the same
 // `_encrypted` marker, and is told from them by `auth`. `host` and `port`
-// are for display: the token only ever goes to IMAPHost (signin.go). The
-// keys are the ones the Python tier wrote, so a mailbox connected through
-// either tier is one record.
+// are for display: the token only ever goes to IMAPHost (signin.go). Stored
+// connections carry these keys, so they are fixed.
 const (
 	AuthKey       = "auth"
 	AuthMicrosoft = "microsoft"

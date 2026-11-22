@@ -8,13 +8,12 @@ import (
 	"unicode/utf8"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// This file reads a stored brief (`podcast_runs.spec`, a PodcastSpec as
-// app/podcasts/schemas/spec.py defines it) and writes it out in the shape the
-// web app's `podcastSpec` schema parses.
+// This file reads a stored brief (`podcast_runs.spec`) and writes it out in
+// the shape the web app's `podcastSpec` schema parses.
 //
 // The brief was validated when it was written. It is checked again on the
 // way out because the column is jsonb and outlives the code that wrote it: a
@@ -39,8 +38,7 @@ const (
 	maxNameCharacters     = 120
 	maxDeliveryCharacters = 300
 	maxFocusCharacters    = 2000
-	// MIN_DURATION_SECONDS and MAX_DURATION_SECONDS
-	// (app/podcasts/duration_limits.py).
+	// The shortest and longest episode a brief may ask for.
 	minDurationSeconds = 15
 	maxDurationSeconds = 24 * 60 * 60
 )
@@ -53,7 +51,7 @@ var languageTag = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 // readSpec is the brief a column holds: nil when it holds none, the rendered
 // brief when it holds one, and false when it holds something that is not a
 // complete brief.
-func readSpec(column any) (*pythonjson.Object, bool) {
+func readSpec(column any) (*wirejson.Object, bool) {
 	if column == nil {
 		return nil, true
 	}
@@ -81,7 +79,7 @@ const (
 type readBrief struct {
 	// rendered is the brief with every field present, in the contract's
 	// order. It is both what the web app is answered and what is stored.
-	rendered *pythonjson.Object
+	rendered *wirejson.Object
 	language string
 	speakers []briefSpeaker
 }
@@ -91,14 +89,15 @@ type briefSpeaker struct {
 	voice string
 	// rendered is this speaker inside brief.rendered, so a route can still
 	// change it (brief_route.go keeps a delivery note an edit did not name).
-	rendered *pythonjson.Object
+	rendered *wirejson.Object
 	// deliveryNamed says the speaker carried a `delivery` key at all, null
 	// included.
 	deliveryNamed bool
 }
 
-// What a fault in a brief is called. Where a FastAPI route would have said
-// the same thing, the words are its words, because clients already show them.
+// What a fault in a brief is called: the same words the request validation
+// uses everywhere else (internal/requestbody), because clients already show
+// them.
 const (
 	notAnObject     = "Input should be an object"
 	notAList        = "Input should be a valid list"
@@ -134,7 +133,7 @@ func (f *faults) add(message string, base []string, path ...string) {
 // result is not to be used.
 func parseBrief(value any, fromColumn bool, at []string) (readBrief, []errorenvelope.Failure) {
 	var wrong faults
-	written, isObject := value.(*pythonjson.Object)
+	written, isObject := value.(*wirejson.Object)
 	if !isObject {
 		wrong.add(notAnObject, at)
 		return readBrief{}, wrong.found
@@ -143,7 +142,7 @@ func parseBrief(value any, fromColumn bool, at []string) (readBrief, []errorenve
 	// code does not know, and guessing at half of it is worse than saying so.
 	refuseOtherKeys(&wrong, written, at, "language", "style", "speakers", "duration", "focus")
 
-	read := readBrief{rendered: pythonjson.NewObject()}
+	read := readBrief{rendered: wirejson.NewObject()}
 
 	language, present := written.Get("language")
 	switch tag, accepted := readLanguage(language); {
@@ -256,7 +255,7 @@ func readLanguage(value any) (string, bool) {
 
 // readSpeaker is one voice of the brief.
 func readSpeaker(wrong *faults, value any, at []string) (briefSpeaker, bool) {
-	written, isObject := value.(*pythonjson.Object)
+	written, isObject := value.(*wirejson.Object)
 	if !isObject {
 		wrong.add(notAnObject, at)
 		return briefSpeaker{}, false
@@ -264,7 +263,7 @@ func readSpeaker(wrong *faults, value any, at []string) (briefSpeaker, bool) {
 	before := len(wrong.found)
 	refuseOtherKeys(wrong, written, at, "slot", "name", "role", "voice_id", "delivery")
 
-	speaker := briefSpeaker{rendered: pythonjson.NewObject()}
+	speaker := briefSpeaker{rendered: wirejson.NewObject()}
 	slot, present := written.Get("slot")
 	switch number, isNumber := wholeNumber(slot); {
 	case !present:
@@ -321,7 +320,7 @@ func readSpeaker(wrong *faults, value any, at []string) (briefSpeaker, bool) {
 
 // requiredText is a field that must be text, not blank and no longer than it
 // may be, without the spaces around it.
-func requiredText(wrong *faults, object *pythonjson.Object, name string, maxCharacters int, at []string) string {
+func requiredText(wrong *faults, object *wirejson.Object, name string, maxCharacters int, at []string) string {
 	value, present := object.Get(name)
 	text, isText := value.(string)
 	cleaned := strings.TrimSpace(text)
@@ -345,13 +344,13 @@ func requiredText(wrong *faults, object *pythonjson.Object, name string, maxChar
 // Briefs stored before lengths were kept in seconds hold `min_minutes` and
 // `max_minutes` instead; out of the column those still read, as sixty times
 // each.
-func readDuration(wrong *faults, parent *pythonjson.Object, fromColumn bool, at []string) *pythonjson.Object {
+func readDuration(wrong *faults, parent *wirejson.Object, fromColumn bool, at []string) *wirejson.Object {
 	value, present := parent.Get("duration")
 	if !present {
 		wrong.add(requestbody.FieldRequired, at, "duration")
 		return nil
 	}
-	written, isObject := value.(*pythonjson.Object)
+	written, isObject := value.(*wirejson.Object)
 	if !isObject {
 		wrong.add(notAnObject, at, "duration")
 		return nil
@@ -389,7 +388,7 @@ func readDuration(wrong *faults, parent *pythonjson.Object, fromColumn bool, at 
 		wrong.add(durationReversed, at, names[1])
 		return nil
 	}
-	rendered := pythonjson.NewObject()
+	rendered := wirejson.NewObject()
 	rendered.Set("min_seconds", bounds[0])
 	rendered.Set("max_seconds", bounds[1])
 	return rendered
@@ -400,7 +399,7 @@ func readDuration(wrong *faults, parent *pythonjson.Object, fromColumn bool, at 
 // Text and truths are not numbers.
 func wholeNumber(value any) (int64, bool) {
 	switch held := value.(type) {
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		number, err := strconv.ParseInt(string(held), 10, 64)
 		return number, err == nil
 	case float64:
@@ -416,7 +415,7 @@ func wholeNumber(value any) (int64, bool) {
 // onlyKeys reports whether every key the object holds is a declared one. An
 // undeclared key means the brief was written by something this code does not
 // know, and guessing at half of it is worse than saying so.
-func onlyKeys(object *pythonjson.Object, declared ...string) bool {
+func onlyKeys(object *wirejson.Object, declared ...string) bool {
 	for _, key := range object.Keys() {
 		if !oneOf(key, declared) {
 			return false
@@ -427,7 +426,7 @@ func onlyKeys(object *pythonjson.Object, declared ...string) bool {
 
 // refuseOtherKeys adds a fault for each key the object holds that is not a
 // declared one.
-func refuseOtherKeys(wrong *faults, object *pythonjson.Object, at []string, declared ...string) {
+func refuseOtherKeys(wrong *faults, object *wirejson.Object, at []string, declared ...string) {
 	for _, key := range object.Keys() {
 		if !oneOf(key, declared) {
 			wrong.add(extraKey, at, key)

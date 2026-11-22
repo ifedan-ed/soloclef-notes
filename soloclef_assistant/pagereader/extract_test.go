@@ -27,8 +27,7 @@ func TestTheMarkedMainPartIsKeptWhenItHoldsMostOfTheText(t *testing.T) {
 	}
 }
 
-// The case the Python extractor lost and patched with a currency check: a
-// page whose <main> is a short introduction and whose prices sit in a grid
+// A page whose <main> is a short introduction and whose prices sit in a grid
 // beside it. A marked part that holds less than half the text is not
 // trusted to be the page.
 func TestEverythingIsKeptWhenTheMarkedPartIsASmallShareOfThePage(t *testing.T) {

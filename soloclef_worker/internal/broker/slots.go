@@ -2,10 +2,9 @@ package broker
 
 import "sync"
 
-// slots is the concurrency the tier exists for: a limit per queue, and a
-// separate limit per task name so one of the four heavy task classes cannot
-// take the whole heavy queue — the thing `celery_heavy`'s single concurrency
-// number could not express.
+// slots is the consumer's concurrency: a limit per queue, and a separate
+// limit per task name so one heavy task class cannot take the whole heavy
+// queue, which a single concurrency number could not express.
 type slots struct {
 	mu           sync.Mutex
 	queueLimit   map[string]int

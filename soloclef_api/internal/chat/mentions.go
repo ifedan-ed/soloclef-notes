@@ -38,9 +38,9 @@ import (
 // The second thing owed is the name itself: a notebook that names itself
 // and has never been named is named from its first question, when it has
 // no readable source to be named from. The naming is a queued task of the
-// worker tier (notebook_autoname); this file only says when it is due.
+// worker (notebook_autoname); this file only says when it is due.
 
-// The naming task, as the worker tier registers it
+// The naming task, as the worker registers it
 // (soloclef_worker/internal/notebookname): notebook_autoname(notebook_id,
 // trigger, question), on the default queue.
 const (
@@ -77,7 +77,7 @@ type NotebookRows interface {
 	PrepareNotebook(ctx context.Context, turn Turn) (NotebookTurn, error)
 }
 
-// Enqueuer publishes one task for the worker tier (celeryqueue.Queue).
+// Enqueuer publishes one task for the worker (celeryqueue.Queue).
 type Enqueuer interface {
 	Enqueue(ctx context.Context, message produce.Message) (string, error)
 }
@@ -85,7 +85,7 @@ type Enqueuer interface {
 // autoTitleRuns is how many times a notebook has named itself, from its
 // auto_title column: {"runs": n, …}. Anything that is not such an object
 // counts as never, as the worker's own reading of the column does
-// (autoname/policy.py).
+// (soloclef_worker/internal/notebookname/policy.go).
 func autoTitleRuns(column []byte) int {
 	var state struct {
 		Runs any `json:"runs"`

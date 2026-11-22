@@ -1,29 +1,25 @@
-// Package jobs is the worker tier's job table: which Go function runs which
+// Package jobs is the worker's job table: which Go function runs which
 // task name, and how long it may take. It is a broker.Runner, so the
 // consumer hands it every message it takes off the default and heavy
 // queues, the way it hands index_document messages to internal/indextask.
 //
 // # Why a table and not a process per job
 //
-// The job bodies used to be Python, run in a pool of warm interpreter
-// processes (the removed internal/executor). Each of those bodies read
-// workspace columns the new schema no longer has, so every one of them
-// failed. They are Go now, keyed by the account that owns the rows, and run
-// in this process as goroutines: a job costs what it does, not a 27-second
-// import and the best part of a gigabyte.
+// Each job is keyed by the account that owns the rows it touches, and runs
+// in this process as a goroutine: a job costs what it does, not a process
+// start and the memory of one.
 //
 // # What a message that names no job gets
 //
 // It is acknowledged and logged, never put back. Nothing in this process
 // will ever be able to run it, and a message put back for ever would starve
-// the queue it is on. A task name nothing registers is a producer that has
-// not been brought over, which the log line names.
+// the queue it is on. A task name nothing registers is a producer that
+// publishes a task no job runs, which the log line names.
 //
 // # No result rows
 //
-// Celery wrote a result row for every task, because something polled
-// AsyncResult for it. Nothing does any more: each job's outcome is in the
-// row it is about (the podcast's status, the notebook's title, the
+// Nothing polls for a task's outcome: each job's outcome is in the row it
+// is about (the podcast's status, the notebook's title, the
 // document that is gone), which is what the apps already read. A second
 // record of it could only disagree with the first.
 package jobs

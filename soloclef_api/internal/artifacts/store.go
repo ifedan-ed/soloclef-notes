@@ -97,7 +97,7 @@ func (s Store) DocumentOf(ctx context.Context, userID string, artifactID int64) 
 // MarkDeleting claims the document for a delete: the marker, committed
 // before anything of the document is removed, and written only if the
 // document still has the status the caller read. It goes through the
-// transaction seam every write of this tier uses and registers no effect:
+// transaction seam every write of the API uses and registers no effect:
 // the removal that follows is the route's own next step, and it must be able
 // to fail the request, which an effect cannot (internal/database).
 func (s Store) MarkDeleting(ctx context.Context, userID string, document Document) (bool, error) {

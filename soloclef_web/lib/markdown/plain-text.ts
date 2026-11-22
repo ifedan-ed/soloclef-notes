@@ -10,8 +10,7 @@ import { mathAsText } from "./math-as-text";
  * A link or image anywhere in a text, `[words](where)` or `![words](where)`.
  * A label stops at the next "[" and a destination at the next "]", so its
  * time grows only with the text's length (it runs over the whole note);
- * not after a backslash, so `\[x\](1)` stays maths. The backend's
- * _LINK_ANYWHERE (app/workspace_notes/readable_text.py) is the same.
+ * not after a backslash, so `\[x\](1)` stays maths.
  */
 const LINK_ANYWHERE = /(?<!\\)!?\[([^[\]\n]*)\]\([^)\]\n]*\)/g;
 

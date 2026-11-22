@@ -7,10 +7,8 @@ package requestbody
 // without this check a body carrying one would be stored with a character the
 // sender never wrote. It is refused instead, as a body that is not valid JSON
 // text (ErrUndecodable): a lone surrogate names no character, so nothing
-// faithful can be stored for it. The Python version accepted it, wrote the row,
-// and then failed to encode its own response: a 500 with the row written
-// (asked of it with `{"log_metadata":{"a":"\ud800"}}`). A refusal before
-// anything is written is the better answer.
+// faithful can be stored for it, and a response carrying it back could not
+// be encoded. A refusal before anything is written is the answer.
 func carriesUnpairedSurrogate(body []byte) bool {
 	for index := 0; index < len(body); index++ {
 		if body[index] != '\\' {

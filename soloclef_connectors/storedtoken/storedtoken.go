@@ -1,15 +1,12 @@
 // Package storedtoken opens the credentials a connection keeps encrypted
 // in its row: a Nextcloud app password, a Google grant's tokens.
 //
-// The Python tier encrypts them when a person connects an account
-// (app.utils.oauth_security.TokenEncryption) and marks the row
-// `_token_encrypted`. This tier writes them the same way (Seal) when a person
-// connects an account through it. It opens one only to use it against the
-// service it belongs to: the
-// Nextcloud import, to download the files a person picked
-// (internal/nextcloudimport), and the removal of a connection, to revoke
-// the credential at its provider so that a deleted connection is dead there
-// too (internal/searchconnectors). The key is the deployment's SECRET_KEY.
+// They are sealed (Seal) when a person connects an account, and the row is
+// marked `_token_encrypted`. One is opened only to use it against the service
+// it belongs to: the Nextcloud import, to download the files a person picked
+// (internal/nextcloudimport), and the removal of a connection, to revoke the
+// credential at its provider so that a deleted connection is dead there too
+// (internal/searchconnectors). The key is the deployment's SECRET_KEY.
 package storedtoken
 
 import (
@@ -32,19 +29,18 @@ import (
 // key it does not hold.
 var ErrUnreadable = errors.New("storedtoken: the stored token cannot be decrypted with this key")
 
-// Open decrypts a token the Python tier's TokenEncryption wrote.
+// Open decrypts a stored token.
 //
-// That class is the `cryptography` library's Fernet with a key derived as
-// SHA-256 of the secret. A Fernet token is, base64url-encoded:
+// The scheme is Fernet with a key derived as SHA-256 of the secret. A
+// Fernet token is, base64url-encoded:
 //
 //	0x80 | 8-byte timestamp | 16-byte IV | AES-128-CBC ciphertext | 32-byte HMAC-SHA256
 //
 // The 32-byte key is two halves: the first signs, the second encrypts. The
 // HMAC covers everything before it and is checked first, in constant time,
 // so nothing is decrypted that this key did not write. No age limit is
-// applied: the Python tier applies none, and a stored password does not
-// expire. The standard library has every piece, which is why this is forty
-// lines and not a dependency.
+// applied: a stored password does not expire. The standard library has
+// every piece, which is why this is forty lines and not a dependency.
 func Open(secretKey, token string) (string, error) {
 	key := sha256.Sum256([]byte(secretKey))
 	signing, encryption := key[:16], key[16:]
@@ -90,10 +86,9 @@ func Open(secretKey, token string) (string, error) {
 	return string(plain[:len(plain)-padding]), nil
 }
 
-// Seal encrypts a credential for a connection's row, in the form Open reads
-// and the Python tier's TokenEncryption wrote: a Fernet token under the key
-// derived from secretKey. A row written here is therefore read by every
-// reader of a row written there, in either tier, and the other way round.
+// Seal encrypts a credential for a connection's row, in the form Open reads:
+// a Fernet token under the key derived from secretKey. Because it is plain
+// Fernet, every row already stored and every row sealed now read the same.
 //
 // now goes into the token's timestamp field, which nothing reads (no age
 // limit is applied to a stored credential); random is where the IV comes

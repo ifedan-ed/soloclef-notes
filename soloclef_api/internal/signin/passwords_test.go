@@ -7,18 +7,19 @@ import (
 	"testing"
 )
 
-// pythonHash was made by the Python tier's password library (pwdlib's
-// Argon2Hasher, argon2-cffi 25.1) for "correct horse battery staple". A
-// password set there must sign in here, so the formats are one format.
-const pythonHash = "$argon2id$v=19$m=65536,t=3,p=4$Y61VF5QS1CFs+6noh0genQ$eI1ze6tOGVypNdjtJsCWxO4evBY2hS9U6Ex3x0NRIFI"
+// referenceHash was made by another Argon2id implementation (argon2-cffi
+// 25.1) for "correct horse battery staple". Stored hashes in that standard
+// PHC string format must sign in, so a hash this package did not make is
+// the test.
+const referenceHash = "$argon2id$v=19$m=65536,t=3,p=4$Y61VF5QS1CFs+6noh0genQ$eI1ze6tOGVypNdjtJsCWxO4evBY2hS9U6Ex3x0NRIFI"
 
-func TestAHashThePythonTierMadeVerifiesHere(t *testing.T) {
+func TestAHashMadeElsewhereVerifies(t *testing.T) {
 	hasher := NewHasher(1)
-	matches, stale, err := hasher.Verify(context.Background(), "correct horse battery staple", pythonHash)
+	matches, stale, err := hasher.Verify(context.Background(), "correct horse battery staple", referenceHash)
 	if err != nil || !matches || stale {
 		t.Fatalf("matches=%v stale=%v err=%v", matches, stale, err)
 	}
-	if matches, _, _ := hasher.Verify(context.Background(), "correct horse battery stapler", pythonHash); matches {
+	if matches, _, _ := hasher.Verify(context.Background(), "correct horse battery stapler", referenceHash); matches {
 		t.Fatal("a different password matched")
 	}
 }
@@ -72,7 +73,7 @@ func TestAWaitingVerificationGivesUpWithItsRequest(t *testing.T) {
 	hasher.slots <- struct{}{} // the one slot is busy
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := hasher.Verify(ctx, "pw", pythonHash); !errors.Is(err, context.Canceled) {
+	if _, _, err := hasher.Verify(ctx, "pw", referenceHash); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v, want the request's cancellation", err)
 	}
 }

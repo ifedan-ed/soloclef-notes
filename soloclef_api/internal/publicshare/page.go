@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // This file is the page a public link opens: the shared output as it was
@@ -113,10 +113,10 @@ func (r Routes) page(x *exchange) {
 	if title == "" {
 		title = shared.Title
 	}
-	answer := page{Kind: "output", Thread: pageTitle{Title: title, CreatedAt: pythonjson.PydanticDateTime(link.CreatedAt)},
+	answer := page{Kind: "output", Thread: pageTitle{Title: title, CreatedAt: wirejson.DateTimeZ(link.CreatedAt)},
 		Messages: []struct{}{}, Output: output}
 	if link.ExpiresAt != nil {
-		at := pythonjson.PydanticDateTime(*link.ExpiresAt)
+		at := wirejson.DateTimeZ(*link.ExpiresAt)
 		answer.ExpiresAt = &at
 	}
 	x.send(http.StatusOK, answer)

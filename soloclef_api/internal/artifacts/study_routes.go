@@ -9,8 +9,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // This file is the six study-state writes: three for a flashcard deck, three
@@ -78,7 +78,7 @@ func (g Gate) studyWrite(
 	kind studyKind,
 	generation int64,
 	load func(file *StoredFile) error,
-	apply func(states []byte) (next []byte, answer *pythonjson.Object, refusal *Refusal, err error),
+	apply func(states []byte) (next []byte, answer *wirejson.Object, refusal *Refusal, err error),
 ) {
 	source, err := rows.StudySourceOf(ctx.Context(), request.caller.UserID, request.artifactID)
 	if err != nil {
@@ -107,7 +107,7 @@ func (g Gate) studyWrite(
 	}
 
 	var (
-		answer   *pythonjson.Object
+		answer   *wirejson.Object
 		refusal  *Refusal
 		applyErr error
 	)
@@ -141,8 +141,8 @@ func (g Gate) studyWrite(
 
 // sendState answers with one person's state. It is theirs alone and changes
 // with every card, so nothing may keep a copy.
-func sendState(response http.ResponseWriter, state *pythonjson.Object) {
-	body, err := pythonjson.Marshal(state)
+func sendState(response http.ResponseWriter, state *wirejson.Object) {
+	body, err := wirejson.Marshal(state)
 	if err != nil {
 		// A state is integers and a few fixed words; it cannot fail to
 		// render. Kept as a plain 500 rather than a panic.
@@ -150,7 +150,7 @@ func sendState(response http.ResponseWriter, state *pythonjson.Object) {
 		return
 	}
 	response.Header().Set("Cache-Control", privateNoStore)
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // pathOfArtifact is the two path parameters every route here declares.
@@ -207,7 +207,7 @@ func (r FlashcardRoutes) change(
 			cards, err = r.StudyFiles.Deck(ctx.Context(), file)
 			return err
 		},
-		func(stored []byte) ([]byte, *pythonjson.Object, *Refusal, error) {
+		func(stored []byte) ([]byte, *wirejson.Object, *Refusal, error) {
 			states := flashcardStates(stored, generation, cards)
 			next, keep, refusal := change(stateOf(states, request.caller.UserID, generation, cards), cards)
 			if refusal != nil {
@@ -330,7 +330,7 @@ func (r QuizRoutes) change(
 			correct, err = r.StudyFiles.Quiz(ctx.Context(), file)
 			return err
 		},
-		func(stored []byte) ([]byte, *pythonjson.Object, *Refusal, error) {
+		func(stored []byte) ([]byte, *wirejson.Object, *Refusal, error) {
 			states := quizStates(stored, generation, len(correct))
 			next, refusal := change(runOf(states, request.caller.UserID, generation, len(correct)), correct)
 			if refusal != nil {

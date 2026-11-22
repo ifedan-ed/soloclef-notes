@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // =============================================================================
-// Lifecycle — mirror app/podcasts/persistence/enums/podcast_status.py
+// Lifecycle — mirror soloclef_api/internal/podcasts/lifecycle.go
 // =============================================================================
 
 export const podcastStatus = z.enum([
@@ -30,7 +30,7 @@ export const GATE_STATUSES: ReadonlySet<PodcastStatus> = new Set(["awaiting_brie
 export const TERMINAL_STATUSES: ReadonlySet<PodcastStatus> = new Set(["failed", "cancelled"]);
 
 // =============================================================================
-// Brief (spec) — mirror app/podcasts/schemas/spec.py
+// Brief (spec) — mirror soloclef_api/internal/podcasts/spec.go
 // =============================================================================
 
 export const speakerRole = z.enum(["host", "cohost", "guest", "expert", "narrator"]);
@@ -99,7 +99,7 @@ export const podcastSpec = z
 export type PodcastSpec = z.infer<typeof podcastSpec>;
 
 // =============================================================================
-// Transcript — mirror app/podcasts/schemas/transcript.py
+// Transcript — mirror soloclef_api/internal/podcasts/transcript.go
 // =============================================================================
 
 export const transcriptTurn = z.object({
@@ -114,7 +114,7 @@ export const transcript = z.object({
 export type Transcript = z.infer<typeof transcript>;
 
 // =============================================================================
-// API shapes — mirror app/podcasts/api/schemas.py
+// API shapes — mirror soloclef_api/internal/podcasts
 // =============================================================================
 
 export const voiceOption = z.object({

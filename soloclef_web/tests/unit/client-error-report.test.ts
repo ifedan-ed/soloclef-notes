@@ -7,6 +7,7 @@ import {
 	reportClientError,
 	resetClientErrorReports,
 } from "@/lib/client-error-report";
+import { resetErrorReports } from "@/lib/error-reports/send";
 
 // Run with: pnpm exec tsx --test tests/unit/client-error-report.test.ts
 
@@ -19,10 +20,16 @@ function withBrowser(pathname: string, run: (sent: Sent[]) => void) {
 	const prevFetch = g.fetch;
 	g.window = { location: { pathname } };
 	g.fetch = (url: string, init: RequestInit) => {
+		// The collector's status (lib/error-reports): off here, so these
+		// tests see the log's reports alone.
+		if (url.endsWith("/api/v1/errors")) {
+			return Promise.resolve(Response.json({ web: false, app: false }));
+		}
 		sent.push({ url, init });
 		return Promise.resolve(new Response(null, { status: 204 }));
 	};
 	resetClientErrorReports();
+	resetErrorReports();
 	try {
 		run(sent);
 	} finally {
@@ -123,11 +130,16 @@ test("the global handlers let the recovery take an error before reporting it", (
 			listeners.set(type, listener);
 		},
 	};
-	g.fetch = (_url: string, init: RequestInit) => {
+	g.fetch = (url: string, init: RequestInit) => {
+		// The collector's status (lib/error-reports), off: not counted here.
+		if (url.endsWith("/api/v1/errors")) {
+			return Promise.resolve(Response.json({ web: false, app: false }));
+		}
 		sent.push(String(init.body));
 		return Promise.resolve(new Response(null, { status: 204 }));
 	};
 	resetClientErrorReports();
+	resetErrorReports();
 	const taken = new Set<unknown>();
 	const handled = new Error("handled by a reload");
 	try {

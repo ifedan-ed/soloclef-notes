@@ -68,7 +68,7 @@ const markTimeout = 15 * time.Second
 //
 // It is a pool in this process and not a queue task because the indexing
 // worker reads files from the file store and from nowhere else: something
-// has to put the file there first, and this tier already holds the
+// has to put the file there first, and the API already holds the
 // connection's credentials and the store's writer. What a queue would have
 // given, a job that survives the process, is covered in two halves: Stop
 // marks what it could not finish as failed, and a document whose process

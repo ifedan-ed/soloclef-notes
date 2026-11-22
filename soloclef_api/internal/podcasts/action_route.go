@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/celeryqueue"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 )
 
@@ -88,31 +88,24 @@ func NewRevertRoute(podcasts Database, errors errorenvelope.Writer, logger *slog
 //
 // # What a cancel is, now that nothing is billed
 //
-// The Python route did two things: it marked the podcast `cancelled`, and it
-// released the hold the draft had placed on the owner's balance.
-// Billing is leaving the product, so the second half is gone and is not
-// replaced: this route writes no ledger and holds nothing.
-//
-// What is left is the half that mattered to the podcast, done properly:
+// A cancel writes no ledger and holds nothing: nothing is billed. It is:
 //
 //   - The row is marked `cancelled`, and only from the status the decision
 //     was made on. If the render finished in the same instant, the cancel
 //     matches no row and is a 409 -- it never overwrites `ready`.
 //   - Marking the row is what stops the job. Nothing is revoked on the
-//     queue: a podcast's draft and its render are two tasks, the second
-//     queued by the first, and this tier holds the id of neither. Instead
-//     the tasks are the ones that must look. `cancelled` has no exits in the
-//     lifecycle (lifecycle.go), so a task that re-reads the row before it
-//     writes finds a transition it may not make, and stops. A task that has
-//     not started finds the same and does nothing.
+//     queue, and the API holds no job id: the job is the one that must look.
+//     `cancelled` has no exits in the lifecycle (lifecycle.go), so a job
+//     that re-reads the row before it writes finds a transition it may not
+//     make, and stops. A job that has not started finds the same and does
+//     nothing.
 //   - Nothing is enqueued and nothing is deleted. The transcript drafted so
 //     far stays on the row; the segment audio is in the worker's temporary
 //     directory and goes with it.
 //
-// The worker's side of that bargain is not this package's, and as of
-// 2026-11-11 the Python tasks do not keep it: they check the status of the
-// row as they loaded it at the start, not as it is when they write
-// (app/podcasts/tasks/draft.py, render.py). See the hand-over notes.
+// The worker keeps its side: it checks the row between drafting calls and
+// before each voiced line, and re-reads it under a row lock before its two
+// writes (soloclef_worker/internal/podcast, job.go).
 func NewCancelRoute(podcasts Database, errors errorenvelope.Writer, logger *slog.Logger) ActionRoute {
 	return ActionRoute{
 		Podcasts: podcasts, Errors: errors, Logger: logger,
@@ -197,7 +190,7 @@ func (r ActionRoute) serve(ctx huma.Context) {
 		answer.fail("the transition is committed and its answer could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // enqueueDraft puts the transcript draft on the queue, after the commit: the
@@ -214,7 +207,7 @@ func (r ActionRoute) enqueueDraft(ctx huma.Context, answer answerer, userID stri
 	// source of the same fact, and the row is the one that cannot be wrong.
 	// The log context carries the request id into the task's own log lines.
 	message := produce.Delay(DraftTask, podcast.ID)
-	message.Context = celeryqueue.LogContextFor(ctx.URL().Path, answer.requestID, userID)
+	message.Context = celeryqueue.LogContextFor(answer.requestID, userID)
 	_, err := r.Queue.Enqueue(ctx.Context(), message)
 	if err == nil {
 		return true

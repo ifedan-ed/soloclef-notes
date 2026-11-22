@@ -15,7 +15,7 @@ func stampedAt(monotonicNs int64) *celery.Message {
 }
 
 // The only record of when a job was enqueued is this app's own header, and the
-// producer stamps it with Python's time.monotonic_ns — seconds since the
+// producer stamps it with CLOCK_MONOTONIC — nanoseconds since the
 // host's boot, not a wall clock. Wait time is that number subtracted from this
 // process's own CLOCK_MONOTONIC, which is the same clock inside any container
 // on the same host.

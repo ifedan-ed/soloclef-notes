@@ -36,9 +36,9 @@ TRUNCATE "user" CASCADE;
 INSERT INTO "user" (id, email) VALUES
   ('aaaaaaaa-0000-4000-8000-000000000001', 'ada@example.test'),
   ('bbbbbbbb-0000-4000-8000-000000000002', 'ben@example.test');
-INSERT INTO jmap_mail_accounts (id, user_id, label, server_url, username, auth, credentials, can_send) VALUES
-  ('a0a0a0a0-0000-4000-8000-0000000000a1', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ada''s Stalwart', 'https://mail.example.test', 'ada@example.test', 'app_password', 'sealed', true),
-  ('b0b0b0b0-0000-4000-8000-0000000000b1', 'bbbbbbbb-0000-4000-8000-000000000002', 'Ben''s Stalwart', 'https://mail.example.test', 'ben@example.test', 'app_password', 'sealed', true);
+INSERT INTO jmap_mail_accounts (id, user_id, label, server_url, username, credentials, can_send) VALUES
+  ('a0a0a0a0-0000-4000-8000-0000000000a1', 'aaaaaaaa-0000-4000-8000-000000000001', 'Ada''s mail', 'https://mail.example.test', 'ada@example.test', 'sealed', true),
+  ('b0b0b0b0-0000-4000-8000-0000000000b1', 'bbbbbbbb-0000-4000-8000-000000000002', 'Ben''s mail', 'https://mail.example.test', 'ben@example.test', 'sealed', true);
 `
 
 // recordingSender is a mailbox that records what it was asked to send.
@@ -61,7 +61,7 @@ func (r *recordingSender) Send(_ context.Context, _ string, draft Draft) (string
 type namedAccounts struct{}
 
 func (namedAccounts) Describe(_ context.Context, _, _, accountID string) (AccountView, error) {
-	return AccountView{ID: accountID, Label: "Stalwart"}, nil
+	return AccountView{ID: accountID, Label: "Work mail"}, nil
 }
 
 // waitingNotes records the notification hook's calls.

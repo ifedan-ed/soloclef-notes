@@ -95,8 +95,7 @@ func (e *VoiceError) Error() string { return "speech: " + e.Reason }
 //
 // The id must belong to the configured roster. A brief kept from before
 // the service was changed names a voice the new one does not have; it is
-// refused with both names, because speaking it in a voice nobody chose is
-// what the Python worker used to do after a TTS_SERVICE change.
+// refused with both names, rather than spoken in a voice nobody chose.
 func (s Service) Voice(voiceID string) (any, error) {
 	roster, name, found := strings.Cut(voiceID, ":")
 	if !found || name == "" {

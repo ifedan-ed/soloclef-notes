@@ -20,9 +20,9 @@ import (
 // The files are stored before the transaction, under the artifact's
 // reserved id, so the transaction does not stay open for the length of a
 // hundred-megabyte transfer; whatever the transaction does not commit, they
-// are removed. The Python worker saved and committed the artifact and then,
-// in a second step, marked the job ready, so a cancel between the two left
-// a video in the account whose card said cancelled.
+// are removed. Saving the artifact and marking the job ready in one
+// transaction means a cancel can never land between the two and leave a
+// video in the account whose card says cancelled.
 func (j *Job) deliver(ctx context.Context, log *slog.Logger, job Claimed, output string, video Authored, voices []voiced, shots []shot, checked verified) error {
 	artifactID, err := j.Rows.ReserveArtifactID(ctx)
 	if err != nil {

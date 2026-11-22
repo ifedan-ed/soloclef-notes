@@ -13,7 +13,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/celeryqueue"
 )
 
-// queuePublisher is notify.Publisher over this process's Celery queue: the
+// queuePublisher is notify.Publisher over this process's task queue: the
 // notification step publishes a push's delivery the way every write here
 // enqueues its background work, for the worker to run.
 type queuePublisher struct{ queue celeryqueue.Enqueuer }

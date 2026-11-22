@@ -18,6 +18,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_agent/model/openaicompat"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildraftnotice"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailsignin"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
@@ -284,7 +285,7 @@ func automationJobs(settings workerconfig.Config, pool *pgxpool.Pool, rdb redis.
 // automationTools is the chat's tools as a run is given them: the
 // assembly every tier builds (soloclef_assistant/assembly), with this
 // tier's settings. A run reads its owner's mail with the chat's own tools,
-// Stalwart (JMAP) mailboxes included, and may leave a draft, with files
+// JMAP mailboxes included, and may leave a draft, with files
 // attached, waiting on its card for the owner's Send.
 func automationTools(settings workerconfig.Config, cfg automationrun.Config, pool *pgxpool.Pool, stores *filestore.Stores,
 	httpClient *http.Client, own ownmodels.Connections, notifier *notify.Notifier, log *slog.Logger) (assembly.Tools, func(), error) {
@@ -314,6 +315,14 @@ func automationTools(settings workerconfig.Config, cfg automationrun.Config, poo
 		// The API's Nextcloud: a run reads and writes its owner's Nextcloud
 		// files with the chat's own tools; none offers a run no such tools.
 		NextcloudURL: cfg.NextcloudURL,
+		// No browser: it opens pages at addresses the model chose, so it
+		// asks every time, and a run nobody watches is refused every such
+		// call (agent loop, tool.AlwaysAsk). Off is said here rather than
+		// read from a setting, because no value of one could make it run.
+		Browser: assembly.BrowserSettings{Mode: keymode.Off},
+		// Whose key a run's web searches use: the deployment's mode, as the
+		// API decides it (automationrun.ExaKeyMode).
+		Web: cfg.Web,
 		// A fetched file is read by the parser its connection chose, and a
 		// picture described by the account's vision model, else this one.
 		Parsers: parsers, VisionModel: cfg.VisionModel,

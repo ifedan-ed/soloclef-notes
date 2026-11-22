@@ -1,5 +1,5 @@
-// Package indexstore is the indexing job's Postgres: the one package in the
-// Go tier that writes chunk rows.
+// Package indexstore is the indexing job's Postgres: the one package that
+// writes chunk rows.
 //
 // It reads the document a job names, moves the document's status as the web
 // and mobile apps read it, and replaces a document's chunks in one
@@ -284,8 +284,8 @@ func (s *Store) Stage(ctx context.Context, documentID int64, stage string) error
 	return nil
 }
 
-// reasonLimit is the longest reason stored, the Python tier's own limit: the
-// reason is shown in a list row.
+// reasonLimit is the longest reason stored: the reason is shown in a list
+// row.
 const reasonLimit = 500
 
 // Fail marks the document failed with a reason a person can read. The

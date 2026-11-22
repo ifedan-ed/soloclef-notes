@@ -190,11 +190,11 @@ func (f *folder) done() string {
 // foldAddress writes From, To or Reply-To: the display name is free text and
 // gets encoded words, the address itself never does.
 //
-// A display name is quoted or escaped by nothing here, as Python quotes
-// nothing either: a name with a comma or a full stop in it goes out as it came
-// in, and the three settings these values come from are short enough that the
-// line does not fold. A name long enough to fold would fold on its own
-// whitespace, which is where the parser breaks too.
+// A display name is quoted or escaped by nothing here: a name with a comma or
+// a full stop in it goes out as it came in, and the three settings these
+// values come from are short enough that the line does not fold. A name long
+// enough to fold would fold on its own whitespace, which is where the parser
+// breaks too.
 func foldAddress(name, value string) string {
 	display, address, found := strings.Cut(value, "<")
 	if !found {

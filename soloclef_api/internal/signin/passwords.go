@@ -12,9 +12,10 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// The Argon2id settings every new hash is made with. They are argon2-cffi's
-// defaults, which is what the Python tier's password library used, so a hash
-// either tier made is the same string format and verifies in the other.
+// The Argon2id settings every new hash is made with: the common defaults
+// (RFC 9106's second recommended option, as argon2-cffi uses), the same
+// settings most stored hashes were made with, so they verify without being
+// marked stale.
 const (
 	argonTime    = 3
 	argonMemory  = 64 * 1024 // KiB
@@ -23,7 +24,7 @@ const (
 	argonSaltLen = 16
 )
 
-// ErrUnreadableHash is a stored hash in a format this tier does not verify.
+// ErrUnreadableHash is a stored hash in a format the API does not verify.
 // It is refused rather than treated as a wrong password, so that an account
 // nobody can sign in to is a logged fault and not a mystery.
 var ErrUnreadableHash = errors.New("the stored password hash is not an argon2id hash")

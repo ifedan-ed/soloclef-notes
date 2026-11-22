@@ -42,7 +42,7 @@ func TestTheWaitingListOverARealDatabase(t *testing.T) {
 		t.Fatalf("want Newer then Older, got %+v", list)
 	}
 	first := list.Drafts[0]
-	if first.Subject != "Newer" || first.AccountLabel != "Ada's Stalwart" || first.Status != StatusPending || !first.ExpiresAt.After(first.CreatedAt) {
+	if first.Subject != "Newer" || first.AccountLabel != "Ada's mail" || first.Status != StatusPending || !first.ExpiresAt.After(first.CreatedAt) {
 		t.Fatalf("the line names the draft wrongly: %+v", first)
 	}
 

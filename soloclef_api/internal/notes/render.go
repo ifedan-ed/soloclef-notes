@@ -3,7 +3,7 @@ package notes
 import (
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // renderNote is one note as the apps read it. A read sends `content`, the
@@ -19,8 +19,8 @@ import (
 //
 // `index_state` is the indexer's: "pending" means the chat does not have
 // the newest text yet, which is what an app shows while it catches up.
-func renderNote(note Note, whole bool) *pythonjson.Object {
-	rendered := pythonjson.NewObject()
+func renderNote(note Note, whole bool) *wirejson.Object {
+	rendered := wirejson.NewObject()
 	rendered.Set("id", note.ID)
 	rendered.Set("title", note.Title)
 	if whole {
@@ -44,19 +44,19 @@ func renderNote(note Note, whole bool) *pythonjson.Object {
 	}
 	rendered.Set("sources", sources)
 	rendered.Set("index_state", note.State)
-	rendered.Set("created_at", pythonjson.PydanticDateTime(note.CreatedAt))
-	rendered.Set("updated_at", pythonjson.PydanticDateTime(note.EditedAt))
+	rendered.Set("created_at", wirejson.DateTimeZ(note.CreatedAt))
+	rendered.Set("updated_at", wirejson.DateTimeZ(note.EditedAt))
 	return rendered
 }
 
 // renderPage is a list's answer: the page, how many notes match in all,
 // and whether there is more after it.
-func renderPage(page Page) *pythonjson.Object {
+func renderPage(page Page) *wirejson.Object {
 	items := make([]any, 0, len(page.Notes))
 	for _, note := range page.Notes {
 		items = append(items, renderNote(note, false))
 	}
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("items", items)
 	body.Set("total", page.Total)
 	body.Set("offset", page.Offset)
@@ -69,7 +69,7 @@ func renderNotebook(notebook *NotebookRef) any {
 	if notebook == nil {
 		return nil
 	}
-	rendered := pythonjson.NewObject()
+	rendered := wirejson.NewObject()
 	rendered.Set("id", notebook.ID)
 	rendered.Set("title", notebook.Title)
 	if notebook.Icon == nil {
@@ -91,5 +91,5 @@ func momentOrNil(value *time.Time) any {
 	if value == nil {
 		return nil
 	}
-	return pythonjson.PydanticDateTime(*value)
+	return wirejson.DateTimeZ(*value)
 }

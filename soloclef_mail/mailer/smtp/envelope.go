@@ -2,9 +2,9 @@ package smtp
 
 import "strings"
 
-// envelopeAddress is the address out of a header value, as smtplib's
-// send_message takes it: it hands MAIL FROM and RCPT TO what
-// email.utils.getaddresses found, not the header it came from.
+// envelopeAddress is the address out of a header value: MAIL FROM and RCPT
+// TO carry the bare address (what email.utils.getaddresses would find), not
+// the header it came from.
 //
 // Without this, MAIL FROM carries the display name too -- MAIL
 // FROM:<Soloclef Notes <notes@example.test>> -- and the server refuses the

@@ -8,7 +8,6 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_agent/model/modeltest"
 	"git.danvics.com/danvics/soloclef/soloclef_agent/tool"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/drivetools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailtools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/nextcloudtools"
@@ -35,7 +34,7 @@ func TestTheToolMenuListsWhatTheAccountsTurnsAreOffered(t *testing.T) {
 		groups[entry.Group+"/"+entry.Connector] = append(groups[entry.Group+"/"+entry.Connector], entry.Name)
 	}
 	for key, want := range map[string][]string{
-		"/":                         namesOf(assembly.SwitchableTools()),
+		"/":                         ownMenu,
 		"Mail/mail":                 mailtools.Names(),
 		"Google Drive/google_drive": drivetools.Names(),
 		"Nextcloud/nextcloud":       nextcloudtools.Names(),
@@ -68,10 +67,7 @@ func TestTheToolMenuListsWhatTheAccountsTurnsAreOffered(t *testing.T) {
 	}
 }
 
-func namesOf(listed []assembly.Switchable) []string {
-	names := make([]string, 0, len(listed))
-	for _, entry := range listed {
-		names = append(names, entry.Name)
-	}
-	return names
-}
+// ownMenu is the chat's own tools as this harness's account has them: no
+// web search key, so neither web search; no browser and no research import
+// on the deployment, so neither of those.
+var ownMenu = []string{"search_knowledge_base", "pubmed_search", "arxiv_search", "preprint_search", "web_crawl", "update_memory", "draw_figure", "create_automation"}

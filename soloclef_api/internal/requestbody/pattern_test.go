@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// mode is app/schemas/prompts.py's own constraint, which is the only pattern
+// mode is a prompt's mode constraint (internal/prompts), the only pattern
 // this app declares.
 var mode = regexp.MustCompile("^(transform|explore)$")
 
@@ -27,17 +27,16 @@ func readPattern(t *testing.T, body string) (string, []string) {
 	return value, messages
 }
 
-// Every row was asked of pydantic directly, with the model
-// app/schemas/prompts.py declares.
-func TestAPatternIsAppliedAsPydanticAppliesIt(t *testing.T) {
+// Every way the prompt mode's pattern accepts or refuses a value.
+func TestAPatternIsAnchoredAndTyped(t *testing.T) {
 	for _, test := range []struct {
 		body  string
 		fails string
 	}{
 		{`{"mode":"transform"}`, ""},
 		{`{"mode":"explore"}`, ""},
-		// The pattern is anchored at both ends, and neither engine lets `$`
-		// match before a trailing newline the way Python's `re` would.
+		// The pattern is anchored at both ends, and `$` does not match
+		// before a trailing newline.
 		{`{"mode":"transform\n"}`, "body.mode: " + PatternMismatch(mode)},
 		{`{"mode":"transform\r"}`, "body.mode: " + PatternMismatch(mode)},
 		{`{"mode":"\ntransform"}`, "body.mode: " + PatternMismatch(mode)},
@@ -60,9 +59,9 @@ func TestAPatternIsAppliedAsPydanticAppliesIt(t *testing.T) {
 	}
 }
 
-// pydantic checks min_length and max_length before the pattern, both of them:
-// a value that is too short and also does not match names its length and not
-// the pattern. Read off pydantic with a field carrying all three.
+// The minimum and maximum length are checked before the pattern, both of
+// them: a value that is too short and also does not match names its length
+// and not the pattern.
 func TestALengthIsCheckedBeforeAPattern(t *testing.T) {
 	lower := regexp.MustCompile("^[a-z]+$")
 	for _, test := range []struct {
@@ -76,7 +75,7 @@ func TestALengthIsCheckedBeforeAPattern(t *testing.T) {
 		{"ABCDEFGH", "String should have at most 6 characters"},
 		{"ABCD", PatternMismatch(lower)},
 	} {
-		body := pythonjson.NewObject()
+		body := wirejson.NewObject()
 		body.Set("code", test.value)
 		model := NewModel(body)
 		model.TextMatching("code", 4, 6, lower)
@@ -90,8 +89,8 @@ func TestALengthIsCheckedBeforeAPattern(t *testing.T) {
 	}
 }
 
-// A partial-update model's pattern field: an omission is nothing, an explicit
-// null is the None branch and skips the pattern, and a bad string still names
+// A partial update's pattern field: an omission is nothing, an explicit null
+// skips the pattern, and a bad string still names
 // it.
 func TestAPartialUpdateReadsThePatternOnlyWhenTheFieldCarriesAString(t *testing.T) {
 	for _, test := range []struct {

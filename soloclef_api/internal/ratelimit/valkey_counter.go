@@ -10,9 +10,9 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-// incrementAndExpire is the Lua script the `limits` library runs, byte for byte
-// (limits/resources/redis/lua_scripts/incr_expire.lua). The window starts at the
-// first hit rather than on a clock boundary, which is why the expiry is only set
+// incrementAndExpire counts one hit and starts the window in one round trip.
+// The window starts at the first hit rather than on a clock boundary, which
+// is why the expiry is only set
 // when the counter is at exactly the cost of this hit.
 const incrementAndExpire = `local current
 local amount = tonumber(ARGV[2])
@@ -25,10 +25,10 @@ end
 return current
 `
 
-// ValkeyCounter counts in the Redis the Python tier counts in.
+// ValkeyCounter counts in the shared Valkey.
 //
-// The connection is made on first use rather than at startup, as redis-py's is:
-// a Redis that is down when this process starts must not stop it from serving,
+// The connection is made on first use rather than at startup: a Valkey that
+// is down when this process starts must not stop it from serving,
 // because the limiter already has an answer for a counter it cannot reach.
 type ValkeyCounter struct {
 	option valkey.ClientOption
@@ -38,8 +38,8 @@ type ValkeyCounter struct {
 	client valkey.Client
 }
 
-// NewValkeyCounter reads the counter's address. The URL is the Python tier's
-// REDIS_APP_URL: the same server and the same database, or the budgets are two.
+// NewValkeyCounter reads the counter's address. Every replica must name the
+// same server and the same database, or the budgets are two.
 func NewValkeyCounter(url string) (*ValkeyCounter, error) {
 	option, err := valkey.ParseURL(url)
 	if err != nil {

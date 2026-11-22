@@ -339,8 +339,8 @@ export const GeneratePodcastToolUI = ({
 		return <PodcastErrorState title={title} error={result.error || "Generation failed"} />;
 	}
 
-	// Legacy saved chats: results identified only by a Celery task id can't be
-	// recovered through the lifecycle API.
+	// A result with no podcast id (some saved chats hold one that names only a
+	// background job) has nothing the lifecycle API can look up.
 	return (
 		<NoticeState
 			title="Podcast unavailable"

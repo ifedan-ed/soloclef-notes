@@ -42,7 +42,7 @@ func TestAViewIsReadFromTheFiltersATabSends(t *testing.T) {
 		{"paging", "limit=100&offset=20&before_date=2026-11-12T09:00:00.123456Z", func(v view) bool {
 			return v.limit == 100 && v.offset == 20 && v.before != nil && v.before.Nanosecond() == 123456000
 		}},
-		{"a date as Python wrote it, with no offset", "before_date=2026-11-12T09:00:00.123456", func(v view) bool {
+		{"a date with no offset is UTC", "before_date=2026-11-12T09:00:00.123456", func(v view) bool {
 			return v.before != nil && v.before.UTC().Hour() == 9
 		}},
 	} {

@@ -5,12 +5,10 @@ import (
 	"testing"
 )
 
-// Asked of the running Python tier through a route declaring an optional
-// integer id: `?id=1&id=2` answered about the **second** one. Starlette builds query_params by writing
-// each pair into a dict in order, so the last value of a repeated parameter is
-// the one a single-valued annotation reads — and Go's url.Values.Get returns
-// the first, which is the divergence this function exists to close.
-func TestARepeatedParameterIsReadAsStarletteReadsIt(t *testing.T) {
+// `?id=1&id=2` is read as 2: the last value of a repeated parameter is the
+// one a single-valued parameter takes, where url.Values.Get would return the
+// first.
+func TestARepeatedParameterIsReadAsItsLastValue(t *testing.T) {
 	for _, test := range []struct {
 		query string
 		value string

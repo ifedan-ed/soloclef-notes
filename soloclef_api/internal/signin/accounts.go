@@ -82,7 +82,7 @@ var ErrNoSuchAccount = errors.New("no account has that address")
 
 // SetAdministrator says whether the account with this address administers
 // the deployment. The flag on the account is the whole of it: the web app
-// shows the admin pages by it and every admin check in this tier reads it,
+// shows the admin pages by it and every admin check in the API reads it,
 // so there is no list of addresses in a setting to keep beside it. Like
 // accounts themselves it is the operator's to set (`soloclef-api
 // set-admin`), never a route's.

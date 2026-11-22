@@ -3,8 +3,7 @@ package smtp
 import "time"
 
 // AdvanceClockForTest moves the session's own clock on, so the idle check can
-// be tested without waiting fifteen seconds. smtp_connection.py takes its
-// clock as a constructor argument for the same reason.
+// be tested without waiting fifteen seconds.
 func (m *Mailer) AdvanceClockForTest(d time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

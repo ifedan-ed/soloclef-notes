@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The settings resource. Unlike the profile it is under /api/v1, beside the
@@ -144,8 +144,8 @@ func settingsOf(row AccountSettingsRow, err error) (Settings, error) {
 }
 
 // BuildSettings renders the resource. Both routes answer with it.
-func BuildSettings(settings Settings) *pythonjson.Object {
-	rendered := pythonjson.NewObject()
+func BuildSettings(settings Settings) *wirejson.Object {
+	rendered := wirejson.NewObject()
 	rendered.Set("chat_instructions", settings.ChatInstructions)
 	rendered.Set("citations_enabled", settings.CitationsEnabled)
 	rendered.Set("api_access_enabled", settings.APIAccessEnabled)

@@ -10,7 +10,7 @@ func TestOnlyTheTasksThatDeclareItIgnoreTheirResult(t *testing.T) {
 		t.Error("notebook_autoname declares ignore_result and was not recognised")
 	}
 	for _, task := range []string{
-		"surfsense", "delete_folder_documents_background",
+		"unknown_task", "delete_folder_documents_background",
 		"podcast.draft_transcript", "push_send", "",
 	} {
 		if IgnoresResult(task) {

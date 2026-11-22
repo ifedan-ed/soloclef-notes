@@ -1,18 +1,16 @@
-// Package produce puts a Celery task on a queue, as Celery's own Python client
-// puts one there.
+// Package produce puts a task on a queue, in Celery's protocol 2.
 //
-// It is the half of the protocol the API tier needs and the worker tier's beat
-// already needed: the envelope internal/celery encodes, the queue
-// task_routes picks, the key kombu's transport writes, and the one header this
-// app adds. The Redis call itself is the Broker below — one method — because
-// the two tiers reach Redis with different clients and the spelling of the
-// message must not depend on which.
+// It is what every producer needs — the API, and the worker's own schedules
+// and follow-up tasks: the envelope ../celery encodes, the queue the routing
+// table picks, the key kombu's Redis layout puts it under, and this app's own
+// headers. The Redis call itself is the Broker below — one method — because
+// the API and the worker reach Valkey with different clients and the
+// spelling of the message must not depend on which.
 //
-// What it does not do is declare anything. Celery's own producer hands the
-// queue to kombu to declare on every publish; a message routed through the
+// What it does not do is declare anything. A message routed through the
 // anonymous exchange, which is every message this app sends, is put on the
-// queue's list without the binding table being read at all
-// (custom/docs/go-api-tier.md, "What a Go producer has to declare").
+// queue's list without a binding table being read at all, so there is
+// nothing to declare.
 package produce
 
 import (
@@ -34,9 +32,9 @@ type Broker interface {
 	LPush(ctx context.Context, key, value string) error
 }
 
-// Message is one task to enqueue, in the terms a .delay() or .apply_async()
-// call site passes. The zero value of every option is Celery's own default, so
-// a .delay(a, b) site is Message{Task: …, Args: …} and nothing else.
+// Message is one task to enqueue, in the terms of Celery's .delay() and
+// .apply_async() options. The zero value of every option is the protocol's
+// default, so a plain call is Message{Task: …, Args: …} and nothing else.
 type Message struct {
 	Task string
 
@@ -44,15 +42,12 @@ type Message struct {
 	Args   []any
 	Kwargs map[string]any
 
-	// ArgsAsTuple says the call site is .delay(…) rather than
-	// .apply_async(args=[…]). Both exist in this app and Celery tells them
-	// apart in the argsrepr header: .delay packs its arguments into a tuple.
-	// Delay below sets it, so a call site reads the way the Python one does.
+	// ArgsAsTuple writes the argsrepr header as a tuple, "(7,)", the way
+	// .delay(…) does, rather than as a list, "[7]". Delay below sets it.
 	ArgsAsTuple bool
 
 	// Context is the publishing request's log context, carried into the task
-	// so its log lines name the request that asked for it
-	// (app/observability/logs/celery_signals.py).
+	// so its log lines name the request that asked for it.
 	Context LogContext
 
 	// Queue overrides task_routes, as apply_async(queue=…) does. Empty means
@@ -69,10 +64,8 @@ type Message struct {
 	// A worker that reaches the message after it discards it rather than
 	// running it late.
 	//
-	// Celery also takes expires as a datetime, which it turns into a number of
-	// seconds against the publisher's own clock. That form is not offered
-	// because nothing in this app passes one, and guessing at the subtraction
-	// would put a number in the envelope that Celery did not compute.
+	// Celery also takes expires as a datetime. That form is not offered
+	// because nothing in this app needs one.
 	ExpiresIn time.Duration
 
 	// SoftTimeLimit and HardTimeLimit are apply_async's time_limit and
@@ -88,10 +81,9 @@ type Message struct {
 	// is 0.
 	Priority int
 
-	// IgnoreResult says no one will read the outcome, and means no result row
-	// is written at all. A task that *declares* ignore_result=True gets the
-	// header whether a call site sets this or not, because Celery reads it off
-	// the task object (routing.IgnoresResult).
+	// IgnoreResult says no one will read the outcome. A task listed in
+	// routing.IgnoresResult gets the header whether a call site sets this or
+	// not.
 	IgnoreResult bool
 
 	// ParentID is the task that published this one, when one did.
@@ -101,9 +93,8 @@ type Message struct {
 	// instead of a fresh random one. It is for a task whose id is decided
 	// before it is published and written somewhere the task itself checks:
 	// a queued deliverable job's row names the id of the one attempt allowed
-	// to claim it (app/deliverables/jobs/service.py, task_id_for_attempt),
-	// and a message under any other id is ignored by the worker. Empty means
-	// a fresh id, which is what every .delay() site wants.
+	// to claim it, and a message under any other id is ignored by the
+	// worker. Empty means a fresh id, which is what every other call wants.
 	ID string
 }
 
@@ -119,21 +110,20 @@ type Producer struct {
 
 	// Origin and ReplyTo go into every envelope and are read by nothing here:
 	// the origin names the publisher and reply_to is the RPC backend's return
-	// address, which this app does not use. Both are required because an
-	// envelope without them is not the envelope Celery's client writes.
+	// address, which this app does not use. Both are required because they
+	// are part of the protocol 2 envelope.
 	Origin  string
 	ReplyTo string
 
-	// NewID, Now and Stamp are seams for the test that compares an envelope
-	// with Celery's: the ids, the clock and the enqueue stamp are the only
-	// parts that differ between two publishes of the same task.
+	// NewID, Now and Stamp are seams for the tests that pin an envelope's
+	// bytes: the ids, the clock and the enqueue stamp are the only parts that
+	// differ between two publishes of the same task.
 	NewID func() (string, error)
 	Now   func() time.Time
 	Stamp func() (time.Duration, error)
 }
 
-// Send publishes one task and returns the id Celery's client would have
-// returned from .delay().
+// Send publishes one task and returns its id.
 func (p Producer) Send(ctx context.Context, m Message) (string, error) {
 	if err := p.validate(m); err != nil {
 		return "", err
@@ -169,8 +159,8 @@ func (p Producer) Send(ctx context.Context, m Message) (string, error) {
 	task := celery.Task{
 		Name: m.Task,
 		ID:   id,
-		// A task published on its own is its own root, which is what Celery
-		// writes. Nothing in this app publishes a chain (custom/docs/go-worker.md).
+		// A task published on its own is its own root, which is what the
+		// protocol says. Nothing in this app publishes a chain.
 		RootID:        id,
 		ParentID:      m.ParentID,
 		Retries:       m.Retries,
@@ -185,9 +175,8 @@ func (p Producer) Send(ctx context.Context, m Message) (string, error) {
 		Origin:        p.Origin,
 		SoftTimeLimit: m.SoftTimeLimit,
 		HardTimeLimit: m.HardTimeLimit,
-		// The task's own declaration as well as the call's: Celery reads
-		// `ignore_result` off the task object, so `push_send.delay(…)` carries
-		// it without any call site asking (routing.IgnoresResult).
+		// The task's own declaration as well as the call's, so a task that
+		// never has a reader carries it without any call site asking.
 		IgnoreResult: m.IgnoreResult || routing.IgnoresResult(m.Task),
 		EnqueuedAtNs: p.enqueueStamp(),
 	}
@@ -195,8 +184,8 @@ func (p Producer) Send(ctx context.Context, m Message) (string, error) {
 		task.ETA = at.Add(m.Countdown)
 	}
 	if m.ExpiresIn > 0 {
-		// Celery's send_task derives both from the same number: the header is
-		// a time and the property is the window in milliseconds.
+		// Both come from the same number, as the protocol has them: the
+		// header is a time and the property is the window in milliseconds.
 		task.Expires = at.Add(m.ExpiresIn)
 		task.Expiration = m.ExpiresIn
 	}
@@ -230,9 +219,8 @@ func (p Producer) validate(m Message) error {
 	return nil
 }
 
-// enqueueStamp is before_task_publish's stamp: CLOCK_MONOTONIC nanoseconds,
-// the same clock Python's time.monotonic_ns reads, so queue wait is measured
-// the same whichever tier published. An unreadable clock leaves the header off
+// enqueueStamp is the enqueue stamp: CLOCK_MONOTONIC nanoseconds, so queue
+// wait is measured the same whichever service published. An unreadable clock leaves the header off
 // rather than stamping a number from another clock, which would be reported as
 // a measurement.
 func (p Producer) enqueueStamp() string {

@@ -61,7 +61,7 @@ type answerer struct {
 	what string
 }
 
-// signedIn is the caller. The routes are mounted behind the tier's
+// signedIn is the caller. The routes are mounted behind the API's
 // authentication, so there is always one; a 500 if the wiring is ever wrong.
 func (a answerer) signedIn() (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(a.ctx.Context())
@@ -72,7 +72,7 @@ func (a answerer) signedIn() (principal.Principal, bool) {
 }
 
 // pathID reads a whole number from the path. One that is not a whole number
-// is the tier's usual 422; one no row can have is 0, which names nothing.
+// is the API's usual 422; one no row can have is 0, which names nothing.
 func (a answerer) pathID(name string) (int64, bool) {
 	id, failure, rangeErr := requestnumber.Parse(a.ctx.Param(name), "path", name)
 	if failure != nil {
@@ -91,7 +91,7 @@ func (a answerer) invalid(failures []errorenvelope.Failure) {
 }
 
 // refuse answers whatever a unit of work ended with: a refusal as worded,
-// anything else as the tier's 500.
+// anything else as the API's 500.
 func (a answerer) refuse(err error, reason string) {
 	refused, isRefusal := err.(*refusal)
 	switch {
@@ -106,7 +106,7 @@ func (a answerer) refuse(err error, reason string) {
 
 // coded writes a refusal the apps branch on: the code and the sentence in a
 // "detail" object, where their reader looks
-// (soloclef_web/lib/chat/chat-request-errors.ts), beside the tier's own
+// (soloclef_web/lib/chat/chat-request-errors.ts), beside the API's own
 // envelope.
 func (a answerer) coded(status int, code, message string) {
 	body, err := json.Marshal(map[string]any{
@@ -126,7 +126,7 @@ func (a answerer) coded(status int, code, message string) {
 	_, _ = a.response.Write(body)
 }
 
-// fail logs what went wrong and answers the tier's sanitised 500.
+// fail logs what went wrong and answers the API's sanitised 500.
 func (a answerer) fail(reason string, cause error) {
 	attributes := []slog.Attr{slog.String("request_id", a.requestID), slog.String("reason", reason)}
 	if cause != nil {

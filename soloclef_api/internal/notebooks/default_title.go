@@ -11,8 +11,8 @@ const defaultTitle = "Untitled notebook"
 
 // defaultTitles is every translation of "Untitled notebook" the web and
 // mobile apps create a notebook with (`notebooks.untitled` in each locale
-// file, and app/notebooks/autoname/defaults.py on the Python tier). Keep the
-// three in step: a title missing here is a notebook that never names itself.
+// file). Keep this list in step with them: a title missing here is a
+// notebook that never names itself.
 var defaultTitles = []string{
 	defaultTitle,          // en
 	"Cuaderno sin título", // es

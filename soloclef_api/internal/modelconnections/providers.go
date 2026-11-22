@@ -1,7 +1,7 @@
 package modelconnections
 
 import (
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 )
 
@@ -10,7 +10,7 @@ import (
 const endpointSource = "endpoint"
 
 // There is one provider a connection may be made to: an OpenAI-compatible
-// endpoint (ownmodels.Provider), called by this tier itself at the address
+// endpoint (ownmodels.Provider), called by the API itself at the address
 // and with the key the person gave.
 //
 // Why only one. The deployment's own models come through the model proxy,
@@ -18,11 +18,10 @@ const endpointSource = "endpoint"
 // person's own key and address, and the only connections anything calls
 // are OpenAI-compatible ones: the chat, the studio, the jobs and the vision
 // checks open a chosen model through ownmodels, whose statements read
-// `provider = 'openai_compatible'` and nothing else. The Python tier also
-// offered OpenAI, Anthropic, Vertex AI, Bedrock, Azure, OpenRouter,
-// Requesty, Ollama and LM Studio as providers of their own; in this tier a
-// connection to any of them was stored and never called, so they are not
-// offered. Those of them that speak OpenAI's protocol (OpenAI, Anthropic's
+// `provider = 'openai_compatible'` and nothing else. OpenAI, Anthropic,
+// Vertex AI, Bedrock, Azure, OpenRouter, Requesty, Ollama and LM Studio are
+// not providers of their own: a connection to one would be stored and
+// never called. Those of them that speak OpenAI's protocol (OpenAI, Anthropic's
 // and Gemini's compatibility endpoints, OpenRouter, Requesty, Ollama,
 // LM Studio) are reached as what they are, an OpenAI-compatible endpoint:
 // the web app's presets only fill in the base URL. Bedrock's, Azure's and
@@ -40,7 +39,7 @@ const providerUnknown = "Only an OpenAI-compatible connection can be added: give
 // (contracts/types/model-connections.types.ts), so they are kept although
 // most now have one possible value.
 func BuildProviders() []any {
-	item := pythonjson.NewObject()
+	item := wirejson.NewObject()
 	item.Set("provider", ownmodels.Provider)
 	item.Set("transport", "OPENAI_COMPATIBLE")
 	// Listed from the endpoint's own GET {base}/models (endpoint.go).

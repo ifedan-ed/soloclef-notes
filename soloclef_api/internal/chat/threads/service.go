@@ -66,6 +66,9 @@ type Service struct {
 	// that only that account's turns have.
 	Tools ToolLister
 
+	// Print typesets an answer for GET .../messages/{id}/pdf (answer_pdf.go).
+	Print Print
+
 	// Events records "chat_created". The zero value records nothing, which
 	// is a deployment with no analytics key.
 	Events routeanalytics.Capture
@@ -89,6 +92,8 @@ func (s *Service) Check() error {
 		return errors.New("threads: Forget is not set")
 	case s.Tools == nil:
 		return errors.New("threads: the tool list is not set")
+	case s.Print == nil:
+		return errors.New("threads: Print is not set")
 	case s.StopWait <= 0:
 		return fmt.Errorf("threads: StopWait must be positive, got %s", s.StopWait)
 	case s.Logger == nil:

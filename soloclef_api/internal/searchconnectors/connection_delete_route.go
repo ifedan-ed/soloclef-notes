@@ -15,10 +15,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/routeanalytics"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // DeletedEvent is the product event a removed connection owes.
@@ -290,8 +290,8 @@ func (r ConnectionDeleteRoute) remove(ctx context.Context, connection Connection
 
 	// The credential, read from the row that is about to go. The config is
 	// rendered back to JSON from what was read; a config that cannot be
-	// rendered holds no credential this tier could have used.
-	if config, err := pythonjson.Marshal(connection.Config); err == nil {
+	// rendered holds no credential the API could have used.
+	if config, err := wirejson.Marshal(connection.Config); err == nil {
 		r.Revocation.Revoke(ctx, connection.UserID, connection.ID, connection.Type, config)
 	} else {
 		r.Logger.LogAttrs(ctx, slog.LevelWarn, "a removed connection's stored settings could not be read to end its credential",
@@ -346,7 +346,7 @@ func (r ConnectionDeleteRoute) removeBatch(ctx context.Context, ids []int64) (in
 // record captures the product event: the connection's id and type,
 // attributed to the caller.
 func (r ConnectionDeleteRoute) record(caller principal.Principal, connection Connection) {
-	r.Analytics.Record(caller, DeletedEvent, func(properties *pythonjson.Object) {
+	r.Analytics.Record(caller, DeletedEvent, func(properties *wirejson.Object) {
 		properties.Set("connector_id", connection.ID)
 		properties.Set("connector_type", connection.Type)
 	})

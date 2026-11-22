@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader/browserbase"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/sealedsecret"
 )
 
@@ -47,4 +48,39 @@ func (s StoredKeys) Key(ctx context.Context, userID string, provider Provider) (
 		return "", false, fmt.Errorf("websearch: the stored %s key cannot be opened: %w", provider.label(), err)
 	}
 	return key, true, nil
+}
+
+// BrowserbaseProvider is the row name of an account's own Browserbase
+// account in the same table (it is not a search provider: no tool here
+// searches with it).
+const BrowserbaseProvider = "browserbase"
+
+// StoredBrowserbase is an account's own Browserbase account, for a
+// deployment whose Browserbase key mode is user (browserbase.Accounts). The
+// key is sealed as an Exa or Tavily key is and opened at each use.
+type StoredBrowserbase struct {
+	Pool *pgxpool.Pool
+	Seal sealedsecret.Seal
+}
+
+func (s StoredBrowserbase) Account(ctx context.Context, userID string) (browserbase.Account, bool, error) {
+	if !s.Seal.Ready() {
+		return browserbase.Account{}, false, errors.New("websearch: the key seal is not set")
+	}
+	row, err := New(s.Pool).SealedBrowserbase(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return browserbase.Account{}, false, nil
+	}
+	if err != nil {
+		return browserbase.Account{}, false, err
+	}
+	key, err := s.Seal.Open(strings.ToLower(userID), row.ApiKey)
+	if err != nil {
+		return browserbase.Account{}, false, fmt.Errorf("websearch: the stored Browserbase key cannot be opened: %w", err)
+	}
+	project := ""
+	if row.ProjectID != nil {
+		project = *row.ProjectID
+	}
+	return browserbase.Account{APIKey: key, ProjectID: project, Own: true}, true, nil
 }

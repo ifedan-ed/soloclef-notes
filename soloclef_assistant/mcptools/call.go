@@ -197,8 +197,8 @@ func (s *Source) discover(ctx context.Context, userID string, row Connection, wh
 }
 
 // siftForStore is what of a discovered list is saved on the row: at most
-// the ceiling, and no tool whose name cannot be stored (the row is read by
-// the Python tier, which a lone surrogate or U+0000 in it would break).
+// the ceiling, and no tool whose name cannot be stored: Postgres refuses
+// U+0000 in a jsonb value, so one such tool would fail the whole save.
 func (s *Source) siftForStore(found []definition) []definition {
 	kept := make([]definition, 0, min(len(found), s.limits.ToolsPerServer))
 	for _, candidate := range found {

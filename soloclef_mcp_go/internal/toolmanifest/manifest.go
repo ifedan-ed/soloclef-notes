@@ -1,6 +1,6 @@
 // Package toolmanifest is the offline check that every tool registers with a
-// usable name, description and schema, and the dump used to compare this
-// server's published surface with the Python server's.
+// usable name, description and schema, and the dump that prints the published
+// surface for review (`soloclef-mcp dump-tools`).
 //
 // It runs without a backend or network: it only assembles the server and
 // inspects the manifest a client would see.
@@ -49,7 +49,7 @@ const minDescriptionChars = 40
 func Collect() ([]*mcp.Tool, error) {
 	server, _, err := mcpserver.Build(settings.Settings{
 		BaseURL:        "http://localhost:8000",
-		APIKey:         "ss_pat_manifest",
+		APIKey:         "sc_pat_manifest",
 		APIPrefix:      "/api/v1",
 		TimeoutSeconds: 5,
 		Host:           "127.0.0.1",
@@ -144,8 +144,9 @@ func schemaProblem(name string, schema any) string {
 	return ""
 }
 
-// Dump renders the manifest as the comparison against the Python server reads
-// it: the tools/list payload, indented, with members sorted.
+// Dump renders the manifest as testdata/tools_list.json holds it: the
+// tools/list payload, indented, with members sorted, so a diff against the
+// capture shows exactly what a client would see change.
 func Dump(tools []*mcp.Tool) ([]byte, error) {
 	var out bytes.Buffer
 	out.WriteString("[\n")

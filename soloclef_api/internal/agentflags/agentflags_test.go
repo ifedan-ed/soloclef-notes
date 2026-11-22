@@ -29,7 +29,7 @@ func ask(route Route, signedIn bool) (int, string) {
 	return recorder.Code, strings.TrimSpace(recorder.Body.String())
 }
 
-func TestTheFlagsSayWhatThisTierDoes(t *testing.T) {
+func TestTheFlagsSayWhatThisDeploymentDoes(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		route Route

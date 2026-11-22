@@ -8,7 +8,7 @@ import { expect, openNotebook, test, uniqueName } from "./fixtures";
 
 /**
  * Google Drive end to end, against the stand-in Google of the e2e stack
- * (tests/e2e/fakes/google_server.py, its consent page at /__google__) and a
+ * (docker/e2e-web-go/google-stub, its consent page at /__google__) and a
  * stand-in Google Picker served in place of apis.google.com/js/api.js.
  * Connect goes to the consent page and back; picked files are imported,
  * parsed and listed as notebook sources; Disconnect revokes the grant.

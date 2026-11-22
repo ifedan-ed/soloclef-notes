@@ -34,8 +34,7 @@ type ByteRange struct {
 // the object is clamped to its last byte, as RFC 9110 section 14.1.2 says.
 //
 // Two kinds of header are deliberately answered with the whole object and a
-// 200 rather than refused, and both differ from the Python route, which
-// answered 416 to each:
+// 200 rather than refused with a 416:
 //
 //   - A header that is not a valid byte range at all (another unit, letters
 //     where digits belong, an end before the start). RFC 9110 section 14.2

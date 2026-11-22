@@ -2,11 +2,18 @@ import { z } from "zod";
 import { baseApiService } from "@/lib/apis/base-api.service";
 import { WEB_SEARCH_PROVIDERS, type WebSearchProvider } from "../model/web-search-providers";
 
-/** One provider's connection: whether a key is saved, and that key's mask, never the key. */
+/**
+ * One provider as the account sees it. `mode` is the deployment's: "server"
+ * is the server's own key, connected for everyone and never shown (no mask,
+ * nothing to change); "user" is the account's own, with its mask once saved.
+ * Never a key.
+ */
 export const webSearchConnection = z.object({
 	provider: z.enum(WEB_SEARCH_PROVIDERS),
+	mode: z.enum(["server", "user"]),
 	connected: z.boolean(),
 	key_mask: z.string().nullable(),
+	project_id: z.string().nullable().default(null),
 	connected_at: z.string().nullable(),
 });
 export type WebSearchConnection = z.infer<typeof webSearchConnection>;
@@ -23,9 +30,9 @@ export const webSearchConnectApi = {
 	 * Saves a key. The server tries it against the provider first, so a
 	 * refusal arrives as the provider's verdict in a sentence (thrown).
 	 */
-	connect: (provider: WebSearchProvider, apiKey: string) =>
+	connect: (provider: WebSearchProvider, apiKey: string, projectId?: string) =>
 		baseApiService.put(`${PATH}/${provider}`, webSearchConnection, {
-			body: { api_key: apiKey },
+			body: projectId === undefined ? { api_key: apiKey } : { api_key: apiKey, project_id: projectId },
 		}),
 
 	disconnect: async (provider: WebSearchProvider): Promise<void> => {
@@ -33,17 +40,15 @@ export const webSearchConnectApi = {
 	},
 };
 
-/** A provider's row from the list, or "not connected" while the list is not in. */
+/**
+ * A provider's row from the list. Undefined while the list is not in, and
+ * null when the server does not offer the provider at all (Browserbase
+ * switched off): its card is then not shown.
+ */
 export function connectionOf(
 	list: WebSearchConnection[] | undefined,
 	provider: WebSearchProvider
-): WebSearchConnection {
-	return (
-		list?.find((row) => row.provider === provider) ?? {
-			provider,
-			connected: false,
-			key_mask: null,
-			connected_at: null,
-		}
-	);
+): WebSearchConnection | null | undefined {
+	if (!list) return undefined;
+	return list.find((row) => row.provider === provider) ?? null;
 }

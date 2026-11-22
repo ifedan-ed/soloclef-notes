@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Profiles reads an account's own row.
@@ -39,9 +39,7 @@ func (r ReadRoute) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        ReadPath,
 		Summary:     "The caller's own account",
-		Description: "The same response as the Python tier's GET /users/me, " +
-			"byte for byte.",
-		Tags: []string{"users"},
+		Tags:        []string{"users"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
 	})
@@ -62,12 +60,12 @@ func (r ReadRoute) serve(ctx huma.Context) {
 		r.fail(ctx, response, requestID, "could not read the caller's account", err)
 		return
 	}
-	body, err := pythonjson.Marshal(Build(profile))
+	body, err := wirejson.Marshal(Build(profile))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the account", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r ReadRoute) fail(ctx huma.Context, response http.ResponseWriter,

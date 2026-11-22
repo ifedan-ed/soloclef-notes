@@ -15,10 +15,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/routeanalytics"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The list and the revoke; the create is create_route.go's.
@@ -27,11 +27,11 @@ const (
 	RevokePath = "/api/v1/pats/{pat_id}"
 )
 
-// sessionRequired is require_session_context's refusal, word for word: these
-// routes manage the API keys, so an API key may not use them.
+// sessionRequired is the refusal of a route that needs an interactive
+// session: these routes manage the API keys, so an API key may not use them.
 const sessionRequired = "This action requires an interactive session"
 
-// RevokedEvent is the event the Python route captures after its commit.
+// RevokedEvent is the product event a revoke records after its commit.
 const RevokedEvent = "pat_revoked"
 
 // Tokens reads the caller's own keys.
@@ -60,9 +60,7 @@ func (r Routes) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        ListPath,
 		Summary:     "The caller's own API keys",
-		Description: "The same response as the Python tier's GET /api/v1/pats, " +
-			"byte for byte.",
-		Tags: []string{"pats"},
+		Tags:        []string{"pats"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serveList}, nil
 	})
@@ -72,10 +70,7 @@ func (r Routes) Register(api huma.API) {
 		Method:      http.MethodDelete,
 		Path:        RevokePath,
 		Summary:     "Revoke one of the caller's own API keys",
-		Description: "The same response as the Python tier's " +
-			"DELETE /api/v1/pats/{pat_id}, and the same row gone and the same " +
-			"PostHog event.",
-		Tags: []string{"pats"},
+		Tags:        []string{"pats"},
 	}, func(ctx context.Context, _ *struct {
 		TokenID string `path:"pat_id" doc:"The key's id"`
 	}) (*huma.StreamResponse, error) {
@@ -97,12 +92,12 @@ func (r Routes) serveList(ctx huma.Context) {
 		r.fail(ctx, response, requestID, "could not read the caller's keys", err)
 		return
 	}
-	body, err := pythonjson.Marshal(BuildList(tokens))
+	body, err := wirejson.Marshal(BuildList(tokens))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the key list", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r Routes) serveRevoke(ctx huma.Context) {
@@ -129,12 +124,11 @@ func (r Routes) serveRevoke(ctx huma.Context) {
 			if err := Revoke(ctx, tx, caller.UserID, tokenID); err != nil {
 				return struct{}{}, err
 			}
-			// Registered rather than captured: the Python route captures after
-			// session.commit() returns, so a transaction that rolls back tells
-			// PostHog nothing. The event fires whether or not a row matched,
-			// as it does there — the route never looks.
+			// Registered rather than captured: it fires after the commit, so
+			// a transaction that rolls back tells PostHog nothing. The event
+			// fires whether or not a row matched — the route never looks.
 			effects.After(func() {
-				r.Analytics.Record(caller, RevokedEvent, func(properties *pythonjson.Object) {
+				r.Analytics.Record(caller, RevokedEvent, func(properties *wirejson.Object) {
 					properties.Set("pat_id", tokenID)
 				})
 			})
@@ -145,11 +139,11 @@ func (r Routes) serveRevoke(ctx huma.Context) {
 		return
 	}
 
-	pythonjson.SendNoContent(response)
+	wirejson.SendNoContent(response)
 }
 
-// session is require_session_context: an authenticated caller whose credential
-// is an interactive session, and the Python tier's own 403 for one whose is not.
+// session is an authenticated caller whose credential is an interactive
+// session, and the 403 for one whose is not.
 func (r Routes) session(ctx huma.Context, response http.ResponseWriter, requestID string) (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(ctx.Context())
 	if !authenticated {
@@ -174,10 +168,8 @@ func (r Routes) fail(ctx huma.Context, response http.ResponseWriter, requestID, 
 		attributes = append(attributes, slog.String("error", cause.Error()))
 	}
 	r.Logger.LogAttrs(ctx.Context(), slog.LevelError, "the API keys could not be served", attributes...)
-	// app/routes/personal_access_tokens_routes.py catches nothing, so this is
-	// a 500 Starlette's outermost handler writes — outside CORSMiddleware, and
-	// so without the CORS headers (internal/corsmirror.Suppress). Reachable: the
-	// revoke with a pat_id past int32 is one.
+	// An uncaught 500, without the CORS headers (internal/corsmirror.Suppress).
+	// Reachable: the revoke with a pat_id past int32 is one.
 	corsmirror.Suppress(ctx.Context())
 	r.Errors.Write(response, http.StatusInternalServerError, errorenvelope.GenericServerMessage, requestID)
 }

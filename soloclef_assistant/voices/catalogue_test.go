@@ -285,8 +285,8 @@ func TestRequestsThatArriveTogetherAskTheProxyOnce(t *testing.T) {
 	}
 }
 
-// The Python catalogue guessed a roster from the model's name here. This one
-// says it does not know, and asks again shortly.
+// A roster is never guessed from the model's name: the catalogue says it does
+// not know, and asks again shortly.
 func TestAProxyThatCannotBeAskedIsAnErrorAndNotAGuess(t *testing.T) {
 	proxy := &listing{err: errors.New("connection refused")}
 	catalogue, clock := openAICatalogue(t, proxy)

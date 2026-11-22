@@ -9,14 +9,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/folders"
 )
 
-// The three reads sit beside every pattern under /api/v1/documents this tier
+// The three reads sit beside every pattern under /api/v1/documents the API
 // serves. A pair net/http refuses is a process that does not start
 // (routing_test.go shows one), so all of them are registered here, on one
 // mux, where a refusal is a failed test instead.
-//
-// None of the three can be mistaken for a document id on the Python tier
-// either: each is declared before `/documents/{document_id}` in
-// documents_routes.py, and Starlette takes the first route that matches.
 func TestTheThreeReadsShareAMuxWithEveryDocumentRouteServed(t *testing.T) {
 	mux := http.NewServeMux()
 	nothing := func(http.ResponseWriter, *http.Request) {}
@@ -39,11 +35,11 @@ func TestTheThreeReadsShareAMuxWithEveryDocumentRouteServed(t *testing.T) {
 		"GET /api/v1/documents/status":        http.MethodGet + " " + StatusPath,
 		"GET /api/v1/documents/type-counts":   http.MethodGet + " " + TypeCountsPath,
 		"GET /api/v1/documents/search/titles": http.MethodGet + " " + TitlesPath,
-		// A longer path under one of the three single words is the older routes',
-		// with the word as a document id -- as it is on the Python tier.
+		// A longer path under one of the three single words is the other
+		// routes', with the word as a document id.
 		"GET /api/v1/documents/status/chunks":   http.MethodGet + " " + ChunksPath,
 		"GET /api/v1/documents/status/versions": http.MethodGet + " " + VersionsPath,
-		// No route of this tier: the proxy must not send these here.
+		// No route of the API: the proxy must not send these here.
 		"GET /api/v1/documents":        "",
 		"GET /api/v1/documents/search": "",
 		"GET /api/v1/documents/61":     "",

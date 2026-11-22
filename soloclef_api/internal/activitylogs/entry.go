@@ -3,32 +3,26 @@ package activitylogs
 import (
 	"errors"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // errNotAMapping is a log_metadata column holding something other than an
-// object. LogRead types it `dict[str, Any] | None`, so the Python route's
-// response model rejects it and FastAPI answers 500; this tier must not invent
-// a response the Python tier would not have written.
+// object. The answer's `log_metadata` is an object or null, so such a row
+// is a 500 rather than an answer of a shape clients do not expect.
 var errNotAMapping = errors.New("activitylogs: log_metadata is not an object")
 
-// Build renders one log as the routes' LogRead.
+// Build renders one log, in the key order clients have always been sent:
+// created_at and id first, then the entry's five own fields.
 //
-// The key order is pydantic's field order, which for
-// `class LogRead(LogBase, IDModel, TimestampModel)` is the reverse of the
-// method resolution order: created_at and id come from the two mixins and so
-// come first, then the entry's five own fields.
-//
-// The datetime is pydantic's own form rather than isoformat's, because the
-// routes declare a response_model.
-func Build(entry Entry) (*pythonjson.Object, error) {
+// The datetime ends in "Z", as the single-log answers have always written it.
+func Build(entry Entry) (*wirejson.Object, error) {
 	metadata, err := readMetadata(entry.Metadata)
 	if err != nil {
 		return nil, err
 	}
 
-	rendered := pythonjson.NewObject()
-	rendered.Set("created_at", pythonjson.PydanticDateTime(entry.CreatedAt))
+	rendered := wirejson.NewObject()
+	rendered.Set("created_at", wirejson.DateTimeZ(entry.CreatedAt))
 	rendered.Set("id", entry.ID)
 	rendered.Set("level", entry.Level)
 	rendered.Set("status", entry.Status)
@@ -38,31 +32,28 @@ func Build(entry Entry) (*pythonjson.Object, error) {
 	return rendered, nil
 }
 
-// readMetadata reads the json column as pydantic reads it into
-// `dict[str, Any] | None`. A SQL NULL is None; anything that is not an object
-// fails the response model, which is the Python route's 500 and so is an error
-// here rather than a guess.
+// readMetadata reads the json column for the answer. A SQL NULL is null;
+// anything that is not an object is an error rather than a guess.
 func readMetadata(stored []byte) (any, error) {
 	if len(stored) == 0 {
 		return nil, nil
 	}
-	value, err := pythonjson.Decode(stored)
+	value, err := wirejson.Decode(stored)
 	if err != nil {
 		return nil, err
 	}
 	if value == nil {
 		return nil, nil
 	}
-	object, isObject := value.(*pythonjson.Object)
+	object, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return nil, errNotAMapping
 	}
-	// These routes declare a response_model, so the whole body — the metadata
-	// included — is serialised by pydantic-core rather than by json.dumps, and
-	// a float inside the column is written ryu's way and not repr's. The log
-	// summary beside them has no response_model and so renders the same column
-	// the other way (internal/pythonjson.PydanticFloat).
-	return pythonjson.PydanticValues(object), nil
+	// A float inside the column is written in its shortest form here
+	// (internal/wirejson.DecimalFloat). The log summary beside these
+	// routes renders the same column with the other float spelling; each
+	// keeps the one its clients have always read.
+	return wirejson.DecimalFloats(object), nil
 }
 
 func textOrNil(value *string) any {
@@ -74,8 +65,8 @@ func textOrNil(value *string) any {
 
 // marshal is the one place this slice renders a body to bytes, so the routes
 // and the test cannot drift into two renderings.
-func marshal(rendered *pythonjson.Object) (string, error) {
-	body, err := pythonjson.Marshal(rendered)
+func marshal(rendered *wirejson.Object) (string, error) {
+	body, err := wirejson.Marshal(rendered)
 	if err != nil {
 		return "", err
 	}

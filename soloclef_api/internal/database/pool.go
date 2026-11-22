@@ -1,9 +1,14 @@
 // Package database opens this service's connection pool.
 //
-// The pool is capped by configuration because Postgres' connection limit is
-// shared with the indexer and the worker: replicas of this service share it
-// too, and ten of them with an uncapped pool would take the database down
-// (SOLOCLEF_API_DATABASE_MAX_CONNECTIONS is each replica's share).
+// The pool is capped by configuration (SOLOCLEF_API_DATABASE_MAX_CONNECTIONS,
+// each replica's share). In the Compose stack the URL names pgbouncer, which
+// lends a few dozen Postgres backends to every replica, the indexer and the
+// worker a transaction at a time, so the cap bounds this replica's client
+// connections to pgbouncer rather than Postgres's processes. Pointed straight
+// at Postgres, the caps of every replica and service add up against its
+// max_connections. Nothing here may depend on a session lasting longer than
+// a transaction (LISTEN, a session advisory lock, a plain SET), because
+// through pgbouncer the next statement may run on another backend.
 package database
 
 import (

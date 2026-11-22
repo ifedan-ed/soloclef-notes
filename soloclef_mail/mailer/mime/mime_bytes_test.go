@@ -12,11 +12,11 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_mail/mailer"
 )
 
-// The bytes the Python sender's MIME builder and smtplib's own flattening
-// produced, recorded in testdata/python_mime_bytes.json when the sender moved
-// to Go and kept as the regression guard. The boundaries are random on both
-// sides, so each is replaced by a counted placeholder before comparing; every
-// other byte is compared as it is.
+// The reference bytes, recorded in testdata/mime_bytes.json and kept as the
+// regression guard: the message that has been going out, header for header
+// and fold for fold. The boundaries are random on both sides, so each is
+// replaced by a counted placeholder before comparing; every other byte is
+// compared as it is.
 
 type mimeFixture struct {
 	Name    string `json:"name"`
@@ -51,7 +51,7 @@ func normaliseBoundaries(wire string) string {
 
 func loadMIMEFixtures(t *testing.T) []mimeFixture {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/python_mime_bytes.json")
+	raw, err := os.ReadFile("testdata/mime_bytes.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func (f mimeFixture) message(t *testing.T) mailer.Message {
 	}
 }
 
-func TestTheMessageIsTheBytesPythonBuilds(t *testing.T) {
+func TestTheMessageIsTheReferenceBytes(t *testing.T) {
 	for _, f := range loadMIMEFixtures(t) {
 		t.Run(f.Name, func(t *testing.T) {
 			built, err := Build(f.message(t), f.Sender, RandomBoundary)
@@ -100,7 +100,7 @@ func TestTheMessageIsTheBytesPythonBuilds(t *testing.T) {
 			if got == f.MIME {
 				return
 			}
-			t.Errorf("not the message Python builds\n%s", lineDiff(f.MIME, got))
+			t.Errorf("not the reference message\n%s", lineDiff(f.MIME, got))
 		})
 	}
 }

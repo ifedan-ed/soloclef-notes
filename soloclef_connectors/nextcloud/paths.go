@@ -21,10 +21,9 @@ var ErrInvalidPath = errors.New("nextcloud: not a path inside the user's files")
 // backslash are refused, not repaired: a path that needs repairing is not
 // one this code built.
 //
-// One defect of the Python version is fixed: it stripped white space from
-// the ends of the whole text, so a file whose name ends in a space (legal
-// in Nextcloud, and it happens) was asked for under a different name and
-// answered "not found". Nothing is trimmed here.
+// Nothing is trimmed: a file whose name ends in a space is legal in
+// Nextcloud, and it happens, so stripping white space from the ends would
+// ask for it under a different name and answer "not found".
 func NormalizePath(raw string) (string, error) {
 	if strings.ContainsAny(raw, "\x00\\") {
 		return "", ErrInvalidPath

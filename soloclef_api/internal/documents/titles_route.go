@@ -12,10 +12,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/trimspace"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // TitlesPath is the mention picker's search.
@@ -60,23 +60,22 @@ type Titles interface {
 // A title of fewer than two characters, once stripped, lists the documents
 // most recently updated. Anything longer is searched for: a title matches
 // when its trigram similarity to the term is above 0.3 or when it contains
-// the term (ILIKE, with the term's own `%` and `_` left as wildcards -- the
-// route does not escape them), and the most alike come first. The pattern
-// is built here, as the route builds it: `f"%{search_term}%"`.
+// the term (ILIKE, with the term's own `%` and `_` left as wildcards -- they
+// are not escaped), and the most alike come first. The pattern is built
+// here: `%term%`.
 //
-// # The order, which is why this route could not be ported before
+// # The order
 //
 // `updated_at` is neither unique nor NOT NULL, and two documents with one
 // title have one similarity. Both statements are paged, so rows that tie
-// could be shown twice or not at all. Since 2026-11-11 the Python statements
-// end on the id -- `updated_at DESC NULLS LAST, id DESC` and
-// `similarity DESC, title, id` -- and these do too.
+// could be shown twice or not at all; both therefore end on the id --
+// `updated_at DESC NULLS LAST, id DESC` and `similarity DESC, title, id`.
 //
 // # The paging, which has no bounds
 //
 // OFFSET is `page * page_size` and LIMIT is `page_size + 1`: one row more
 // than the page, so that `has_more` needs no count. Nothing checks either
-// number, and Python's integers have no width, so:
+// number, and both are computed at any width (readUnbounded), so:
 //
 //   - a negative OFFSET or LIMIT is Postgres' refusal, and the route's 500;
 //   - `page_size=-1` is LIMIT 0, which is no rows, of which there are more
@@ -84,8 +83,7 @@ type Titles interface {
 //   - a product past int64 is the driver's refusal, at the statement, so it
 //     comes after every other refusal.
 //
-// The whole body is inside `except Exception`, so every 500 carries the CORS
-// headers (failure.go).
+// Every 500 carries the CORS headers (failure.go).
 type TitlesRoute struct {
 	Titles Titles
 	Errors errorenvelope.Writer
@@ -98,8 +96,8 @@ func (r TitlesRoute) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        TitlesPath,
 		Summary:     "The documents a mention picker should offer",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/documents/search/titles, byte for byte.",
+		Description: "The caller's documents whose titles match `title`, " +
+			"most alike first, a page at a time.",
 		Tags: []string{"documents"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
@@ -119,7 +117,7 @@ func (r TitlesRoute) serve(ctx huma.Context) {
 	}
 
 	requested := ctx.URL()
-	query := readStarletteQuery(requested.RawQuery)
+	query := readRawQuery(requested.RawQuery)
 
 	// title, page, page_size. `title` is a string and cannot fail.
 	invalid := make([]errorenvelope.Failure, 0, 2)
@@ -142,7 +140,7 @@ func (r TitlesRoute) serve(ctx huma.Context) {
 
 	var rows []TitleRow
 	var err error
-	term := pythontext.Strip(title)
+	term := trimspace.Strip(title)
 	if utf8.RuneCountInString(term) < shortestSearch {
 		rows, err = r.Titles.RecentTitles(ctx.Context(), caller.UserID, limit.Int64(), offset.Int64())
 	} else {
@@ -155,7 +153,7 @@ func (r TitlesRoute) serve(ctx huma.Context) {
 
 	// `has_more = len(rows) > page_size` and `items = rows[:page_size]`.
 	more := big.NewInt(int64(len(rows))).Cmp(pageSize) > 0
-	rows = rows[:pythonSliceEnd(len(rows), pageSize)]
+	rows = rows[:sliceEnd(len(rows), pageSize)]
 
 	items := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -163,28 +161,29 @@ func (r TitlesRoute) serve(ctx huma.Context) {
 		// selects three columns and builds the model from those, so
 		// `folder_id` is the model's default for a document that is in a
 		// folder too.
-		item := pythonjson.NewObject()
+		item := wirejson.NewObject()
 		item.Set("id", row.ID)
 		item.Set("title", row.Title)
 		item.Set("document_type", row.DocumentType)
 		item.Set("folder_id", nil)
 		items = append(items, item)
 	}
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("items", items)
 	body.Set("has_more", more)
-	encoded, err := pythonjson.Marshal(body)
+	encoded, err := wirejson.Marshal(body)
 	if err != nil {
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, encoded)
+	wirejson.Send(response, http.StatusOK, encoded)
 }
 
-// readUnbounded reads a query parameter typed `int` with a default and no
+// readUnbounded reads a whole-number query parameter with a default and no
 // bound, as an integer of any width: the route multiplies and adds with it
-// before any statement sees it, and Python does that exactly.
-func readUnbounded(query starletteQuery, name string, fallback int64, failures *[]errorenvelope.Failure) *big.Int {
+// before any statement sees it, and an int64 would wrap silently into a
+// different page where the statement should refuse.
+func readUnbounded(query rawQuery, name string, fallback int64, failures *[]errorenvelope.Failure) *big.Int {
 	text, named := query.value(name)
 	if !named {
 		return big.NewInt(fallback)
@@ -202,11 +201,11 @@ func readUnbounded(query starletteQuery, name string, fallback int64, failures *
 	return value
 }
 
-// pythonSliceEnd is where `rows[:end]` stops for a list of the given length:
+// sliceEnd is where `rows[:end]` stops for a list of the given length:
 // at end when it is inside the list, at the list's own end when it is past
 // it, and -- for a negative end -- that many short of the list's end, and
 // never before its start.
-func pythonSliceEnd(length int, end *big.Int) int {
+func sliceEnd(length int, end *big.Int) int {
 	size := big.NewInt(int64(length))
 	if end.Sign() < 0 {
 		end = new(big.Int).Add(size, end)

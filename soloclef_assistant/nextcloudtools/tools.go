@@ -44,7 +44,22 @@ var (
 
 // ForTurn is the Nextcloud tools for one account's turn.
 func (t *Tools) ForTurn(userID string) []tool.Tool {
-	return []tool.Tool{t.search(userID), t.read(userID), t.create(userID), t.trash(userID)}
+	changing := func(name, description string, parameters json.RawMessage) tool.Tool {
+		return t.changing(name, description, parameters, userID, t.planners()[name])
+	}
+	return []tool.Tool{
+		t.search(userID), t.read(userID), t.create(userID), t.trash(userID),
+		t.searchContacts(userID), t.readContact(userID),
+		changing(CreateContactTool, createContactDescription, createContactParameters),
+		changing(UpdateContactTool, updateContactDescription, updateContactParameters),
+		t.calendars(userID), t.events(userID), t.searchEvents(userID), t.readEvent(userID),
+		changing(CreateEventTool, createEventDescription, createEventParameters),
+		changing(UpdateEventTool, updateEventDescription, updateEventParameters),
+		changing(DeleteEventTool, deleteEventDescription, deleteEventParameters),
+		t.searchNotes(userID), t.readNote(userID),
+		changing(CreateNoteTool, createNoteDescription, createNoteParameters),
+		changing(UpdateNoteTool, updateNoteDescription, updateNoteParameters),
+	}
 }
 
 // opened is one call's way into the account's files.

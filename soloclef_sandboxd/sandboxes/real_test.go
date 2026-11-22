@@ -31,14 +31,24 @@ const (
 	realUser = "1000:1000"
 )
 
+// realSpare is the spare's limits in these tests: threadRequest's.
+var realSpare = Limits{NanoCPUs: 2e9, MemoryBytes: 1 << 30}
+
 func realManager(t *testing.T, stack string) (*Manager, *docker.Client) {
+	t.Helper()
+	return realManagerIn(t, stack, t.TempDir())
+}
+
+// realManagerIn keeps its claims in dir, so a test can restart the service
+// on the same directory.
+func realManagerIn(t *testing.T, stack, dir string) (*Manager, *docker.Client) {
 	t.Helper()
 	socket, image := os.Getenv(realSocketVariable), os.Getenv(realImageVariable)
 	if socket == "" || image == "" {
 		t.Skipf("%s and %s are not set; these tests need a Docker daemon and the sandbox image", realSocketVariable, realImageVariable)
 	}
 	engine := docker.New(socket)
-	manager, err := New(engine, stack, Image{Reference: image, Path: realPath, User: realUser}, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	manager, err := New(engine, stack, Image{Reference: image, Path: realPath, User: realUser}, realSpare, dir, slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +118,7 @@ func TestARealSandbox(t *testing.T) {
 	if out := must(t, m, id, "echo err >&2"); out != "err\n" {
 		t.Errorf("standard error %q", out)
 	}
-	if out := must(t, m, id, "pwd; python3 -c 'import sys, docx, pptx, openpyxl, weasyprint; print(sys.version_info[:2])'"); out != "/workspace\n(3, 12)\n" {
+	if out := must(t, m, id, "pwd; python3 -c 'import sys, docx, openpyxl, weasyprint; print(sys.version_info[:2])'"); out != "/workspace\n(3, 12)\n" {
 		t.Errorf("the working directory and interpreter: %q", out)
 	}
 	if result, err := m.Run(ctx, id, "exit 3", time.Minute); err != nil || result.ExitCode != 3 || result.TimedOut {
@@ -173,12 +183,90 @@ func TestARealSandbox(t *testing.T) {
 // network does not exist.
 func TestARealSandboxIsConfined(t *testing.T) {
 	m, engine := realManager(t, runStack(t))
-	ctx := context.Background()
-	id, _, err := m.Acquire(ctx, threadRequest("1", "acct-a"))
+	id, _, err := m.Acquire(context.Background(), threadRequest("1", "acct-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkConfined(t, m, engine, id)
+}
 
+// TestARealSpareIsConfinedAndAdopted is the warm spare on the real daemon:
+// a thread is given it, it is confined exactly as a made sandbox (the same
+// checks from inside), and a restarted service takes it back as that
+// thread's, with its files, while an earlier start's unclaimed spare is
+// removed once the new start's own runs.
+func TestARealSpareIsConfinedAndAdopted(t *testing.T) {
+	stack, dir := runStack(t), t.TempDir()
+	m, engine := realManagerIn(t, stack, dir)
+	ctx := context.Background()
+	started := time.Now()
+	if err := m.fillSpare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("spare made: %s", time.Since(started).Round(time.Millisecond))
+	spareID := m.spare.id
+	started = time.Now()
+	id, created, err := m.Acquire(ctx, threadRequest("1", "acct-a"))
+	if err != nil || !created || id != spareID {
+		t.Fatalf("thread 1 got %s (created %v, %v), want the spare %s", id, created, err, spareID)
+	}
+	t.Logf("spare claimed: %s", time.Since(started).Round(time.Millisecond))
+	checkConfined(t, m, engine, id)
+	must(t, m, id, "echo kept > /workspace/kept.txt")
+
+	// The first start's next spare, never claimed: the restart must not
+	// give it out.
+	if err := m.fillSpare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	unclaimed := m.spare.id
+
+	restarted, _ := realManagerIn(t, stack, dir)
+	if err := restarted.Adopt(ctx); err != nil || restarted.Count() != 1 {
+		t.Fatalf("adopted %d (%v), want 1", restarted.Count(), err)
+	}
+	if again, created, err := restarted.Acquire(ctx, threadRequest("1", "acct-a")); err != nil || created || again != id {
+		t.Fatalf("after the restart thread 1 got %s (created %v, %v), want %s", again, created, err, id)
+	}
+	if out := must(t, restarted, id, "cat /workspace/kept.txt"); out != "kept\n" {
+		t.Errorf("the thread's file after the restart: %q", out)
+	}
+	found, err := engine.List(ctx, labelStack+"="+stack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, container := range found {
+		if container.ID == id && (len(container.Names) != 1 || container.Names[0] != "/"+stack+"-sandbox-thread-1") {
+			t.Errorf("the claimed spare's names: %v", container.Names)
+		}
+	}
+	if err := restarted.fillSpare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	left, err := engine.List(ctx, labelStack+"="+stack, labelKind+"="+string(spareKind))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, container := range left {
+		if container.ID == unclaimed {
+			t.Error("the earlier start's spare outlived the new one's")
+		}
+	}
+	if len(left) != 2 { // the claimed spare and the new spare
+		t.Errorf("%d spare-labelled containers, want 2", len(left))
+	}
+	if err := restarted.Release(ctx, Thread, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("claims left after release: %v", files)
+	}
+}
+
+// checkConfined checks every protection from inside a sandbox.
+func checkConfined(t *testing.T, m *Manager, engine *docker.Client, id string) {
+	t.Helper()
+	ctx := context.Background()
 	checks := []struct{ command, want string }{
 		{"cat /sys/fs/cgroup/memory.max", strconv.Itoa(1 << 30)},
 		{"cat /sys/fs/cgroup/memory.swap.max", "0"},

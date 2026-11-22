@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/toolschema"
 )
 
@@ -33,14 +33,14 @@ const FormatParameterTitle = "Response Format"
 const DefaultClipChars = 20_000
 
 // ToJSON pretty-prints a payload the way every tool's JSON form prints it.
-func ToJSON(value pythonjson.Value) string {
-	return pythonjson.Indented(value, 2)
+func ToJSON(value orderedjson.Value) string {
+	return orderedjson.Indented(value, 2)
 }
 
 // Clip trims overlong text, leaving a visible marker of how much was dropped.
 //
-// Counted in characters rather than bytes, because the Python original counts
-// Python string length and a byte count would cut a different place.
+// Counted in characters rather than bytes, so a limit means the same amount of
+// text in any language and a cut never halves a character.
 func Clip(text string, limit int) string {
 	runes := []rune(text)
 	if len(runes) <= limit {
@@ -51,8 +51,7 @@ func Clip(text string, limit int) string {
 		string(runes[:limit]), dropped)
 }
 
-// Text is a Markdown document assembled line by line, joined as the Python
-// renderers join theirs.
+// Text is a Markdown document assembled line by line and joined with newlines.
 type Text struct{ lines []string }
 
 // Line appends one line.

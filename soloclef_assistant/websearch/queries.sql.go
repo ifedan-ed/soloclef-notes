@@ -9,6 +9,27 @@ import (
 	"context"
 )
 
+const sealedBrowserbase = `-- name: SealedBrowserbase :one
+SELECT api_key, project_id FROM web_search_connections
+WHERE user_id = $1::uuid
+  AND provider = 'browserbase'
+`
+
+type SealedBrowserbaseRow struct {
+	ApiKey    string
+	ProjectID *string
+}
+
+// The account's own Browserbase account: its sealed key and its project.
+// Read when a page is opened and for that page alone. No row is "not
+// connected".
+func (q *Queries) SealedBrowserbase(ctx context.Context, userID string) (SealedBrowserbaseRow, error) {
+	row := q.db.QueryRow(ctx, sealedBrowserbase, userID)
+	var i SealedBrowserbaseRow
+	err := row.Scan(&i.ApiKey, &i.ProjectID)
+	return i, err
+}
+
 const sealedKey = `-- name: SealedKey :one
 SELECT api_key FROM web_search_connections
 WHERE user_id = $1::uuid

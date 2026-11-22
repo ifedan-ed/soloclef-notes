@@ -47,7 +47,7 @@ func (sh *Shape) write(b *strings.Builder) {
 	b.WriteString(`</a:prstGeom>`)
 	writeFill(b, sh.Fill)
 	writeLine(b, sh.Line, sh.LineW, false)
-	// No theme style at all: python-pptx's autoshape style refers to the
+	// No theme style at all: the template's autoshape style refers to the
 	// theme's shadow, which LibreOffice draws under every card.
 	b.WriteString(`<a:effectLst/></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`)
 }

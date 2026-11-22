@@ -35,21 +35,19 @@ import (
 //     or a deck the PDF rendering as its preview, which is what the page's
 //     viewer shows.
 //
-// # What this does better than the tools it replaces
+// # Design
 //
 //   - What "verified" means is kept by the server (Verifications), keyed by
-//     sandbox and path, with the file's hash. It used to be a signed file
-//     written into the sandbox next to the model's own code, with a second
-//     signed file for the preview's hash and a third tool trusted to read
-//     them back.
+//     sandbox and path, with the file's hash, never in a file inside the
+//     sandbox where the model's own code could write it.
 //   - The structural checks run here, on bytes read out, never in the
 //     sandbox where the code under test also runs.
 //   - A sandbox is found by a label on the server, so any replica serves
 //     any turn, and an account's limit holds across replicas (package
 //     sandbox).
-//   - One command renders, counts and measures; the checks used to be a
-//     dozen round trips, each of which the sandbox daemon holds open for a
-//     second after the command ends.
+//   - One command renders, counts and measures, rather than a dozen round
+//     trips, each of which the sandbox daemon holds open for a second after
+//     the command ends.
 //   - Output shown to the model is cut at a character, not in the middle of
 //     one.
 const (
@@ -292,8 +290,9 @@ func sandboxPath(written string) (string, error) {
 const skillBytes = 64 << 10
 
 // documentNote follows a built kind's skill. The skills are the sandbox
-// image's and also serve the tier this one replaces, so they name two tools
-// this specialist does not have and a save without a format.
+// image's (docker/sandbox/skills) and are written for any agent working in
+// that sandbox, so they name two tools this specialist does not have and a
+// save without a format; the note says what this specialist's tools are.
 func documentNote(format string) string {
 	return "\n\n---\nIn this application:\n" +
 		"- Your tools are " + ExecuteTool + " (python or bash), " + ReadFileTool + ", " + VerifyTool + " and " + SaveTool + ".\n" +

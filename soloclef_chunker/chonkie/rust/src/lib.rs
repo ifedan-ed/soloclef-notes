@@ -10,14 +10,14 @@
 //! and wrong on the hundredth is worse than none, because the hundredth is
 //! silently misindexed.
 //!
-//! So the Go side calls the same code Python does -- the same `chunk` crate
-//! version chonkie-core wraps, and the same `tokenizers` library, reading the
-//! same `tokenizer.json` the image bakes. Agreement is then a property of the
-//! build, not a thing to test for and hope.
+//! So the Go side calls chonkie's own code -- the `chunk` crate version
+//! chonkie-core wraps, and HuggingFace's `tokenizers` library, reading the
+//! `tokenizer.json` the indexer image bakes. Agreement is then a property of
+//! the build, not a thing to test for and hope.
 //!
-//! Verified before this was written: on a 246,503-character document from the
-//! live corpus, the token count (61,659), all 121 decoded 512-token pieces and
-//! all 137 `merge_splits` outputs were byte-for-byte identical to Python's.
+//! Measured on a 246,503-character document from the live corpus: the token
+//! count (61,659) and all 137 `merge_splits` outputs were byte-for-byte the
+//! ones chonkie produces.
 //!
 //! Conventions across the boundary
 //! -------------------------------
@@ -186,75 +186,6 @@ pub unsafe extern "C" fn sc_count(
     }
 }
 
-/// Encodes `text`, cuts the token sequence into runs of `size`, and returns
-/// the decoded runs packed into one buffer.
-///
-/// This is chonkie's last recursion level: with no delimiter left to cut at,
-/// it slices the ids every `chunk_size` and decodes each slice. Decoding is
-/// what makes this a tokenizer call rather than arithmetic -- the text that
-/// comes back is the tokenizer's rendering of those ids, which for a
-/// SentencePiece vocabulary is not the same as the input sliced by characters.
-#[no_mangle]
-pub unsafe extern "C" fn sc_split_tokens(
-    handle: *mut c_void,
-    text: *const u8,
-    len: usize,
-    size: usize,
-    out_len: *mut usize,
-    err: *mut *mut c_char,
-) -> *mut u8 {
-    let handle = match (handle as *mut Handle).as_ref() {
-        Some(h) => h,
-        None => {
-            set_err(err, "sc_split_tokens: tokenizer handle is null");
-            return ptr::null_mut();
-        }
-    };
-    let text = match as_str(text, len) {
-        Some(t) => t,
-        None => {
-            set_err(err, "sc_split_tokens: text is not valid UTF-8");
-            return ptr::null_mut();
-        }
-    };
-    if size == 0 {
-        set_err(err, "sc_split_tokens: size must be at least 1");
-        return ptr::null_mut();
-    }
-    let result = catch_unwind(AssertUnwindSafe(|| -> Result<Vec<u8>, String> {
-        let encoding = handle
-            .tokenizer
-            .encode(text, false)
-            .map_err(|e| e.to_string())?;
-        let ids = encoding.get_ids();
-        let mut pieces: Vec<String> = Vec::new();
-        let mut i = 0;
-        while i < ids.len() {
-            let end = (i + size).min(ids.len());
-            pieces.push(
-                handle
-                    .tokenizer
-                    .decode(&ids[i..end], false)
-                    .map_err(|e| e.to_string())?,
-            );
-            i = end;
-        }
-        let refs: Vec<&str> = pieces.iter().map(String::as_str).collect();
-        Ok(pack(&refs))
-    }));
-    match result {
-        Ok(Ok(buffer)) => give(buffer, out_len),
-        Ok(Err(e)) => {
-            set_err(err, format!("sc_split_tokens: {e}"));
-            ptr::null_mut()
-        }
-        Err(_) => {
-            set_err(err, "sc_split_tokens: panicked");
-            ptr::null_mut()
-        }
-    }
-}
-
 /// chonkie's `merge_splits`, from chonkie's own core.
 ///
 /// `splits` is the packed layout this library returns, so Go can hand back a
@@ -371,8 +302,8 @@ unsafe fn unpack<'a>(ptr: *const u8, len: usize) -> Result<Vec<&'a str>, String>
 
 /// The version of chonkie's core this was built against, as a C string.
 ///
-/// Go prints it beside the Python side's `chonkie-core` version so a drift
-/// between the two is visible rather than inferred.
+/// Go's `CoreVersion` returns it, so a test can pin it and a change to the
+/// pin is visible rather than inferred.
 #[no_mangle]
 pub extern "C" fn sc_core_version() -> *const c_char {
     // A literal with an explicit NUL: no allocation, nothing to free.
@@ -402,8 +333,8 @@ pub unsafe extern "C" fn sc_offsets_free(ptr: *mut usize, count: usize) {
 /// Where to cut `text` so that each piece holds at most `size` tokens, as byte
 /// offsets into `text` itself.
 ///
-/// This is `sc_split_tokens` without the decode, and it exists because the
-/// decode loses text. Decoding a slice of BGE-M3 ids does not give back the
+/// This is chonkie's last level without the decode, because the decode loses
+/// text. Decoding a slice of BGE-M3 ids does not give back the
 /// bytes that produced them: SentencePiece has no newline token and carries a
 /// leading space as a mark on the piece, so every newline comes back as a
 /// space and a space on a piece boundary disappears. chonkie's own last level

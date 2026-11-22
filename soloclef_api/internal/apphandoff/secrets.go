@@ -32,8 +32,8 @@ const (
 )
 
 // kind is one of the three secrets: its key prefix in Valkey and its
-// lifetime. The prefixes are the Python tier's, so a deploy that switches
-// tiers mid-flow finds nothing it cannot read as nothing.
+// lifetime. The prefixes are fixed: a hand-off in flight during a deploy is
+// still found by the new process.
 type kind struct {
 	prefix   string
 	lifetime time.Duration

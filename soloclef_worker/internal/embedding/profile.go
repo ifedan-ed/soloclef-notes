@@ -6,9 +6,9 @@
 // SOLOCLEF_EMBEDDING_PROFILE names a Profile. A profile carries everything
 // that has to change together when the embedding model changes: the model's
 // name at the proxy, the length of its vectors, the vocabulary a chunk's size
-// is counted in, the chunk size, and how requests are batched. The Python
-// tier spread these over five settings that had to agree and worked because
-// someone was careful; here they cannot disagree, because they are one row.
+// is counted in, the chunk size, and how requests are batched. As separate
+// settings they would have to agree and would work only while someone was
+// careful; here they cannot disagree, because they are one row.
 //
 // There is no default profile. Unset, or a name that is not in the table,
 // stops the process and lists the names that exist.
@@ -65,7 +65,7 @@ type Profile struct {
 }
 
 // profiles is the table. Adding an embedding choice is adding a row here and
-// a route at the proxy; nothing else in the Go tier changes.
+// a route at the proxy; nothing else changes.
 var profiles = []Profile{
 	{
 		// BAAI/bge-m3 as the proxy serves it. 512 tokens a chunk is what the

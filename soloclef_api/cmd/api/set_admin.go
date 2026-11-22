@@ -19,13 +19,12 @@ import (
 //
 // It is a command for the reason set-password is one: who administers a
 // deployment is its operator's to say, and the image has no shell or SQL
-// client to say it with. It replaces the list of addresses in a setting
-// (BILLING_ADMIN_EMAILS): the account's own `is_superuser` is now the only
-// thing an admin check reads.
+// client to say it with. The account's own `is_superuser` is the only
+// thing an admin check reads; no setting lists administrators.
 const setAdminCommand = "set-admin"
 
 // administratorFlag reads the command's second argument: exactly "true" or
-// "false", as every switch of this tier is read.
+// "false", as every switch of the API is read.
 func administratorFlag(text string) (bool, error) {
 	switch text {
 	case "true":

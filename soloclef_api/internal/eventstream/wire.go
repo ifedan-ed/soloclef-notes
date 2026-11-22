@@ -22,7 +22,7 @@ import (
 // field of an entry. Publisher and subscribers must agree on all three.
 //
 // They are the worker's too, which reads the stream for event triggers, so
-// they are written once, in the module both tiers require.
+// they are written once, in the module both require.
 const (
 	Stream = eventwire.Stream
 	Group  = eventwire.Group

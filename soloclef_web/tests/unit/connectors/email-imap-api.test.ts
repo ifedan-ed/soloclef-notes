@@ -3,7 +3,7 @@ import test from "node:test";
 import {
 	emailImapAccountSchema,
 	testConnectionResultSchema,
-} from "@/features/email-imap-connect/api/email-imap-api";
+} from "@/features/mail-connect/api/email-imap-api";
 
 test("an account response never includes a password field", () => {
 	const parsed = emailImapAccountSchema.parse({

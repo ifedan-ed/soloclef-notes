@@ -17,12 +17,11 @@ import (
 // # Why os.Root
 //
 // A key comes out of a database row, and a row is data: one bad write, one
-// hand-edited value, and "artifacts/../../etc/passwd" is a key. The Python
-// backend defends against that by resolving the joined path and checking it
-// is still under the root. os.Root does the same job in the kernel's terms --
-// every lookup is made relative to a directory handle, and a path that would
-// leave that directory is refused, **including through a symbolic link**,
-// with no window between the check and the open. So a key can name only what
+// hand-edited value, and "artifacts/../../etc/passwd" is a key. os.Root
+// refuses that in the kernel's terms -- every lookup is made relative to a
+// directory handle, and a path that would leave that directory is refused,
+// **including through a symbolic link**, with no window between the check and
+// the open. So a key can name only what
 // is inside the store, whatever the key says.
 //
 // # Why the root is opened for every read, not once
@@ -31,8 +30,7 @@ import (
 // handle. A handle names a directory, not a path: when a restore moved the
 // old tree aside and put the restored one at the same path, the process went
 // on reading the detached old tree and answered "not found" for every file
-// written since, until it was restarted. The Python backend resolves the
-// path on each call and never had the problem.
+// written since, until it was restarted.
 //
 // So only the path is kept, and each read opens the root afresh, uses it,
 // and closes it. The escape protection is unchanged -- it is the same
@@ -181,10 +179,10 @@ func (l *Local) open(ctx context.Context, key string) (*os.File, Info, error) {
 // localName turns a key into a path under the root, refusing anything that
 // is not a plain relative path (validKey, in filestore.go).
 //
-// The Python backend also accepted "a/../b" so long as the result stayed
-// inside the root; no writer produces such a key, so here it is refused
-// outright rather than normalised -- a key is an identifier, and two
-// spellings of one identifier is how a deletion misses the blob it meant.
+// "a/../b" is refused even though it would stay inside the root: no writer
+// produces such a key, so it is refused outright rather than normalised -- a
+// key is an identifier, and two spellings of one identifier is how a deletion
+// misses the blob it meant.
 func localName(key string) (string, error) {
 	if err := validKey(key); err != nil {
 		return "", err

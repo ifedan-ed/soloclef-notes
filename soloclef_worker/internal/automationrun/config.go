@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
 	"git.danvics.com/danvics/soloclef/soloclef_studio/sandbox"
 )
@@ -56,12 +58,9 @@ const (
 
 	// SecretKeyFile is the file holding the deployment's secret key, the
 	// API's SOLOCLEF_API_SESSION_SECRET: it is what the API sealed an
-	// account's mailbox passwords, its Stalwart (JMAP) sign-ins and its
-	// Drive grant with, and what a run's mail and Drive tools open them
-	// with. A Stalwart token is refreshed from here as the API refreshes
-	// it (soloclef_assistant/jmapaccounts): at the token endpoint and with
-	// the client id its own row recorded when it was connected, so the
-	// worker needs no Stalwart setting of its own.
+	// account's mailbox passwords (IMAP and JMAP) and its Drive grant
+	// with, and what a run's mail and Drive tools open them with, so the
+	// worker needs no mail setting of its own.
 	SecretKeyFile = "SOLOCLEF_WORKER_SECRET_KEY_FILE"
 	// The Microsoft app registration a Microsoft mailbox's token is
 	// refreshed at (SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_ID,
@@ -81,6 +80,16 @@ const (
 	// empty, no run is offered the Nextcloud tools. Set, it must be a plain
 	// http(s) address, as the API requires of it.
 	NextcloudURL = "SOLOCLEF_WORKER_AUTOMATIONS_NEXTCLOUD_BASE_URL"
+	// Whose key a run's Exa and Tavily searches use, exactly server or
+	// user, as the API's own (SOLOCLEF_API_EXA_KEY_MODE and _TAVILY_):
+	// both tiers must decide alike, so a deployment sets one value for
+	// both. In server mode the key file is required and is the server's
+	// key for every account; in user mode it must be empty, and each run
+	// uses its owner's own connected key or none.
+	ExaKeyMode       = "SOLOCLEF_WORKER_AUTOMATIONS_EXA_KEY_MODE"
+	ExaAPIKeyFile    = "SOLOCLEF_WORKER_AUTOMATIONS_EXA_API_KEY_FILE"
+	TavilyKeyMode    = "SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_KEY_MODE"
+	TavilyAPIKeyFile = "SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_API_KEY_FILE"
 
 	// What a run makes artifacts with, each the API tier's own setting for
 	// the chat's specialist, named beside it, because an artifact a run
@@ -141,6 +150,9 @@ type Config struct {
 	GoogleClientSecret        string
 	// NextcloudURL is "" or a server address NormalizeServerURL accepts.
 	NextcloudURL string
+	// Web is each web search provider's key mode, and the server's key in
+	// server mode.
+	Web map[websearch.Provider]websearch.ProviderSetting
 
 	VisionModel    string
 	FiguresResvg   string
@@ -253,6 +265,27 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if _, ok := nextcloud.NormalizeServerURL(c.NextcloudURL); !ok {
 			problems = append(problems, NextcloudURL+" must be a plain http(s) address, or empty for no Nextcloud")
 		}
+	}
+
+	c.Web = map[websearch.Provider]websearch.ProviderSetting{}
+	for provider, names := range map[websearch.Provider][2]string{
+		websearch.Exa: {ExaKeyMode, ExaAPIKeyFile}, websearch.Tavily: {TavilyKeyMode, TavilyAPIKeyFile},
+	} {
+		mode, err := keymode.Parse(names[0], getenv(names[0]), false)
+		if err != nil {
+			problems = append(problems, err.Error())
+			continue
+		}
+		setting := websearch.ProviderSetting{Mode: mode}
+		switch {
+		case mode == keymode.Server:
+			setting.ServerKey = secret(names[1], true)
+		case optional(names[1]) != "":
+			// A key file in user mode is a key nobody would use: said,
+			// rather than left looking as if it were in use.
+			problems = append(problems, names[1]+" must be empty when "+names[0]+" is user")
+		}
+		c.Web[provider] = setting
 	}
 
 	c.VisionModel = optional(VisionModel)

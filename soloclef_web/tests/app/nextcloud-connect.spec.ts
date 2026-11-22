@@ -6,7 +6,7 @@ import { expect, openNotebook, test, uniqueName } from "./fixtures";
 
 /**
  * Connecting Nextcloud in one click, against the stand-in Nextcloud of the
- * e2e stack (tests/e2e/fakes/nextcloud_server.py, reached at /__nextcloud__).
+ * e2e stack (docker/e2e-web-go/nextcloud-stub, reached at /__nextcloud__).
  * The sign-in opens in a new tab; granting access there connects this page.
  */
 
@@ -44,9 +44,9 @@ test.describe("Nextcloud connect", () => {
 		await expect(card).toContainText(`Connect your Nextcloud (${SERVER})`);
 		await expectNoOverflow(page, "connectors catalog with Nextcloud");
 
-		// Right after Google Drive in the grid.
+		// Right after Google Drive, in Files.
 		const titles = await page
-			.locator("span.font-semibold")
+			.locator("[data-tone] p.font-medium")
 			.filter({ hasText: /^(Google Drive|Nextcloud)$/ })
 			.allTextContents();
 		expect(titles.slice(0, 2)).toEqual(["Google Drive", "Nextcloud"]);

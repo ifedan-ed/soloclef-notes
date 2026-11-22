@@ -19,8 +19,7 @@ func integerLength(head rune) (int, error) {
 // fraction.
 func integerPart(key []rune) ([]rune, error) {
 	if len(key) == 0 {
-		// Python raises IndexError on key[0] rather than the library's own
-		// error. Both reach the route's `except Exception`.
+		// An empty key has no head at all.
 		return nil, ErrInvalidKey
 	}
 	length, err := integerLength(key[0])

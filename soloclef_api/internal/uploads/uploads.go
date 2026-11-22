@@ -33,16 +33,13 @@
 //     (internal/indexqueue). A document whose job could not be queued is
 //     marked failed with a reason.
 //
-// # Better than the route it replaces
+// # Streams and duplicates
 //
-// The Python route read every file into memory, wrote it to a temporary
-// file, read it back into memory to store it, and treated a storage failure
-// as best effort, so a document could be indexed with no original kept. It
-// decided "already uploaded" by file name alone, so a corrected file under
-// the same name was reported as a duplicate and never read. Here the bytes
-// are streamed once; the original is stored before any row exists; and a
-// file of the same name is a duplicate only when its bytes are the same
-// (decision.go).
+// The bytes are streamed once, never held whole in memory or written to a
+// temporary file; the original is stored before any row exists, so no
+// document is indexed without its original; and a file of the same name is
+// a duplicate only when its bytes are the same (decision.go), so a
+// corrected file under the same name is read.
 package uploads
 
 import (

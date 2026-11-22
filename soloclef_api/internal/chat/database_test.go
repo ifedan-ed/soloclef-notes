@@ -27,7 +27,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_filestore"
 )
 
-// databaseVariable names a throwaway Postgres at this tier's schema (a
+// databaseVariable names a throwaway Postgres at the API's schema (a
 // pgvector/pgvector:pg17 brought up to date by soloclef_schema's
 // `migrate up`). The test **truncates the tables it seeds**, so it must
 // never name a database anyone uses. With it unset the test is skipped.

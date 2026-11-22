@@ -10,9 +10,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Videos reads one artifact for the video route.
@@ -88,11 +88,11 @@ func (r VideoRoute) serve(ctx huma.Context) {
 		r.Errors.Write(response, refusal.Status, refusal.Message, requestID)
 		return
 	}
-	body, err := pythonjson.Marshal(payload)
+	body, err := wirejson.Marshal(payload)
 	if err != nil {
 		failed("could not render the video payload", err)
 		return
 	}
 	// No Cache-Control here: unlike the list, this route sets none.
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

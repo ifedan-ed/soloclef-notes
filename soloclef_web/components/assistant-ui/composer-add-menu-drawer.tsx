@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Settings2, Unplug, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Unplug, Upload } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { ConnectorRow } from "@/components/assistant-ui/connector-popup/hooks/use-connector-rows";
 import { ConnectorRowStatus } from "@/components/assistant-ui/connector-popup/your-connectors/connector-row-status";
@@ -13,21 +13,8 @@ import {
 	DrawerTitle,
 	DrawerTrigger,
 } from "@/components/ui/drawer";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { getConnectorIcon } from "@/contracts/enums/connectorIcons";
-import { getToolDisplayName, getToolIcon } from "@/contracts/enums/toolIcons";
-import { ConnectionIcon } from "@/features/composer-tools/connection-icon";
-import { menuGroupKey } from "@/features/composer-tools/tool-menu-groups";
 import { cn } from "@/lib/utils";
-
-/** Minimal shape of a grouped agent-tool section (features/composer-tools/tool-menu-groups.ts). */
-export interface ToolGroupView {
-	label: string;
-	tools: { name: string }[];
-	/** Set for a connection's group: its kind, which picks the icon. */
-	connector?: string;
-}
 
 interface ComposerAddMenuDrawerProps {
 	/** The `+` button; rendered as the drawer trigger. */
@@ -37,14 +24,6 @@ interface ComposerAddMenuDrawerProps {
 	connectorRows: ConnectorRow[];
 	/** Open a connector's manage view (deep-links via importConnectorRequestAtom). */
 	onSelectConnector: (row: ConnectorRow) => void;
-	regularToolGroups: ToolGroupView[];
-	connectorToolGroups: ToolGroupView[];
-	otherToolGroup?: ToolGroupView;
-	disabledToolsSet: Set<string>;
-	onToggleTool: (name: string) => void;
-	onToggleToolGroup: (names: string[]) => void;
-	/** True while the tool list is still loading (shows a skeleton). */
-	toolsLoading: boolean;
 }
 
 /**
@@ -52,13 +31,10 @@ interface ComposerAddMenuDrawerProps {
  * root and drills into submenus in place (each level replaces the previous,
  * with a back button) rather than nesting overlays — the touch-friendly
  * equivalent of the desktop dropdown submenus. Screen state is a small push/pop
- * stack; closing the drawer resets it to the root.
+ * stack; closing the drawer resets it to the root. The tools are not here:
+ * they have their own control beside it (ComposerToolsMenu).
  */
-type Screen =
-	| { kind: "root" }
-	| { kind: "connectors" }
-	| { kind: "tools" }
-	| { kind: "toolGroup"; key: string; label: string };
+type Screen = { kind: "root" } | { kind: "connectors" };
 
 /**
  * What the in-chat MCP submenu says when no server is connected. The menu
@@ -75,13 +51,6 @@ export function ComposerAddMenuDrawer({
 	onUploadFiles,
 	connectorRows,
 	onSelectConnector,
-	regularToolGroups,
-	connectorToolGroups,
-	otherToolGroup,
-	disabledToolsSet,
-	onToggleTool,
-	onToggleToolGroup,
-	toolsLoading,
 }: ComposerAddMenuDrawerProps) {
 	const [open, setOpen] = useState(false);
 	const [stack, setStack] = useState<Screen[]>([{ kind: "root" }]);
@@ -108,30 +77,7 @@ export function ComposerAddMenuDrawer({
 	}, []);
 
 	const close = useCallback(() => handleOpenChange(false), [handleOpenChange]);
-	const title =
-		current.kind === "connectors"
-			? "MCP connectors"
-			: current.kind === "tools"
-				? "Manage tools"
-				: current.kind === "toolGroup"
-					? current.label
-					: "Add";
-
-	const renderToolRow = (name: string) => {
-		const isDisabled = disabledToolsSet.has(name);
-		const ToolIcon = getToolIcon(name);
-		return (
-			<div key={name} className={ROW}>
-				<ToolIcon className="size-4 shrink-0 text-muted-foreground" />
-				<span className="min-w-0 flex-1 truncate font-medium">{getToolDisplayName(name)}</span>
-				<Switch
-					checked={!isDisabled}
-					onCheckedChange={() => onToggleTool(name)}
-					className="shrink-0"
-				/>
-			</div>
-		);
-	};
+	const title = current.kind === "connectors" ? "MCP connectors" : "Add";
 
 	const renderBody = () => {
 		if (current.kind === "root") {
@@ -153,111 +99,30 @@ export function ComposerAddMenuDrawer({
 						<span className="flex-1 text-left">MCP connectors</span>
 						<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
 					</button>
-					<button type="button" className={ROW} onClick={() => push({ kind: "tools" })}>
-						<Settings2 className="size-4 shrink-0 text-muted-foreground" />
-						<span className="flex-1 text-left">Manage tools</span>
-						<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-					</button>
 				</>
-			);
-		}
-
-		if (current.kind === "connectors") {
-			return (
-				<>
-					{connectorRows.length === 0 ? (
-						<p className="px-4 py-6 text-center text-sm text-muted-foreground">{NO_MCP_SERVERS}</p>
-					) : (
-						connectorRows.map((row) => (
-							<button
-								type="button"
-								key={row.type}
-								className={ROW}
-								onClick={() => {
-									onSelectConnector(row);
-									close();
-								}}
-							>
-								{getConnectorIcon(row.type, "size-4 shrink-0 text-muted-foreground")}
-								<span className="min-w-0 flex-1 truncate text-left">{row.title}</span>
-								<ConnectorRowStatus row={row} className="text-xs" />
-							</button>
-						))
-					)}
-				</>
-			);
-		}
-
-		if (current.kind === "toolGroup") {
-			const group = connectorToolGroups.find((g) => menuGroupKey(g) === current.key);
-			return <>{group?.tools.map((t) => renderToolRow(t.name))}</>;
-		}
-
-		// current.kind === "tools"
-		if (toolsLoading) {
-			return (
-				<div className="px-4 pt-3 pb-2">
-					<Skeleton className="h-3 w-16 mb-2" />
-					{["t1", "t2", "t3", "t4"].map((k) => (
-						<div key={k} className="flex items-center gap-3 py-2">
-							<Skeleton className="size-4 rounded shrink-0" />
-							<Skeleton className="h-3.5 flex-1" />
-							<Skeleton className="h-5 w-9 rounded-full shrink-0" />
-						</div>
-					))}
-				</div>
 			);
 		}
 
 		return (
 			<>
-				{regularToolGroups.map((group) => (
-					<div key={group.label}>
-						<div className="px-4 pt-3 pb-1 text-xs text-muted-foreground font-semibold select-none">
-							{group.label}
-						</div>
-						{group.tools.map((t) => renderToolRow(t.name))}
-					</div>
-				))}
-				{connectorToolGroups.length > 0 && (
-					<div>
-						<div className="px-4 pt-3 pb-1 text-xs text-muted-foreground font-semibold select-none">
-							Your connections
-						</div>
-						{connectorToolGroups.map((group) => {
-							const groupKey = menuGroupKey(group);
-							const toolNames = group.tools.map((t) => t.name);
-							const allDisabled = toolNames.every((n) => disabledToolsSet.has(n));
-							return (
-								<div key={groupKey} className={ROW}>
-									<button
-										type="button"
-										className="flex min-w-0 flex-1 items-center gap-3"
-										onClick={() => push({ kind: "toolGroup", key: groupKey, label: group.label })}
-									>
-										<ConnectionIcon connector={group.connector} className="size-[18px]" />
-										<span className="min-w-0 flex-1 truncate text-left font-medium">
-											{group.label}
-										</span>
-										<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-									</button>
-									<Switch
-										checked={!allDisabled}
-										onCheckedChange={() => onToggleToolGroup(toolNames)}
-										className="shrink-0"
-									/>
-								</div>
-							);
-						})}
-					</div>
-				)}
-				{otherToolGroup && (
-					<div>
-						<div className="px-4 pt-3 pb-1 text-xs text-muted-foreground font-semibold select-none">
-							{otherToolGroup.label}
-						</div>
-						{otherToolGroup.tools.map((t) => renderToolRow(t.name))}
-					</div>
+				{connectorRows.length === 0 ? (
+					<p className="px-4 py-6 text-center text-sm text-muted-foreground">{NO_MCP_SERVERS}</p>
+				) : (
+					connectorRows.map((row) => (
+						<button
+							type="button"
+							key={row.type}
+							className={ROW}
+							onClick={() => {
+								onSelectConnector(row);
+								close();
+							}}
+						>
+							{getConnectorIcon(row.type, "size-4 shrink-0 text-muted-foreground")}
+							<span className="min-w-0 flex-1 truncate text-left">{row.title}</span>
+							<ConnectorRowStatus row={row} className="text-xs" />
+						</button>
+					))
 				)}
 			</>
 		);
@@ -288,7 +153,7 @@ export function ComposerAddMenuDrawer({
 				</DrawerHeader>
 				<div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-6">
 					<div
-						key={current.kind === "toolGroup" ? `toolGroup:${current.key}` : current.kind}
+						key={current.kind}
 						className={cn(
 							"animate-in fade-in-0 duration-200",
 							dirRef.current === "forward" ? "slide-in-from-right-4" : "slide-in-from-left-4"

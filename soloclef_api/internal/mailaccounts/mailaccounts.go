@@ -32,15 +32,14 @@
 // and has spoken IMAP, every failure is one sentence, so a test cannot be
 // used to find out what is listening inside this network.
 //
-// # What changed from the Python
+// # Guarantees
 //
 //   - Adding a mailbox and both tests are for a person in a session, as
 //     adding an MCP server is: they store a credential and make the server
 //     connect somewhere. Listing and removing are open to the account's
 //     API keys too.
 //   - Adding and removing change the list inside one statement or one
-//     locked transaction, so two changes made at once both land. Python
-//     read the list, changed it in memory and wrote it back.
+//     locked transaction, so two changes made at once both land.
 //   - A sign-in failure is reported in this package's words with the
 //     server's own reason bounded and stripped of control characters.
 //

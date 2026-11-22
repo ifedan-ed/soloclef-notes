@@ -8,45 +8,62 @@ import { useGoogleDriveConnection } from "../hooks/use-google-drive-connection";
 import { useGoogleDriveReturn } from "../hooks/use-google-drive-return";
 
 /**
- * Google Drive in the connectors catalog: Connect goes to Google's consent
- * page; once connected, Manage opens the connection.
+ * Google Drive on the Connectors page: Connect goes to Google's consent
+ * page; once connected, Manage opens the connection. A server without
+ * Google's client shows no card at all (nothing a person can do about it),
+ * unless a connection made before is still there to manage.
  */
 export function GoogleDriveConnectorCard({
 	onManage,
+	isIndexing = false,
 }: {
 	onManage: (connectorId: number) => void;
+	isIndexing?: boolean;
 }) {
 	const t = useTranslations("google_drive_connect");
 	const { connection, isConnected, refresh } = useGoogleDriveConnection();
 	useGoogleDriveReturn(refresh);
 	const { start, starting } = useGoogleDriveConnect();
 	const configured = connection?.configured !== false;
+	if (!connection || (!configured && !isConnected)) return null;
 
+	const connectorId = connection.connector_id;
 	return (
-		<div className="flex flex-col gap-2" data-testid="google-drive-connector-card">
-			<ConnectorCard
-				id="google-drive-connector"
-				title={t("title")}
-				description={configured ? t("card_description") : t("not_configured")}
-				connectorType={EnumConnectorName.GOOGLE_DRIVE_CONNECTOR}
-				isConnected={isConnected}
-				isConnecting={starting}
-				statusText={
-					isConnected
-						? connection?.needs_reconnect
-							? t("card_needs_reconnect")
-							: connection?.account_email
+		<ConnectorCard
+			testId="google-drive-connector-card"
+			title={t("title")}
+			connectorType={EnumConnectorName.GOOGLE_DRIVE_CONNECTOR}
+			status={
+				!isConnected
+					? t("card_description")
+					: connection.needs_reconnect
+						? t("card_needs_reconnect")
+						: isIndexing
+							? t("syncing")
+							: connection.account_email
 								? t("connected_as", { email: connection.account_email })
 								: t("connected")
+			}
+			tone={
+				!isConnected
+					? "muted"
+					: connection.needs_reconnect
+						? "attention"
+						: isIndexing
+							? "busy"
+							: "connected"
+			}
+			actionLabel={isConnected ? t("manage") : t("connect")}
+			pending={starting}
+			onAction={
+				isConnected
+					? connectorId != null
+						? () => onManage(connectorId)
 						: undefined
-				}
-				onConnect={configured ? start : undefined}
-				onManage={
-					connection?.connector_id != null
-						? () => onManage(connection.connector_id as number)
+					: configured
+						? start
 						: undefined
-				}
-			/>
-		</div>
+			}
+		/>
 	);
 }

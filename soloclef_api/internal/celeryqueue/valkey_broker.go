@@ -8,10 +8,10 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-// ValkeyBroker is this tier's Redis client behind produce.Broker: one LPUSH,
-// which is the end kombu's own producer writes.
+// ValkeyBroker is the API's Valkey client behind produce.Broker: one LPUSH
+// onto the queue's list, which is the end the worker pops from.
 //
-// The connection is made on first use, as Celery's is: a broker that is down
+// The connection is made on first use: a broker that is down
 // when this process starts must not stop it from serving the reads it owns,
 // and a write that needs the queue reports the failure itself.
 type ValkeyBroker struct {
@@ -21,9 +21,9 @@ type ValkeyBroker struct {
 	client valkey.Client
 }
 
-// NewValkeyBroker reads the broker's address, which is the Python tier's
-// CELERY_BROKER_URL: the same server and the same database, or the work is
-// queued where no worker reads.
+// NewValkeyBroker reads the broker's address, CELERY_BROKER_URL, which must
+// name the worker's server and database, or the work is queued where no
+// worker reads.
 func NewValkeyBroker(url string) (*ValkeyBroker, error) {
 	option, err := valkey.ParseURL(url)
 	if err != nil {

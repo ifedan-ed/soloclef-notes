@@ -49,11 +49,9 @@ type voiced struct {
 // so a passage voiced alone sounds as it did inside the slide; passageGap
 // is the pause it put between them.
 //
-// The voice is one setting (SOLOCLEF_WORKER_VIDEO_NARRATION_VOICE). The
-// Python worker chose one from a catalogue by the language the author
-// declared, falling back through a default and a legacy voice; here the
-// deployment names the voice it narrates in, and a voice the service does
-// not have stops the worker at start-up instead.
+// The voice is one setting (SOLOCLEF_WORKER_VIDEO_NARRATION_VOICE): the
+// deployment names the voice it narrates in, with no fallback, and a voice
+// the service does not have stops the worker at start-up.
 type narrator struct {
 	voicer       Voicer
 	audio        Audio
@@ -62,8 +60,7 @@ type narrator struct {
 	// concurrency is how many speech calls one video has open at once
 	// (SOLOCLEF_WORKER_TTS_CONCURRENCY), across all its slides' passages:
 	// a 20-slide video of 4 passages a slide is 80 calls, and the provider
-	// rate-limits well below that. The Python worker voiced every scene of
-	// a video at the same moment.
+	// rate-limits well below that.
 	concurrency int
 }
 

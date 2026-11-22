@@ -74,7 +74,7 @@ export function countPicked(selection: Selection): { files: number; folders: num
 
 /**
  * The most ticked files and folders one request takes; the server's
- * ImportRequest.items (nextcloud/schemas.py) refuses the whole request above
+ * import route (soloclef_api/internal/nextcloudimport) refuses the whole request above
  * it. This counts ticks. The cap on files an import brings in once folders
  * are opened is a separate, smaller one the server applies and names itself.
  */

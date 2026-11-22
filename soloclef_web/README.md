@@ -20,7 +20,7 @@ In `.env`, point at the stack. Its Caddy serves the API on the one address `SOLO
 `docker/.env.go.example`):
 
 ```bash
-NEXT_PUBLIC_FASTAPI_BACKEND_URL=http://127.0.0.1:18470
+NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:18470
 SOLOCLEF_BACKEND_INTERNAL_URL=http://127.0.0.1:18470
 DEPLOYMENT_MODE=self-hosted
 ```

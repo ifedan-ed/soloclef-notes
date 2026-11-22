@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const cookieName = "surfsense_session"
+const cookieName = "soloclef_session"
 
 func policy() Policy {
 	return NewPolicy(cookieName, []string{"http://configured.example.invalid"},
@@ -21,8 +21,7 @@ func request(method string, headers map[string]string) *http.Request {
 	return built
 }
 
-// Each row was asked of both tiers over HTTP with the session cookie; the
-// verdicts are the Python tier's.
+// Each row is a write with the session cookie and the verdict it must get.
 func TestWhichCookieWritesArePermitted(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -67,8 +66,7 @@ func TestWhichCookieWritesArePermitted(t *testing.T) {
 
 		// Any origin whose authority is this request's Host passes, so a
 		// deployment at an address nobody configured still works from its own
-		// pages. The scheme is not compared, which is _is_same_origin's own
-		// netloc-only test and was checked both ways against the Python tier.
+		// pages. The scheme is not compared, only the authority.
 		{"same authority as the Host header", http.MethodPost,
 			map[string]string{"Cookie": cookieName + "=x", "Origin": "http://api.example.invalid"}, true},
 		{"same authority, another scheme", http.MethodPost,
@@ -94,9 +92,8 @@ func TestWhichCookieWritesArePermitted(t *testing.T) {
 	}
 }
 
-// The refusal is Starlette's own two-field body, not the error envelope: this
-// check answers from a middleware, so no exception handler wraps it.
-func TestTheRefusalIsTheBytesThePythonMiddlewareWrites(t *testing.T) {
+// The refusal is the bare `detail` body, not the error envelope.
+func TestTheRefusalIsTheBareDetailBody(t *testing.T) {
 	response := httptest.NewRecorder()
 	policy().Middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("the request reached the route")
@@ -109,7 +106,7 @@ func TestTheRefusalIsTheBytesThePythonMiddlewareWrites(t *testing.T) {
 		t.Errorf("body %q, want %q", got, Refusal)
 	}
 	if got := response.Header().Get("Content-Length"); got != "37" {
-		t.Errorf("content-length %q, want 37 — the bytes the Python tier sends", got)
+		t.Errorf("content-length %q, want 37", got)
 	}
 	if got := response.Header().Get("Content-Type"); got != "application/json" {
 		t.Errorf("content-type %q", got)

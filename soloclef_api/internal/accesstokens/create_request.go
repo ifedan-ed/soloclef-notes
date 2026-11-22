@@ -59,8 +59,7 @@ func ReadCreate(contentType string, body []byte) (Requested, []errorenvelope.Fai
 	}
 
 	// The name is stored trimmed, and a name of spaces alone is refused
-	// rather than stored as an empty one nobody could tell apart in the list
-	// (the Python route accepted it).
+	// rather than stored as an empty one nobody could tell apart in the list.
 	label := strings.TrimSpace(model.Text("label", 1, labelMaxLength))
 	failures = append(failures, model.Failures()...)
 	if len(failures) == 0 && label == "" {

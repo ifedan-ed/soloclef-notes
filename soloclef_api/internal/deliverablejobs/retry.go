@@ -38,15 +38,14 @@ const publishTimeout = 10 * time.Second
 // is, and the worker's reconciler publishes it within minutes
 // (soloclef_worker/internal/jobreconcile).
 //
-// What is better than the route it replaces:
+// Guarantees:
 //
 //   - The retry is one guarded statement, not a read, a check and a write
 //     in three: two clicks at once make one new attempt, never two.
 //   - Asking again for a job that is already queued answers it as it is and
-//     publishes nothing. The old route published a second message for every
-//     click, each of which a worker then had to take and discard.
-//   - Only a kind a worker makes can be retried. The old route raised a 500
-//     on a kind it did not know.
+//     publishes nothing, so no worker has to take and discard a duplicate.
+//   - Only a kind a worker makes can be retried; any other is refused, not
+//     a 500.
 type RetryRoute struct {
 	Database DBTX
 	// Publish puts the attempt's message on the queue under its task id

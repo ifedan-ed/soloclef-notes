@@ -40,6 +40,7 @@ require (
 	git.danvics.com/danvics/soloclef/soloclef_assistant v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_celery v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_connectors v0.0.0
+	git.danvics.com/danvics/soloclef/soloclef_errorreports v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_filestore v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_ingest v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_mail v0.0.0
@@ -52,12 +53,16 @@ require (
 
 require (
 	github.com/clipperhouse/uax29/v2 v2.2.0 // indirect
+	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723 // indirect
+	github.com/getsentry/sentry-go v0.45.1 // indirect
+	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/hhrutter/lzw v1.0.0 // indirect
 	github.com/hhrutter/pkcs7 v0.2.0 // indirect
 	github.com/hhrutter/tiff v1.0.2 // indirect
 	github.com/mattn/go-runewidth v0.0.19 // indirect
 	github.com/pdfcpu/pdfcpu v0.11.1 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
+	github.com/teambition/rrule-go v1.8.2 // indirect
 	golang.org/x/image v0.34.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
@@ -72,14 +77,15 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 )
 
-// Taken from the tree rather than from a tagged version: the two tiers have to
-// publish the same bytes, and a tag would let them differ for the length of a
-// version bump (custom/docs/go-api-tier.md, "Where the encoder lives").
+// The task queue's message format, shared with the worker. Taken from the
+// tree rather than from a tagged version: the API and the worker have to
+// publish the same bytes, and a tag would let them differ for the length of
+// a version bump.
 replace git.danvics.com/danvics/soloclef/soloclef_celery => ../soloclef_celery
 
 // The agent loop the chat runs on. A relative replace for the reason
 // soloclef_celery is one: it is a module of its own because more than one
-// tier will run agents, and this tier must build against the copy in this
+// process runs agents, and the API must build against the copy in this
 // repository, not a published one.
 replace git.danvics.com/danvics/soloclef/soloclef_agent => ../soloclef_agent
 
@@ -97,7 +103,7 @@ replace git.danvics.com/danvics/soloclef/soloclef_ingest => ../soloclef_ingest
 // inherited from a dependency, so it is repeated here.
 replace git.danvics.com/danvics/soloclef/soloclef_chunker => ../soloclef_chunker
 
-// The schema: the migrations this tier's queries are generated from, and the
+// The schema: the migrations the API's queries are generated from, and the
 // start-up check that the database is at the version this build was made
 // against (schemaversion). A relative replace for the reason soloclef_celery
 // is one: the check must compare against the migrations in this checkout.
@@ -105,34 +111,39 @@ replace git.danvics.com/danvics/soloclef/soloclef_schema => ../soloclef_schema
 
 // The sandbox client and the artifact saver, shared with the worker's video
 // render. A relative replace for the reason soloclef_celery is one: both
-// tiers must save the same rows and find the same sandboxes.
+// must save the same rows and find the same sandboxes.
 replace git.danvics.com/danvics/soloclef/soloclef_studio => ../soloclef_studio
 
 // The SMTP transport the password-reset mail leaves through
 // (soloclef_mail/mailer/smtp). Only that package and the message type are
-// compiled in: the queue and its Redis client stay out of this tier's build
+// compiled in: the queue and its Redis client stay out of the API's build
 // list (soloclef_mail/AGENTS.md, "Why it is a module").
 replace git.danvics.com/danvics/soloclef/soloclef_mail => ../soloclef_mail
 
 // How a connection's stored credential is sealed, and how a Google Drive
-// grant is kept and renewed: this tier writes a connection's row and the
+// grant is kept and renewed: the API writes a connection's row and the
 // worker's Drive sync reads it. A relative replace for the reason
 // soloclef_celery is one.
 replace git.danvics.com/danvics/soloclef/soloclef_connectors => ../soloclef_connectors
 
 // The chat's tools and the assembly of a turn's agent, shared with the worker,
 // which runs an automation as one headless turn of the same assembly. A
-// relative replace for the reason soloclef_celery is one: both tiers must
+// relative replace for the reason soloclef_celery is one: both must
 // offer the same tools under the same prompt.
 replace git.danvics.com/danvics/soloclef/soloclef_assistant => ../soloclef_assistant
 
 // What a saved automation may say and how a run is created, shared with
 // the worker that runs one. A relative replace for the reason soloclef_celery
-// is one: this tier must refuse at save time what the worker would refuse.
+// is one: the API must refuse at save time what the worker would refuse.
 replace git.danvics.com/danvics/soloclef/soloclef_automations => ../soloclef_automations
 
 // The one notification step (an inbox row, then a push) and the push
-// delivery, shared by the API, the worker and the indexer: every tier that
+// delivery, shared by the API, the worker and the indexer: every process that
 // finishes work for a person notifies through the same code. From this
 // checkout for the reason soloclef_celery is.
 replace git.danvics.com/danvics/soloclef/soloclef_notify => ../soloclef_notify
+
+// Error reports (what a report may carry, and the process's own errors from
+// its log), shared by the API, the worker and the indexer. From this checkout
+// for the reason soloclef_celery is.
+replace git.danvics.com/danvics/soloclef/soloclef_errorreports => ../soloclef_errorreports

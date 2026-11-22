@@ -260,8 +260,8 @@ func (q *Queries) SeedChunk(ctx context.Context, arg SeedChunkParams) (int64, er
 }
 
 const seedJMAPMailbox = `-- name: SeedJMAPMailbox :one
-INSERT INTO jmap_mail_accounts (user_id, label, server_url, username, auth, credentials, can_send)
-VALUES ($1, $2, 'https://mail.e2e.invalid', $3, 'app_password', 'not-a-sealed-secret', true)
+INSERT INTO jmap_mail_accounts (user_id, label, server_url, username, credentials, can_send)
+VALUES ($1, $2, 'https://mail.e2e.invalid', $3, 'not-a-sealed-secret', true)
 ON CONFLICT (user_id, server_url, username) DO UPDATE SET label = EXCLUDED.label
 RETURNING id
 `

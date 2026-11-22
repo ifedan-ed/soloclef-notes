@@ -11,7 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // A connection's models: trying the connection with one of them, listing
@@ -29,9 +29,8 @@ import (
 const maxSwitchedModels = 1000
 
 // noModelVerdict answers a verify of a connection with no model. The test
-// is a chat question, and a question names a model. Saying so is the
-// truth, where the Python route answered "verified" for any provider it
-// had no cheap request for.
+// is a chat question, and a question names a model, so the verdict says so
+// rather than calling an untested connection verified.
 var noModelVerdict = Verdict{
 	Status:  "NO_MODEL",
 	Message: "This connection has no model to try it with. Add a model, then test the connection.",
@@ -213,12 +212,12 @@ func (w writeRequest) models(models []ListedModel) {
 		}
 		items = append(items, item)
 	}
-	rendered, err := pythonjson.Marshal(items)
+	rendered, err := wirejson.Marshal(items)
 	if err != nil {
 		w.failed("could not render the models", err)
 		return
 	}
-	pythonjson.Send(w.response, http.StatusOK, rendered)
+	wirejson.Send(w.response, http.StatusOK, rendered)
 }
 
 // switchModels turns several models of one connection on or off and
@@ -404,10 +403,10 @@ func (r WriteRoutes) updateModel(ctx huma.Context) {
 		request.failed("the model could not be rendered", err)
 		return
 	}
-	rendered, err := pythonjson.Marshal(item)
+	rendered, err := wirejson.Marshal(item)
 	if err != nil {
 		request.failed("could not render the model", err)
 		return
 	}
-	pythonjson.Send(request.response, http.StatusOK, rendered)
+	wirejson.Send(request.response, http.StatusOK, rendered)
 }

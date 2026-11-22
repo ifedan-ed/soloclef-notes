@@ -11,22 +11,17 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Redis has no broker ack, so task_acks_late cannot mean what it means on
-// AMQP. Celery emulates it: a message taken off the list is recorded in an
+// Redis has no broker ack, so a late ack has to be emulated, as kombu's Redis
+// transport does it: a message taken off the list is recorded in an
 // `unacked` hash and scored in an `unacked_index` sorted set, and a worker
 // that scans the index finds entries older than the visibility window and
-// pushes them back on their queue. Acknowledging is deleting the record.
+// pushes them back on their queue. Acknowledging is deleting the record. The
+// key names and value shape are kombu's, so messages already held there are
+// still restored.
 //
-// This worker writes those same two keys, with the same names and the same
-// value shape, so a Python Celery worker on the same queue sees this worker's
-// in-flight messages and can restore them, and this worker can restore a
-// Python worker's. That symmetry is what makes a per-queue cutover reversible.
-//
-// One difference, and it is a fix rather than a divergence: this worker
-// refreshes the score of a message it is still working on (Renew). Celery does
-// not, so on this host — where the window is kombu's one-hour default and
-// task_time_limit is eight hours — a Python worker's own long job can be
-// restored under it and run twice. A refreshed claim cannot be.
+// A worker refreshes the score of a message it is still working on (Renew),
+// which kombu does not, so a job that runs for hours is never restored under
+// itself and run twice.
 type Registry struct {
 	rdb    redis.UniversalClient
 	keys   RegistryKeys
@@ -44,15 +39,14 @@ type RegistryKeys struct {
 	// Mutex serialises the scan for stale claims across workers.
 	Mutex string
 	// Scheduled is the sorted set of messages taken before they were due,
-	// scored by their eta (scheduled.go). It is this worker's and not
-	// kombu's: a Python worker holds such a message in its own memory and
-	// never reads this set, and nothing it does writes to it.
+	// scored by their eta (scheduled.go). It is this worker's own, not part
+	// of kombu's layout.
 	Scheduled string
 }
 
 // CeleryRegistryKeys are the names kombu's Redis transport uses, unprefixed,
-// as this app leaves them (app/celery_app.py sets no broker_transport_options),
-// and the name of the Go workers' own scheduled set beside them.
+// and the name of the workers' own scheduled set beside them. They are wire
+// names: the messages in flight are held under them.
 func CeleryRegistryKeys() RegistryKeys {
 	return RegistryKeys{Unacked: "unacked", Index: "unacked_index", Mutex: "unacked_mutex", Scheduled: "soloclef_scheduled"}
 }
@@ -116,8 +110,8 @@ func (r *Registry) Ack(ctx context.Context, tag string) error {
 
 // Requeue gives a claimed message back without running it, at the producer end
 // of its list so it waits behind everything already queued. This is what a
-// message deferred by a full task class or abandoned at shutdown does, and it
-// matches Celery's reject(requeue=True).
+// message deferred by a full task class or abandoned at shutdown does, like
+// Celery's reject(requeue=True).
 //
 // It reports false when the claim was already gone, which means another worker
 // restored it first: the caller must not then treat the message as its own.
@@ -235,8 +229,8 @@ func (r *Registry) restore(ctx context.Context, tag string, payload []byte, dest
 	return won == 1, nil
 }
 
-// score is a unix timestamp in seconds with a fraction, which is what Python's
-// time() gives kombu and so what a Python worker compares against.
+// score is a unix timestamp in seconds with a fraction, kombu's scoring, so
+// claims already in the index are compared in the same unit.
 func (r *Registry) score(at time.Time) float64 {
 	return float64(at.UnixNano()) / float64(time.Second)
 }

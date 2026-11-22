@@ -171,7 +171,7 @@ func refusal(response *http.Response) error {
 // readPages reads {"pages": [{"number", "markdown"}]} from the stream, one
 // page at a time, straight into the document. Decoding the reply into a
 // struct first would hold every page twice for a moment; a 1,000-page PDF's
-// Markdown is the largest thing this tier ever holds.
+// Markdown is the largest thing this process ever holds.
 func readPages(body io.Reader, limit int64) (parse.Document, error) {
 	limited := &io.LimitedReader{R: body, N: limit + 1}
 	decoder := json.NewDecoder(limited)

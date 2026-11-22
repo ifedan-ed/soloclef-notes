@@ -64,7 +64,7 @@ func jsonPost(path string, body any) *http.Request {
 	return request
 }
 
-// refusalOf is the message of the tier's error envelope.
+// refusalOf is the message of the API's error envelope.
 func refusalOf(t *testing.T, recorder *httptest.ResponseRecorder) string {
 	t.Helper()
 	var envelope struct {

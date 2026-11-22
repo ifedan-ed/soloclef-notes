@@ -21,8 +21,8 @@ func (s Store) Read(ctx context.Context, work func(context.Context, Reading) err
 	return work(ctx, statements{queries: New(s.Pool)})
 }
 
-// Write hands the work one transaction, through the seam every write of this
-// tier uses (internal/database).
+// Write hands the work one transaction, through the seam every write of the
+// API uses (internal/database).
 func (s Store) Write(ctx context.Context, work func(context.Context, Writing) error) error {
 	_, err := database.Write(ctx, s.Pool,
 		func(ctx context.Context, tx pgx.Tx, _ *database.Effects) (struct{}, error) {

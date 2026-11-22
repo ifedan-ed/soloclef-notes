@@ -10,7 +10,7 @@ import (
 // isUnknownTool recognises the SDK's own refusal of a tool it does not hold.
 //
 // Matched on the code and the wording together: the code alone also covers a
-// malformed params object, which the Python server does not answer this way.
+// malformed params object, which must stay a protocol error.
 func isUnknownTool(err error) bool {
 	var refusal *jsonrpc.Error
 	if !errors.As(err, &refusal) {

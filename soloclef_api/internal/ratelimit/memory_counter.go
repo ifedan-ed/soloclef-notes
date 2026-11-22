@@ -6,15 +6,13 @@ import (
 	"time"
 )
 
-// MemoryCounter is SlowAPI's in_memory_fallback: the counter used while the
-// shared one cannot be reached. It counts within this process only, so two
-// replicas falling back at once allow more than one budget — which is also true
-// of the Python tier's workers, and is the price of answering at all while
-// Redis is down.
+// MemoryCounter is the counter used while the shared one cannot be reached.
+// It counts within this process only, so two replicas falling back at once
+// allow more than one budget, which is the price of answering at all while
+// Valkey is down.
 //
-// It mirrors limits.storage.MemoryStorage's fixed window: the count expires
-// lazily on the next read of the same key, and the window starts at the first
-// hit.
+// Its window is fixed, as the shared counter's is: the count expires lazily
+// on the next read of the same key, and the window starts at the first hit.
 type MemoryCounter struct {
 	// Now is overridable for tests only.
 	Now func() time.Time

@@ -455,8 +455,7 @@ func TestTheRestoreWritesForTheOwnerAndQueuesTheReindex(t *testing.T) {
 		t.Fatalf("%d messages were queued", len(held.queued))
 	}
 	queued := held.queued[0]
-	// The indexer's own job, on its own queue: the Python reindex task is
-	// gone.
+	// The indexer's own job, on its own queue.
 	if queued.Task != indexqueue.Task || queued.Queue != indexqueue.Queue || len(queued.Args) != 1 || queued.Args[0] != int64(41) {
 		t.Errorf("queued %s%v on %q", queued.Task, queued.Args, queued.Queue)
 	}

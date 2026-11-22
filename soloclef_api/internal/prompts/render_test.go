@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 func moment(t *testing.T, text string) time.Time {
@@ -46,21 +46,20 @@ func library(t *testing.T) []Prompt {
 	}
 }
 
-// testdata/library.json is the list's expected body. It began as the Python
-// tier's answer for the same rows, less the sharing flag: prompts stopped
-// being shared on 2026-11-13, and no answer names it.
+// testdata/library.json is the list's expected body for these rows. Prompts
+// stopped being shared on 2026-11-13, and no answer names the sharing flag.
 //
 // What it pins that no happy-path test would: the em dash, the curly quotes
 // and the angle brackets going out unescaped; U+2028 raw inside a string; a
-// half-second created_at written `.500000` and a whole one with no fraction,
-// which is pydantic's spelling and not isoformat's; the order of the two
+// half-second created_at written `.500000` and a whole one with no fraction;
+// the order of the two
 // prompts tied on created_at; and no is_public on any prompt.
 func TestTheLibraryIsRenderedAsTheAppsReadIt(t *testing.T) {
 	want, err := os.ReadFile("testdata/library.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := pythonjson.Marshal(BuildList(library(t)))
+	got, err := wirejson.Marshal(BuildList(library(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +70,7 @@ func TestTheLibraryIsRenderedAsTheAppsReadIt(t *testing.T) {
 
 // An account with no prompts is an empty array, not null.
 func TestNoPromptsIsAnEmptyArray(t *testing.T) {
-	body, err := pythonjson.Marshal(BuildList(nil))
+	body, err := wirejson.Marshal(BuildList(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +79,9 @@ func TestNoPromptsIsAnEmptyArray(t *testing.T) {
 	}
 }
 
-// The delete is the one route with no response_model, so its body is
-// Starlette's own json.dumps of `{"success": True}`.
+// The delete answers one key and nothing else.
 func TestTheDeletesAnswerIsOneKey(t *testing.T) {
-	body, err := pythonjson.Marshal(deleted())
+	body, err := wirejson.Marshal(deleted())
 	if err != nil {
 		t.Fatal(err)
 	}

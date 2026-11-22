@@ -4,7 +4,7 @@
 //
 // # Why it is here and not in the worker
 //
-// The worker runs the run; this tier holds the deployment's SMTP client.
+// The worker runs the run; the API holds the deployment's SMTP client.
 // So the run's row is the outbox between them. The worker ends a run with
 // `output.email.status` "pending" and does nothing more. A sender in this
 // process looks for such runs every few seconds, takes one by marking it

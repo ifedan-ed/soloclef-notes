@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// The two pieces of arithmetic in this slice are Python expressions over
-// integers that have no width, written here in int64 without forming any
-// intermediate that could overflow. These tests work each expression out the
-// way Python does -- in math/big -- over the values where an int64 version
-// would go wrong, and compare.
+// The two pieces of arithmetic in this slice are expressions over integers
+// of any width, written here in int64 without forming any intermediate that
+// could overflow. These tests work each expression out exactly -- in
+// math/big -- over the values where a naive int64 version would go wrong,
+// and compare.
 
 var edges = []int64{0, 1, 2, 5, 11, 12, 13, 100, math.MaxInt32, math.MaxInt32 + 1,
 	math.MaxInt64 - 1, math.MaxInt64}
@@ -19,12 +19,12 @@ func TestWindowBoundsAreTheUnboundedExpression(t *testing.T) {
 	// A number past int64, as `chunk_window=99999999999999999999` is.
 	beyond, _ := new(big.Int).SetString("99999999999999999999", 10)
 	type window struct {
-		held   number
-		python *big.Int
+		held  number
+		exact *big.Int
 	}
-	windows := []window{{held: number{beyond: 1}, python: beyond}}
+	windows := []window{{held: number{beyond: 1}, exact: beyond}}
 	for _, value := range edges {
-		windows = append(windows, window{held: number{value: value}, python: big.NewInt(value)})
+		windows = append(windows, window{held: number{value: value}, exact: big.NewInt(value)})
 	}
 	checked := 0
 	for _, total := range edges {
@@ -34,20 +34,20 @@ func TestWindowBoundsAreTheUnboundedExpression(t *testing.T) {
 			// a document may have lost some in between. Both are asked.
 			for _, w := range windows {
 				// start = max(0, cited_idx - chunk_window)
-				wantStart := new(big.Int).Sub(big.NewInt(before), w.python)
+				wantStart := new(big.Int).Sub(big.NewInt(before), w.exact)
 				if wantStart.Sign() < 0 {
 					wantStart.SetInt64(0)
 				}
 				// end = min(total_chunks, cited_idx + chunk_window + 1)
-				wantEnd := new(big.Int).Add(big.NewInt(before), w.python)
+				wantEnd := new(big.Int).Add(big.NewInt(before), w.exact)
 				wantEnd.Add(wantEnd, big.NewInt(1))
 				if wantEnd.Cmp(big.NewInt(total)) > 0 {
 					wantEnd.SetInt64(total)
 				}
 				start, end := windowBounds(total, before, w.held)
 				if big.NewInt(start).Cmp(wantStart) != 0 || big.NewInt(end).Cmp(wantEnd) != 0 {
-					t.Errorf("total %d, before %d, window %s: got [%d, %d), Python works out [%s, %s)",
-						total, before, w.python, start, end, wantStart, wantEnd)
+					t.Errorf("total %d, before %d, window %s: got [%d, %d), exactly it is [%s, %s)",
+						total, before, w.exact, start, end, wantStart, wantEnd)
 				}
 				checked++
 			}

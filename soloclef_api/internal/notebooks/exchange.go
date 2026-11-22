@@ -12,11 +12,11 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pathguard"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/starlettepath"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Routes is the ten routes and what they share.
@@ -55,8 +55,8 @@ func (r Routes) now() time.Time {
 }
 
 // The shapes of path these routes have. Every parameter is declared as a
-// string, because the refusal for an id that is not a whole number is this
-// tier's own 422 envelope, and a schema violation would be answered by Huma
+// string, because the refusal for an id that is not a whole number is the
+// API's own 422 envelope, and a schema violation would be answered by Huma
 // in words of its own.
 type (
 	noPath       struct{}
@@ -69,7 +69,7 @@ type (
 )
 
 // register mounts one route. Every operation is a stream, because every
-// answer of this package is written by hand through internal/pythonjson or
+// answer of this package is written by hand through internal/wirejson or
 // internal/errorenvelope and none is Huma's to serialise.
 func register[P any](api huma.API, r Routes, method, path, id, summary string, serve func(*exchange)) {
 	huma.Register(api, huma.Operation{
@@ -123,16 +123,16 @@ func (r Routes) begin(ctx huma.Context, operation string) *exchange {
 
 // unroutable answers the router's own 404 for a path that should not have
 // matched this route at all -- a parameter holding an escaped slash -- and
-// reports whether it did (internal/starlettepath).
+// reports whether it did (internal/pathguard).
 func (x *exchange) unroutable(names ...string) bool {
 	parameters := make([]string, 0, len(names))
 	for _, name := range names {
 		parameters = append(parameters, x.ctx.Param(name))
 	}
-	if !starlettepath.Unroutable(parameters...) {
+	if !pathguard.Unroutable(parameters...) {
 		return false
 	}
-	starlettepath.WriteRouterNotFound(x.response, x.requestID)
+	pathguard.WriteRouterNotFound(x.response, x.requestID)
 	return true
 }
 
@@ -170,7 +170,7 @@ func (x *exchange) notFound(message string) {
 	x.routes.Errors.Write(x.response, http.StatusNotFound, message, x.requestID)
 }
 
-// fail logs what went wrong and answers the tier's sanitised 500. The cause
+// fail logs what went wrong and answers the API's sanitised 500. The cause
 // is for the log only: an error from Postgres can carry a fragment of a row.
 // The CORS headers are left on the answer, so the web app can read the
 // envelope and show its request id.
@@ -224,24 +224,24 @@ func (x *exchange) found(notebook *Notebook, err error, doing string) bool {
 
 // send writes an answer.
 func (x *exchange) send(status int, value any) {
-	body, err := pythonjson.Marshal(value)
+	body, err := wirejson.Marshal(value)
 	if err != nil {
 		x.fail("could not render the answer", err)
 		return
 	}
-	pythonjson.Send(x.response, status, body)
+	wirejson.Send(x.response, status, body)
 }
 
 // sendCached is send for the two reads of a notebook, which tell the
 // browser to keep no copy.
 func (x *exchange) sendCached(status int, value any) {
-	body, err := pythonjson.Marshal(value)
+	body, err := wirejson.Marshal(value)
 	if err != nil {
 		x.fail("could not render the answer", err)
 		return
 	}
 	x.response.Header().Set("Cache-Control", privateNoStore)
-	pythonjson.Send(x.response, status, body)
+	wirejson.Send(x.response, status, body)
 }
 
 // sendNothing writes the delete's 204: no body, so no Content-Type and no

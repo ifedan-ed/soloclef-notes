@@ -8,9 +8,13 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
 )
 
-// mcpClientHeader is the header the MCP server sets, which is how the Python
-// tier tells its traffic from a script's.
-const mcpClientHeader = "X-SurfSense-Client"
+// clientHeader names the client a request comes from: the MCP server sends
+// "mcp" (soloclef_mcp_go/internal/restclient), which is how its traffic is
+// told from a script's. The phone app sends "app" in the same header
+// (internal/errorrelay.AppHeader). An MCP server built before the header had
+// this name sends the old one, and its traffic is counted as a script's until
+// it is updated; nothing is refused for it.
+const clientHeader = "X-Soloclef-Client"
 
 // Sink takes an event away from the request.
 type Sink interface {
@@ -19,15 +23,14 @@ type Sink interface {
 
 // Middleware records every request whose caller is gated, after the response.
 //
-// It is wrapped *inside* the authentication, as PatApiAnalyticsMiddleware is:
-// a request that never resolved a principal is not recorded, a request the
-// limiter refused never reaches it, and a request forwarded to the Python tier
-// is recorded by that tier instead of twice here.
+// It is wrapped *inside* the authentication: a request that never resolved
+// a principal is not recorded, and a request the limiter refused never
+// reaches it.
 type Middleware struct {
 	Sink Sink
 	// Template gives the route template a request matched, so the recorded
-	// property stays low-cardinality. It falls back to the request's own path,
-	// as the Python middleware does when the route has none.
+	// property stays low-cardinality. It falls back to the request's own path
+	// when no route matched.
 	Template func(*http.Request) string
 }
 
@@ -52,7 +55,7 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 }
 
 func clientLabel(request *http.Request) string {
-	if request.Header.Get(mcpClientHeader) == "mcp" {
+	if request.Header.Get(clientHeader) == "mcp" {
 		return "mcp"
 	}
 	return "pat_script"

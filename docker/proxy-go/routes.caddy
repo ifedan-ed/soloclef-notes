@@ -1,7 +1,7 @@
 # The site's routes, imported inside a site block by ./Caddyfile and by the
 # web e2e stack's (e2e-web-go/Caddyfile). Each upstream is named by its
 # container ({$SOLOCLEF_STACK} is the Compose project), as everywhere in the
-# Go stack.
+# stack.
 #
 # Two kinds of answer: the API's paths go to the Go services, and every
 # other path is the web app, which is static files in this image (/srv,
@@ -101,12 +101,13 @@ route {
 	# a session cookie goes straight to its notebooks. Presence is enough:
 	# the notebooks page asks the API, and an expired session lands on
 	# /login from there. The names are the API's session and refresh
-	# cookies. The page's data files (index.txt and /__next.*.txt) are
-	# answered the same way, so a signed-in click on a link to "/" inside the
-	# app lands there too.
+	# cookies (soloclef_api/internal/config: SessionCookie, RefreshCookie).
+	# The page's data files (index.txt and /__next.*.txt) are answered the
+	# same way, so a signed-in click on a link to "/" inside the app lands
+	# there too.
 	@signedInHome {
 		path / /index.txt /__next.*
-		header_regexp Cookie (^|;\s*)surfsense_(session|refresh)=
+		header_regexp Cookie (^|;\s*)soloclef_(session|refresh)=
 	}
 	redir @signedInHome /dashboard/notebooks 302
 

@@ -16,9 +16,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Routes serves the three routes.
@@ -53,14 +53,14 @@ func checked(rows Rows, settings Settings, transport http.RoundTripper, now func
 	case settings.FrontendURL == "":
 		return errors.New("microsoftmail: Microsoft mail is set up and the website's address (FRONTEND_URL) is not: the callback has nowhere to send the person")
 	case cookiePath(settings.RedirectURI) != CallbackPath:
-		return errors.New("microsoftmail: MICROSOFT_MAIL_REDIRECT_URI must end in " + CallbackPath + ", the callback this tier serves")
+		return errors.New("microsoftmail: MICROSOFT_MAIL_REDIRECT_URI must end in " + CallbackPath + ", the callback the API serves")
 	}
 	return nil
 }
 
 // NewRoutes checks the parts and builds the routes. transport is the
 // process's. A deployment that has not set Microsoft mail up is not an
-// error: its routes say so. One that has must have registered this tier's
+// error: its routes say so. One that has must have registered the API's
 // callback, because the cookie is scoped to that path.
 func NewRoutes(rows Rows, settings Settings, transport http.RoundTripper, now func() time.Time,
 	envelope errorenvelope.Writer, logger *slog.Logger) (Routes, error) {
@@ -137,7 +137,7 @@ func (r Routes) send(c call, status int, body any) {
 		r.failed(c, "could not render the response", err)
 		return
 	}
-	pythonjson.Send(c.response, status, rendered)
+	wirejson.Send(c.response, status, rendered)
 }
 
 // availability is open to the account's API keys too: it says one thing

@@ -29,8 +29,9 @@
 //     from the chunk routes, the status poll, the counts and the title
 //     search carries the CORS headers, and a 500 from the version routes
 //     carries none (failure.go).
-//   - The three reads take their query string as starlette_query.go reads
-//     it, and the status poll writes a query value back into its 400.
+//   - The status poll and the title search take their query string as
+//     raw_query.go reads it, and the status poll writes a query value back
+//     into its 400.
 //   - The title search's threshold is compared in double precision, which
 //     decides whether a title exactly three tenths alike is found
 //     (queries.sql).
@@ -49,11 +50,11 @@
 //
 // # Why a citation is read from /chunks
 //
-// The Python tier's citation path, `/documents/by-chunk/{chunk_id}`,
-// overlaps `/documents/{document_id}/chunks` and `…/versions`: Go's ServeMux
-// refuses two patterns neither of which is more specific, so it could not
-// be mounted at all. A citation names a chunk, so its path is
-// `/chunks/{chunk_id}/document` and no pattern overlaps another.
+// A path such as `/documents/by-chunk/{chunk_id}` would overlap
+// `/documents/{document_id}/chunks` and `…/versions`: Go's ServeMux refuses
+// two patterns neither of which is more specific. A citation names a chunk,
+// so its path is `/chunks/{chunk_id}/document` and no pattern overlaps
+// another.
 package documents
 
 // The paths.
@@ -76,8 +77,9 @@ const (
 	chunkAbsentSuffix = " not found"
 )
 
-// Query(0, ge=0), Query(20, ge=1, le=100) and Query(5, ge=0): the defaults
-// and the bounds FastAPI enforces before either chunk route runs.
+// The chunk routes' defaults and bounds: `page` from 0, `page_size` from 1
+// to 100 (default 20), `chunk_window` from 0 (default 5), checked before
+// either route reads anything.
 const (
 	defaultChunkWindow = 5
 	defaultPage        = 0
@@ -86,7 +88,6 @@ const (
 	largestPageSize    = 100
 )
 
-// pydantic's message for a number above `le`. Its counterpart for `ge` is
-// internal/requestbody.AtLeast; there was no route with an upper bound on a
-// parameter until this one.
+// The message for a number above its bound. Its counterpart for a lower
+// bound is internal/requestbody.AtLeast.
 const atMostOneHundred = "Input should be less than or equal to 100"

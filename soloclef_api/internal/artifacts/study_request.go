@@ -7,8 +7,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // This file reads the body of a study-state write.
@@ -23,13 +23,12 @@ import (
 //	POST  quiz-retake         {"generation": 2, "mode": "all" | "missed"}
 //
 // They are read strictly: a number is a JSON integer and nothing that could
-// be coerced into one. internal/requestbody's readers follow pydantic's lax
-// rules (`"3"`, `3.0` and `true` are all 3 there), which exist to forgive
-// form posts; a card index is not typed into a form, and a client that sends
-// `"3"` has a bug it should hear about.
+// be coerced into one. internal/requestbody's readers are lax (`"3"`, `3.0`
+// and `true` are all 3 there), which exists to forgive form posts; a card
+// index is not typed into a form, and a client that sends `"3"` has a bug it
+// should hear about.
 //
-// A key the route does not know is ignored. The Python models refused one,
-// which protected nothing and meant the web app could never add a field
+// A key the route does not know is ignored, so the web app can add a field
 // without the server being deployed first.
 
 // What a field is refused with.
@@ -46,7 +45,7 @@ const (
 // adds nothing, because the one failure that matters -- the body itself --
 // is already on the list.
 type studyBody struct {
-	fields   *pythonjson.Object
+	fields   *wirejson.Object
 	failures *[]errorenvelope.Failure
 }
 
@@ -100,7 +99,7 @@ func (b studyBody) integer(name string, minimum, maximum int64) int64 {
 // integerAt judges one value at one location: a field's own name, or a
 // field and an index for an item of a list.
 func (b studyBody) integerAt(value any, minimum, maximum int64, path ...string) int64 {
-	digits, isInteger := value.(pythonjson.RawInt)
+	digits, isInteger := value.(wirejson.RawInt)
 	if !isInteger {
 		b.reject(notAWholeNumber, path...)
 		return 0

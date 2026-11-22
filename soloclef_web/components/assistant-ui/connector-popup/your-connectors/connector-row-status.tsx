@@ -4,8 +4,8 @@ import { TriangleAlert } from "lucide-react";
 import type { FC } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import type { ConnectorRow } from "../hooks/use-connector-rows";
 import { ENABLED_LABEL } from "../enablement/enabled-switch";
+import type { ConnectorRow } from "../hooks/use-connector-rows";
 
 const quiet = "ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground";
 

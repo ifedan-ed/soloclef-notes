@@ -14,7 +14,7 @@ import { expect, test, uniqueName } from "./fixtures";
  * whether the recipient was mailed before cannot reach it: that is the
  * unusual point the card asks to be ticked, which the screenshots show.
  * Nothing here presses Send; the send itself is the guard's, tested
- * against a real Postgres and a real Stalwart in soloclef_assistant.
+ * against a real Postgres and a real JMAP server in soloclef_assistant.
  *
  * Every test signs in as the same account, so each finds its own draft by
  * a run-unique subject and never assumes the list holds only it.

@@ -12,7 +12,7 @@ type ConsumerSource interface {
 }
 
 // Consumer exposes a consumer's snapshot. Depth and wait come first because
-// they are the two numbers the tier was built to be able to say: a queue with
+// they are the two numbers that matter most: a queue with
 // work on it and nobody taking it, and how long a message sat before it was.
 func Consumer(source ConsumerSource) Collector {
 	return collectorFunc(func(ctx context.Context, into *Writer) error {

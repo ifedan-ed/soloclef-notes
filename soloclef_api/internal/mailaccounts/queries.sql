@@ -73,3 +73,24 @@ WHERE c.user_id = sqlc.arg(user_id)
   AND jsonb_typeof(c.config -> 'accounts') = 'array'
   AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.config -> 'accounts') AS held(record)
               WHERE held.record ->> 'id' = sqlc.arg(account_id)::text);
+
+-- name: RecordMailboxTest :execrows
+-- Writes one mailbox's last test into its record, inside the statement as
+-- the add and the removal do, keeping every other record and the order.
+-- `result` is merged over the record after its last_test_error is taken
+-- out: last_tested_at always, last_test_error only for a failure, so a
+-- pass clears the previous failure. 0 rows is "not found".
+UPDATE search_source_connectors c
+SET config = jsonb_set(c.config, '{accounts}',
+        (SELECT jsonb_agg(CASE WHEN entry.record ->> 'id' = sqlc.arg(account_id)::text
+                               THEN (entry.record - 'last_test_error') || sqlc.arg(result)::jsonb
+                               ELSE entry.record END
+                          ORDER BY entry.position)
+         FROM jsonb_array_elements(c.config -> 'accounts') WITH ORDINALITY AS entry(record, position)),
+        true),
+    updated_at = now()
+WHERE c.user_id = sqlc.arg(user_id)
+  AND c.connector_type = 'EMAIL_IMAP_CONNECTOR'
+  AND jsonb_typeof(c.config -> 'accounts') = 'array'
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.config -> 'accounts') AS held(record)
+              WHERE held.record ->> 'id' = sqlc.arg(account_id)::text);

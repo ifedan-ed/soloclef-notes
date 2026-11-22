@@ -12,12 +12,12 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// UpdateRoute serves PUT /api/v1/prompts/{prompt_id} (update_prompt).
+// UpdateRoute serves PUT /api/v1/prompts/{prompt_id}.
 type UpdateRoute struct {
 	Pool   *pgxpool.Pool
 	Errors errorenvelope.Writer
@@ -50,15 +50,14 @@ func (r UpdateRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	// The dependency before the parameters, as create_prompt's is.
+	// The dependency before the parameters, as on the create.
 	caller, ok := requireSession(ctx, r.Errors, r.Logger, response, requestID, updateUnserved)
 	if !ok {
 		return
 	}
 
 	// The path's failure and the body's are reported together, the path's
-	// first: FastAPI validates a route's path parameters before its body and
-	// raises one RequestValidationError carrying both.
+	// first, in one 422.
 	id, pathFailure, rangeErr := promptID(ctx)
 	failures := make([]errorenvelope.Failure, 0, 1+len(bodyFailures))
 	if pathFailure != nil {
@@ -107,12 +106,12 @@ func (r UpdateRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(Build(result.prompt))
+	body, err := wirejson.Marshal(Build(result.prompt))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the prompt", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r UpdateRoute) fail(ctx huma.Context, response http.ResponseWriter,

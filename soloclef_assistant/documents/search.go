@@ -8,13 +8,11 @@
 // grouped under their documents, and each passage shown to the model is
 // given a number in the thread's citation registry.
 //
-// # What this does better than the search it replaces
+// # Design
 //
-//   - The model calls it directly. It used to hand the question to a
-//     specialist that searched and wrote a summary, and then answer from
-//     the summary: two extra model calls, and the writer never saw the
-//     passages it was citing.
-//   - The two legs run at the same time. They ran one after the other.
+//   - The model calls it directly and reads the passages it cites, rather
+//     than a summary a specialist wrote of them.
+//   - The two legs (keyword and vector) run at the same time.
 //   - Every chunk id the vector store returns is read back under the
 //     account filter before any of its text is used, so a vector store
 //     that answered about another account (a bad filter, a rebuilt
@@ -26,8 +24,8 @@
 //     agent of the run shares: a label is never renumbered.
 //   - A notebook chat's limit (Scope.Limited) is applied at the query, to
 //     both legs and again when the chunks are read back, and a mention
-//     outside the notebook is said to be outside it. It used to be answered
-//     from the whole notebook as if those were the documents mentioned.
+//     outside the notebook is said to be outside it, never answered from the
+//     whole notebook as if those were the documents mentioned.
 package documents
 
 import (
@@ -293,9 +291,8 @@ func (s *Searcher) SearchScoped(ctx context.Context, userID, query string, scope
 			if scope.mentions() {
 				// A mention narrows the limit and can never widen it. One
 				// that names nothing inside the limit finds nothing, and is
-				// said to: the search this replaces fell back to the whole
-				// notebook, answering about documents the person did not
-				// point at as if it had searched the ones they did.
+				// said to, rather than falling back to the whole notebook and
+				// answering about documents the person did not point at.
 				if documentIDs = within(documentIDs, limit); len(documentIDs) == 0 {
 					return nil, OutsideLimit, nil
 				}

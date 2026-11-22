@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/rendering"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/restclient"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/tooldefinition"
@@ -113,8 +113,8 @@ func readDefinitions(client *restclient.Client) []tooldefinition.Definition {
 
 func searchKnowledgeBase(ctx context.Context, client *restclient.Client, arguments toolschema.Arguments) (string, error) {
 	topK := arguments.Number("top_k")
-	// Clamped again on the way out, as the Python original clamps it: the
-	// schema already bounds it, and this is the value the backend is asked for.
+	// Clamped again on the way out: the schema already bounds it, but this is
+	// the value the backend is asked for, so it is bounded here too.
 	if topK < 1 {
 		topK = 1
 	}
@@ -124,18 +124,18 @@ func searchKnowledgeBase(ctx context.Context, client *restclient.Client, argumen
 	reply, err := client.Do(ctx, restclient.Call{
 		Method: "POST",
 		Path:   "/documents/search-semantic",
-		JSONBody: pythonjson.NewObject(
-			pythonjson.Field("query", pythonjson.Str(arguments.Text("query"))),
-			pythonjson.Field("top_k", pythonjson.Num(topK)),
-			pythonjson.Field("document_types", pythonjson.Strings(arguments.TextList("document_types"))),
+		JSONBody: orderedjson.NewObject(
+			orderedjson.Field("query", orderedjson.Str(arguments.Text("query"))),
+			orderedjson.Field("top_k", orderedjson.Num(topK)),
+			orderedjson.Field("document_types", orderedjson.Strings(arguments.TextList("document_types"))),
 		),
 	})
 	if err != nil {
 		return "", err
 	}
-	items := pythonjson.Members(reply, "items")
+	items := orderedjson.Members(reply, "items")
 	if rendering.Chosen(arguments) == rendering.JSON {
-		return rendering.ToJSON(pythonjson.Value{Kind: pythonjson.Array, Array: items}), nil
+		return rendering.ToJSON(orderedjson.Value{Kind: orderedjson.Array, Array: items}), nil
 	}
 	return renderSearch(arguments.Text("query"), items), nil
 }
@@ -184,10 +184,10 @@ func getDocument(ctx context.Context, client *restclient.Client,
 	if err != nil {
 		return "", err
 	}
-	return rendering.Clip(pythonjson.PythonText(concept), rendering.DefaultClipChars), nil
+	return rendering.Clip(orderedjson.Display(concept), rendering.DefaultClipChars), nil
 }
 
-func renderSearch(query string, items []pythonjson.Value) string {
+func renderSearch(query string, items []orderedjson.Value) string {
 	if len(items) == 0 {
 		return fmt.Sprintf("No matches for \"%s\".", query)
 	}
@@ -199,20 +199,20 @@ func renderSearch(query string, items []pythonjson.Value) string {
 		// meaning with one by keywords, and has no score that means
 		// anything on its own, so none is printed.
 		text.Line("## %s (id %s) — rank %s",
-			pythonjson.Text(hit, "title", "Untitled"),
-			pythonjson.Text(hit, "document_id", "None"),
-			pythonjson.Text(hit, "rank", "None"))
-		for _, chunk := range pythonjson.Members(hit, "chunks") {
+			orderedjson.Text(hit, "title", "Untitled"),
+			orderedjson.Text(hit, "document_id", "None"),
+			orderedjson.Text(hit, "rank", "None"))
+		for _, chunk := range orderedjson.Members(hit, "chunks") {
 			text.Line("> %s", rendering.Clip(
-				strings.TrimSpace(pythonjson.Text(chunk, "content", "")), 500))
+				strings.TrimSpace(orderedjson.Text(chunk, "content", "")), 500))
 		}
 		text.Raw("")
 	}
 	return text.Trimmed()
 }
 
-func renderDocumentList(reply pythonjson.Value) string {
-	items := pythonjson.Members(reply, "items")
+func renderDocumentList(reply orderedjson.Value) string {
+	items := orderedjson.Members(reply, "items")
 	if len(items) == 0 {
 		return "No documents found."
 	}
@@ -221,15 +221,15 @@ func renderDocumentList(reply pythonjson.Value) string {
 	text.Raw("")
 	for _, document := range items {
 		text.Line("- **%s** (id %s) · %s · updated %s",
-			pythonjson.Text(document, "title", "Untitled"),
-			pythonjson.Text(document, "id", "None"),
-			pythonjson.Text(document, "document_type", "None"),
-			pythonjson.Text(document, "updated_at", "None"))
+			orderedjson.Text(document, "title", "Untitled"),
+			orderedjson.Text(document, "id", "None"),
+			orderedjson.Text(document, "document_type", "None"),
+			orderedjson.Text(document, "updated_at", "None"))
 	}
-	total := pythonjson.Text(reply, "total", fmt.Sprintf("%d", len(items)))
-	page := pythonjson.Text(reply, "page", "0")
+	total := orderedjson.Text(reply, "total", fmt.Sprintf("%d", len(items)))
+	page := orderedjson.Text(reply, "page", "0")
 	suffix := "_"
-	if hasMore, ok := reply.Lookup("has_more"); ok && pythonjson.Truthy(hasMore) {
+	if hasMore, ok := reply.Lookup("has_more"); ok && orderedjson.Truthy(hasMore) {
 		suffix = " · more available_"
 	}
 	text.Raw("")

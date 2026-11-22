@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The answers below are CPython's, read out of the backend container:
+// The answers below are CPython's, read out of CPython itself:
 //
 //	python -c "print([hex(c) for c in range(0x3001) if chr(c).isspace()])"
 //	python -c "print([hex(c) for c in range(0x3001) if len(('a'+chr(c)+'b').splitlines())>1])"

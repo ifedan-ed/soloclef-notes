@@ -1,15 +1,12 @@
-// Command worker is the Go worker tier: it consumes the background queues
-// it is given and runs each job's body here, as Go (internal/jobs says
-// which), keeps the schedule if it is asked to, and serves what it knows
-// about itself to Prometheus. Nothing about it is discovered — the queues,
-// the limits, every address and model, and whether this process schedules
-// at all are configuration, and a worker given no queues consumes nothing.
+// Command worker is the worker: it consumes the background queues it is
+// given and runs each job's body (internal/jobs says which), and serves what
+// it knows about itself to Prometheus. Nothing about it is discovered — the
+// queues, the limits, every address and model are configuration, and a
+// worker given no queues consumes nothing.
 //
-// It runs no Python. Every job body that used to be a Python process (the
-// podcast, the notebook naming, the folder deletion, the account erasure)
-// is Go now, keyed by the account that owns the rows, and so is the video
-// (internal/videojob). The beat schedules nothing; the periodic pieces of
-// work, republishing queued jobs whose message was lost
+// Every job is keyed by the account that owns the rows it touches. There is
+// no scheduler process; the periodic pieces of work, republishing queued
+// jobs whose message was lost
 // (internal/jobreconcile), syncing the Google Drive connections that are
 // due (internal/drivesync) and telling iPhones on an older app about a new
 // App Store version (internal/appupdate), are each a message that schedules
@@ -27,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/automationtriggers"
+	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/errorreporting"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -40,7 +38,6 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_filestore"
 
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/appupdate"
-	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/beat"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/broker"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/drivesync"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/jobreconcile"
@@ -50,8 +47,19 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	// The log first, so every line after it, the last one included, is a
+	// report while error reports are on (internal/errorreporting).
+	reporter, err := errorreporting.Start(os.Getenv, "SOLOCLEF_WORKER_", "worker")
+	if err != nil {
 		slog.Error("the worker stopped", "error", err)
+		os.Exit(1)
+	}
+	err = run()
+	if err != nil {
+		slog.Error("the worker stopped", "error", err)
+	}
+	reporter.Flush()
+	if err != nil {
 		os.Exit(1)
 	}
 }
@@ -84,17 +92,8 @@ func run() error {
 		collectors = append(collectors, metrics.Consumer(consumer))
 	}
 
-	scheduler, err := scheduling(rdb)
-	if err != nil {
-		return err
-	}
-	if scheduler != nil {
-		services = append(services, process.Service{Name: "beat", Run: scheduler.Run})
-		collectors = append(collectors, metrics.Beat(scheduler))
-	}
-
-	// A process that neither consumes nor schedules was started with no
-	// configuration: the safe default, made loud rather than idling.
+	// A process that consumes nothing was started with no configuration: the
+	// safe default, made loud rather than idling.
 	if len(services) == 0 {
 		return broker.ErrNoQueues
 	}
@@ -219,31 +218,4 @@ func consumption(ctx context.Context, rdb redis.UniversalClient) (*broker.Consum
 		"speech", settings.Speech.Model, "file_storage", files.Configured(),
 		"shutdown_grace", cfg.ShutdownGrace)
 	return consumer, closeAll, nil
-}
-
-// scheduling builds the beat, or nothing when this process was not asked
-// to schedule — which is the default, because two schedulers run every
-// scheduled task twice.
-func scheduling(rdb redis.UniversalClient) (*beat.Beat, error) {
-	if !beat.Enabled(os.Getenv) {
-		return nil, nil
-	}
-	cfg, err := beat.LoadConfig(os.Getenv)
-	if err != nil {
-		return nil, err
-	}
-	scheduler, err := beat.New(rdb, cfg)
-	if errors.Is(err, beat.ErrNoSchedule) {
-		return nil, fmt.Errorf("%s is on, and the Go stack has nothing to schedule (internal/beat/schedule.go says why each Python entry is gone): set it off: %w", beat.EnvEnabled, err)
-	}
-	if err != nil {
-		return nil, err
-	}
-	slog.Info("this worker will also schedule",
-		"beat", cfg.Name,
-		"entries", len(cfg.Entries),
-		"lease", cfg.KeyPrefix+":lease",
-		"lease_ttl", cfg.LeaseTTL,
-		"poll_interval", cfg.PollInterval)
-	return scheduler, nil
 }

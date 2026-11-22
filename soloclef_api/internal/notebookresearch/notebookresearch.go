@@ -23,10 +23,9 @@
 // The page reader is the chat's too (soloclef_assistant/pagereader): it connects
 // only to public addresses, on every redirect.
 //
-// Google Scholar is not searched by this tier. It has no API; the Python
-// tier scraped it through a captcha solver that has not been ported, so it
-// is reported as not available here and a search that names it is told so,
-// by name. No other source stands in for it.
+// Google Scholar is not searched: it has no API, so it is reported as not
+// available here and a search that names it is told so, by name. No other
+// source stands in for it.
 //
 // # Importing
 //
@@ -40,19 +39,18 @@
 // (originals.go): with the parser the import named in `parser`, else the
 // local one. An arXiv paper is read from its PDF.
 //
-// # What it does better than the Python
+// # How it behaves
 //
 //   - Every statement names the owner. A document found again by its
 //     address or its paper ids is looked for among the caller's documents
-//     only; the Python looked across a workspace.
+//     only.
 //   - The import is one transaction with a unique identity per account, so
-//     two imports of one page racing each other make one document, without
-//     the savepoint-and-look-again the Python needed.
+//     two imports of one page racing each other make one document.
 //   - A page that could not be read says so: the document records
 //     `fetched: false` and why, in words, beside the title and snippet it
-//     falls back to. The Python recorded only that it had not been read.
+//     falls back to.
 //   - An import whose read never ran (the server stopped) is read by
-//     importing it again; under the Python it stayed pending for good.
+//     importing it again, so it never stays pending for good.
 //   - A pasted address is checked by the reader that connects to it, at
 //     connection time and on each redirect, instead of by a DNS lookup
 //     before the job was queued, which a redirect or a second lookup could
@@ -127,6 +125,15 @@ type PageReader interface {
 	// Keep reads one address; a PDF there is handed to keep to store, at
 	// most maxBytes of it. An import's read is made with it.
 	Keep(ctx context.Context, address string, maxBytes int64, keep pagereader.Keeper) pagereader.Page
+}
+
+// Browser reads pages in a browser that runs their JavaScript
+// (*browserbase.Reader), for the pages the crawler finds drawn by script,
+// with the Browserbase account the deployment's key mode gives the person:
+// the server's, or their own (and none when they connected none).
+type Browser interface {
+	Available(ctx context.Context, userID string) (bool, error)
+	Read(ctx context.Context, userID string, addresses []string) ([]pagereader.Page, error)
 }
 
 // Indexing queues a document's indexing job (indexqueue.Indexing).

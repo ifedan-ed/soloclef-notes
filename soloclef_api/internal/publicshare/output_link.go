@@ -19,7 +19,7 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // This file makes the public link to one Studio output: a frozen copy of
@@ -42,8 +42,8 @@ const maxLinkBody = 4 << 10
 // artifact: there is nothing to freeze yet.
 var errOutputUnfinished = errors.New("publicshare: the output has no finished artifact")
 
-// The frozen copy, in the shape the page reads (page.go). Links made by
-// the Python tier have the same shape.
+// The frozen copy, in the shape the page reads (page.go). Stored links
+// keep this shape, so changing it means reading both.
 type (
 	outputCopy struct {
 		Kind        string       `json:"kind"`
@@ -186,7 +186,7 @@ func (r Routes) shareOutput(x *exchange) {
 			// No row is an output that is only its text, such as a report.
 			return createdLink{}, err
 		}
-		data, err := json.Marshal(outputCopy{Kind: "output", Title: output.Title, SnapshotAt: pythonjson.ISOFormat(now),
+		data, err := json.Marshal(outputCopy{Kind: "output", Title: output.Title, SnapshotAt: wirejson.DateTimeOffset(now),
 			Output: shared, ArtifactIDs: []int64{*output.ArtifactID}})
 		if err != nil {
 			return createdLink{}, err
@@ -216,7 +216,7 @@ func (r Routes) shareOutput(x *exchange) {
 func (r Routes) created(id int64, token string, expiresAt *time.Time, isNew bool) createdLink {
 	link := createdLink{SnapshotID: id, ShareToken: token, PublicURL: r.publicURL(token), IsNew: isNew}
 	if expiresAt != nil {
-		at := pythonjson.PydanticDateTime(*expiresAt)
+		at := wirejson.DateTimeZ(*expiresAt)
 		link.ExpiresAt = &at
 	}
 	return link

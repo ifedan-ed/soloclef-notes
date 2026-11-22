@@ -3,8 +3,8 @@
 // A tool is written once as a name, a title, a description, a policy hint, a
 // parameter signature and a handler over bound arguments. This package publishes
 // that as the SDK's tool and wraps the handler so that a refused argument or a
-// failed call reaches the model as the same text result the Python server sends,
-// rather than as a protocol error the client reports in its own words.
+// failed call reaches the model as an errored text result it can read and act
+// on, rather than as a protocol error the client reports in its own words.
 package tooldefinition
 
 import (

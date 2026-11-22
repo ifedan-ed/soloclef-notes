@@ -17,11 +17,11 @@ var accountKeys = []string{"selected_files", "selected_folders", "folder_tokens"
 // storedGrant is a row's config after a (re)connect: the new grant, with
 // what the row held kept beside it.
 //
-// The grant's fields are the ones the Python tier stored (the Google
-// library's own credential JSON), with the two tokens and the client
-// secret sealed and `_token_encrypted` saying so. Both tiers, the removal
-// that revokes a grant (internal/connectionrevocation) and the worker that
-// reads picked files all read that one shape.
+// The grant's fields are Google's own credential JSON, the shape every
+// stored Drive row already has, with the two tokens and the client secret
+// sealed and `_token_encrypted` saying so. The removal that revokes a grant
+// (internal/connectionrevocation) and the worker that reads picked files
+// both read that one shape.
 func storedGrant(previous []byte, granted grant, email string, settings Settings, now time.Time) ([]byte, error) {
 	kept := map[string]json.RawMessage{}
 	if len(previous) > 0 {

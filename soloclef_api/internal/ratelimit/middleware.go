@@ -8,16 +8,14 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 )
 
-// Middleware counts each request before the route sees it, as SlowAPIMiddleware
-// does: it sits outside the authentication, so an unauthenticated request counts
+// Middleware counts each request before the route sees it: it sits outside
+// the authentication, so an unauthenticated request counts
 // and is refused with the same 429 as any other.
 type Middleware struct {
 	Counter Counter
 	Limit   Limit
-	// Covers reports whether this request is one the Python tier's limiter
-	// would have counted. It exempts what that limiter exempts: a request no
-	// route matches is not counted there, because the limiter has no endpoint
-	// to count it against.
+	// Covers reports whether this request is counted: a request no route
+	// matches is not, because there is no endpoint to count it against.
 	Covers func(*http.Request) bool
 	Errors errorenvelope.Writer
 	Logger *slog.Logger
@@ -34,8 +32,8 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 
 		count, err := m.Counter.Hit(request.Context(), Key(m.Limit, client, path), m.Limit.Window, 1)
 		if err != nil {
-			// Neither counter answered. The Python tier does not swallow that
-			// either: the exception leaves the limiter and becomes a 500.
+			// Neither counter answered. That is not swallowed: a request the
+			// limiter cannot count is a 500, never an uncounted pass.
 			m.Logger.ErrorContext(request.Context(), "the request could not be counted",
 				slog.String("request_id", requestcontext.IDFrom(request)),
 				slog.String("error", err.Error()))
@@ -54,9 +52,8 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 	})
 }
 
-// CoveringRoutes builds Middleware.Covers from the method-and-path patterns this
-// tier serves, so a request the tier does not answer is not counted — which is
-// what the Python tier's limiter does with a request none of its routes match.
+// CoveringRoutes builds Middleware.Covers from the method-and-path patterns the
+// API serves, so a request the API does not answer is not counted.
 func CoveringRoutes(patterns ...string) func(*http.Request) bool {
 	routes := http.NewServeMux()
 	for _, pattern := range patterns {

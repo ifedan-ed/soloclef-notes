@@ -53,14 +53,13 @@
 // by field, for the fields the undo would write. A note edited since its
 // creation is not deleted by undoing the creation; a document renamed since
 // it was moved is still moved back, because the move did not touch its
-// title. A refusal is one sentence that says what changed. The Python undo
-// wrote the snapshot over whatever was there.
+// title. A refusal is one sentence that says what changed; a snapshot is
+// never written over whatever is there.
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - The record and the change are one transaction. The Python wrote the
-//     log row in one middleware and the revision in another, at the end of
-//     the turn, best-effort for everything but deletes.
+//   - The record and the change are one transaction: no change is made
+//     without its record, and no record without its change.
 //   - Every statement names the owner, the undo routes included: an action is
 //     found by its id, its thread and its account together.
 //   - A note's passages are not copied into the revision. An undo puts the

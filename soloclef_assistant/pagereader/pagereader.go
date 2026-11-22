@@ -20,34 +20,29 @@
 // Every limit is a named setting the caller passes. Nothing here has a
 // default, falls back to another way of fetching, or retries.
 //
-// # What this does better than the Python reader it replaces
+// # Design
 //
-//   - The model reads the page itself. The page reader was a specialist
-//     agent wrapped round one tool: a model call to delegate, one to fetch,
-//     one to summarise, and the summary was what the answer was built on.
-//   - Each page is its own cited source, by its address. A crawl used to be
-//     one "run" with one number, whichever of its pages a claim came from.
-//   - The egress guard is the dial function. Python checked the address,
-//     then let the fetcher resolve the name again, and had to put a SOCKS
-//     proxy on loopback in front of every fetch to close that gap. Here the
-//     only code that can open a connection is the code that checks, so
-//     there is no gap to close, and no proxy setting that turns it off.
-//   - The size limit is enforced while reading. The static fetcher
-//     buffered a whole body before anything looked at its length, and a
-//     4 MB page was parsed in full to keep 600 characters.
+//   - The model reads the page itself, not a summary of it written by a
+//     second model call.
+//   - Each page is its own cited source, by its address, so a claim cites
+//     the page it came from, not the crawl.
+//   - The egress guard is the dial function. The only code that can open a
+//     connection is the code that checks the address it connects to, so a
+//     name cannot be resolved once for the check and again for the fetch,
+//     and there is no proxy setting that turns the guard off.
+//   - The size limit is enforced while reading, so a huge body is never
+//     buffered or parsed in full.
 //   - One budget of characters for the whole call, shared between its
 //     pages, so what a call adds to the conversation is bounded whatever
-//     the number of pages. The old limit was 50,000 characters for each of
-//     up to 20 pages.
-//   - Extraction keeps what the page shows. The old extractor scored
-//     blocks and dropped pricing grids and tables, and a repair pass keyed
-//     on currency signs tried to notice. Here only what the markup itself
-//     marks as furniture is removed; see extract.
+//     the number of pages.
+//   - Extraction keeps what the page shows. Blocks are not scored and
+//     dropped (which loses pricing grids and tables); only what the markup
+//     itself marks as furniture is removed; see extract.
 //   - Text the page hides (hidden, aria-hidden, display:none) is not
 //     passed to the model: the person approving the call cannot see it,
 //     and it is where instructions aimed at a model are put.
-//   - The card exists. The Python card was registered under two tool names
-//     that no longer exist, so the page reader's result showed as a length.
+//   - The result has a card of its own (card.go), so the page shows what
+//     was read, not a length.
 //
 // # What it does not do
 //
@@ -55,11 +50,12 @@
 // (pdf.go): its text, through the parse service, for the chat; stored as a
 // document's original file, for an import (Keep).
 //
-// It does not run JavaScript. The Python reader fell back to a headless
-// browser, and then to a stealth browser with a captcha solver, for pages
-// drawn by script or behind a bot wall. A page with scripts and no text is
-// reported as exactly that, in words, and is never passed off as read. It
-// reads the addresses it is given and does not follow links from them.
+// It does not run JavaScript. A page with scripts and no text is reported
+// as exactly that, in words, and is never passed off as read. A deployment
+// that switches on a cloud browser (pagereader/browserbase) offers a second
+// tool, BrowserToolName, which renders such a page and hands its HTML back
+// here (Rendered), so both tools extract, cut and cite a page the same way.
+// It reads the addresses it is given and does not follow links from them.
 package pagereader
 
 import (
@@ -86,9 +82,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/cite"
 )
 
-// ToolName is what the model calls the page reader. It is the name the
-// Python chat's page reader has, so prompts and saved threads that mention
-// it still mean this tool.
+// ToolName is what the model calls the page reader. Saved threads and the
+// page's card registry use this name, so it stays.
 const ToolName = "web_crawl"
 
 // Settings are the reader's limits. Every one is required: New refuses a
@@ -326,6 +321,10 @@ type Page struct {
 	Notes []string
 	// PDF says the address is a PDF, read or not.
 	PDF bool
+	// Scripted says the page carries scripts and has no text, or next to
+	// none, of its own: a browser would likely show more than was read.
+	// A caller with a browser reader (BrowserToolName) may read it there.
+	Scripted bool
 }
 
 // Read fetches the pages at the given addresses, all at once, and returns

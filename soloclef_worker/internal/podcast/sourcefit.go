@@ -7,8 +7,7 @@ import (
 )
 
 // The source as each drafting call sees it: whole when it fits, otherwise
-// condensed by section (app/deliverables/video/source_budget.py, which the
-// podcast shares with the video). Every section keeps its heading, its
+// condensed by section, as the video's source is. Every section keeps its heading, its
 // opening text, its list items and its tables, and longer passages are
 // shortened, rather than the tail being cut off: a transcript that saw only
 // the first third of a paper filled the rest from the model's own
@@ -17,8 +16,8 @@ import (
 // sourceBudgetRunes is how much source one call is given: 30,000 tokens at
 // a conservative three characters a token. The source travels with the
 // outline call and with every segment call, so it is capped lower than a
-// video's. The Python tier also lowered it for a model with a window under
-// 75,000 tokens; every chat model this deployment offers has a larger one.
+// video's. It is not lowered for small-window models: every chat model this
+// deployment offers has a window over 75,000 tokens.
 const sourceBudgetRunes = 30_000 * 3
 
 // condensedNote tells the model the material was shortened.
@@ -69,7 +68,7 @@ var (
 )
 
 // fitSource is the whole text when it fits, otherwise a condensation.
-// Lengths are in runes, as Python's are in code points.
+// Lengths are in runes (code points).
 func fitSource(text string, budget int) (string, bool) {
 	text = strings.TrimSpace(text)
 	if utf8.RuneCountInString(text) <= budget {

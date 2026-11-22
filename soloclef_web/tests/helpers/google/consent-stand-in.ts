@@ -4,10 +4,10 @@ import type { Page } from "@playwright/test";
  * Google's consent page, faked at the browser boundary, for a stack whose
  * API sends the browser to Google's real address.
  *
- * The Go API does: accounts.google.com is a constant in its code, not a
+ * The API does: accounts.google.com is a constant in its code, not a
  * setting, so that no deployment can be configured to send a person's grant
- * somewhere else. A test therefore cannot hand it the stand-in's address the
- * way the Python stack's settings did. What it can do is own the browser:
+ * somewhere else. A test therefore cannot hand it the stand-in's address.
+ * What it can do is own the browser:
  * the navigation to Google's consent address is answered here with a
  * redirect to the stand-in's consent page (/__google__, through the stack's
  * proxy), carrying the query the API wrote, unchanged. Everything the API

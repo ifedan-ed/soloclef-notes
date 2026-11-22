@@ -1,11 +1,10 @@
 // Package turns answers three questions about a chat thread from any process
-// of the API tier: is a turn running on it, may this request start one, and
+// of the API: is a turn running on it, may this request start one, and
 // has somebody pressed Stop.
 //
-// The Python chat kept all three in the memory of its one worker (a mutex, a
-// task registry and a cancel flag), which is why Stop and "thread busy" only
-// worked while there was exactly one process. Here the facts live in Valkey,
-// so a Stop that reaches replica B ends a turn that replica A is running.
+// The facts live in Valkey, not in one process's memory, so a Stop that
+// reaches replica B ends a turn that replica A is running, and "thread
+// busy" holds across replicas.
 //
 // A running turn holds a lease: a key that names its owner and expires by
 // itself. The process running the turn renews it on a heartbeat; a process

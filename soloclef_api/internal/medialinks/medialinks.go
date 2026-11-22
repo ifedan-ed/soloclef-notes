@@ -14,17 +14,16 @@
 // the file again under the account the link names: a file deleted, or an
 // account closed, since the link was made is no longer served.
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - **The link's path is its own** (`/api/v1/artifact-media/…`). The
-//     Python put it under `/api/v1/public/`, beside the share links, where
-//     a router that matches by segment cannot tell `artifact-media` from a
-//     share token. The web reads the address from the answer, so nothing
+//   - **The link's path is its own** (`/api/v1/artifact-media/…`), not under
+//     `/api/v1/public/` beside the share links, where a router that matches
+//     by segment could not tell `artifact-media` from a share token. The web
+//     reads the address from the answer, so nothing
 //     there names the path.
 //   - **A file whose artifact is being deleted is not linked and not
 //     served.**
-//   - **One statement finds the files** by owner, where the Python built an
-//     OR of up to twenty-four pairs.
+//   - **One statement finds the files** by owner.
 //   - **The bytes are streamed** through the artifact routes' own sender:
 //     Range, a rolling write deadline for a slow player, and a validator.
 package medialinks

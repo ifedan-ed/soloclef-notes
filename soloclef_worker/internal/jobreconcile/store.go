@@ -18,9 +18,9 @@ type Store struct {
 // Only videos: they are the one kind a worker makes, and the only kind whose
 // row names a task id a message could carry. An artifact job (the Studio's
 // other outputs) is queued for the API tier, which claims it from the row
-// itself (soloclef_api/internal/studiogenerate); this used to take those too,
-// logging each as a job with no task id every two minutes and stamping its
-// updated_at, which kept the API's sweep from ever seeing it silent.
+// itself (soloclef_api/internal/studiogenerate). Taking those here too would
+// stamp their updated_at every two minutes, and the API's sweep would never
+// see them silent.
 //
 // It is the one statement in this worker that names no owner, because it is
 // not about an account: it sweeps the outbox of every account, and what it

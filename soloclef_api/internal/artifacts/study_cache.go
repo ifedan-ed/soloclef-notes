@@ -16,7 +16,7 @@ import (
 // # Why remembering is safe
 //
 // A study file's storage key carries a fresh uuid every time a file is
-// written (app/artifacts/keys.py), and a key is never written twice: when the
+// written (soloclef_studio/artifactsave), and a key is never written twice: when the
 // agent revises a deck it writes a new file under a new key and points the
 // row at it. So what a key's file says -- how many cards, which answers are
 // right -- can never change while the key exists. A remembered answer cannot

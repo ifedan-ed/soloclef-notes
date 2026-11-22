@@ -36,25 +36,21 @@ import (
 // file is indexed exactly as an upload is, by the indexing worker, with the
 // parser its row names.
 //
-// # Better than the route it replaces
+// # How it behaves
 //
-//   - Any of the four parsers. The Python task parsed folder files itself
-//     and refused the three hosted parsers; here the parser is a column on
-//     the document and the worker routes by it, as for every other file.
-//   - Streamed. The Python route read every file into memory and wrote it
-//     to a temporary file on the API server's disk for a task on another
-//     machine to open, which only worked while the two shared a disk. The
-//     memory a request costs here is the copy buffer.
-//   - The original is kept. The Python task indexed the text and stored no
-//     file, so a folder file could not be downloaded or parsed again.
+//   - Any of the four parsers. The parser is a column on the document and
+//     the worker routes by it, as for every other file.
+//   - Streamed into the file store, so the API and the worker share no
+//     disk. The memory a request costs is the copy buffer.
+//   - The original is kept, so a folder file can be downloaded or parsed
+//     again.
 //   - Whole or not at all. A request's folders, documents and file rows are
 //     one transaction (RecordFolder).
 //   - Simultaneous requests agree on the folder. The web app sends a folder
 //     as three requests at once, each asking for the same top folder;
 //     internal/folderchain says how they share it.
 //   - A file the parser does not read, or an empty one, is left out and
-//     named in the answer (skipped_files). The Python task counted it as
-//     failed in a log line nobody was shown. The rest of the folder is not
+//     named in the answer (skipped_files). The rest of the folder is not
 //     held up by it: a folder holds whatever it holds.
 //   - A path is checked before anything is stored: no "..", no empty part,
 //     no part a folder could not be called.

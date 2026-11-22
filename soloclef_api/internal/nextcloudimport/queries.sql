@@ -24,7 +24,7 @@ UPDATE notebooks SET updated_at = now() WHERE id = sqlc.arg(id) AND user_id = sq
 -- The document an earlier import of this file made in this account (the
 -- identity is unique per account, uq_documents_owner_identity), held for
 -- the rest of the transaction. `stage` is 'downloading' while the document waits for
--- this tier to fetch its file, and `stale` says it has waited longer than
+-- the API to fetch its file, and `stale` says it has waited longer than
 -- the interval given: the process that owed the download is gone.
 SELECT id,
        COALESCE(status ->> 'state', 'ready')::text AS state,

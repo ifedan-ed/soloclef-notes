@@ -5,8 +5,8 @@
 // columns use: AES-256-GCM under a key derived from the deployment's secret,
 // with the owner's id bound in as associated data, so a ciphertext copied
 // onto another account's row does not open there. The other scheme,
-// storedtoken, is the Python tier's Fernet (AES-128-CBC with an HMAC, no
-// owner binding); it stays for the rows that tier wrote and reads.
+// storedtoken, is Fernet (AES-128-CBC with an HMAC, no owner binding); it is
+// what connection rows' tokens are sealed with.
 //
 // Each use derives its own key from the one secret under its own Purpose
 // label. A provider key sealed for a model connection therefore cannot be

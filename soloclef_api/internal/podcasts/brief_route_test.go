@@ -111,7 +111,7 @@ func TestABriefIsEditedOnlyAtTheGateAndOnlyAtTheVersionSeen(t *testing.T) {
 }
 
 // Two people save the same brief at once. Both read version 1; one write
-// lands first. The Python route let the second overwrite the first.
+// lands first; the second must not overwrite it.
 func TestAnEditThatLosesARaceIsAConflictAndOverwritesNothing(t *testing.T) {
 	theirs := `{"language":"es"}`
 	for name, meanwhile := range map[string]func(*fake){

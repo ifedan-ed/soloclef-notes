@@ -13,12 +13,9 @@
 // narration, with the voice (encode.go). The MP4 is checked (verify.go) and
 // kept as an artifact with its slides and their narration (deliver.go).
 //
-// It replaces a pipeline in which the model wrote a Remotion (React) scene
-// per slide as code, which was built, checked for layout and repaired in a
-// sandbox, and rendered frame by frame in a headless browser: 80 to 170
-// seconds of rendering a segment, twelve minutes for a short video, and a
-// video lost whenever a scene would not build. Nothing here runs code a
-// model wrote, so there is no sandbox, no repair and no browser.
+// The model writes a deck as data, never code: nothing here runs code a
+// model wrote, so there is no sandbox, no repair step and no browser, and a
+// video is never lost because a scene would not build.
 //
 // # The message
 //
@@ -46,8 +43,7 @@
 //     delivered again, the claim takes the attempt over. Releases and
 //     takeovers are counted together: an attempt is made again twice at
 //     most, then failed (a release fails it as interrupted).
-//     The Python tier needed its minute-by-minute reconciler for both, and
-//     the Go stack schedules nothing.
+//     The claim handles both; no reconciler has to notice them.
 package videojob
 
 import (

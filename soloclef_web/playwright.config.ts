@@ -33,7 +33,7 @@ process.env.PLAYWRIGHT_TEST_EMAIL ??= "e2e-test@soloclef.net";
 process.env.PLAYWRIGHT_TEST_PASSWORD ??= "E2eTestPassword123!";
 // The isolated stack is same-origin behind Caddy: /api/v1, /auth, /__e2e__
 // all reach the backend through the base URL.
-process.env.NEXT_PUBLIC_FASTAPI_BACKEND_URL ??= baseURL;
+process.env.NEXT_PUBLIC_BACKEND_URL ??= baseURL;
 process.env.E2E_MINT_SECRET ??= "e2e-mint-secret-not-for-production";
 process.env.PLAYWRIGHT_BASE_URL ??= baseURL;
 

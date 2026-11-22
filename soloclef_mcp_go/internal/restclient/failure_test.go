@@ -11,10 +11,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/restclient"
 )
 
-// The sentences below are what the Python client raised for each status and body
-// shape, taken from it over HTTP. They are what the model reads when a call is
-// refused, so each one is checked rather than only the status.
-func TestFailureSentencesMatchPythonClient(t *testing.T) {
+// The sentences below are what the model reads when a call is refused, for each
+// status and body shape, so each one is checked rather than only the status.
+func TestFailureSentences(t *testing.T) {
 	cases := []struct {
 		label  string
 		status int
@@ -65,7 +64,7 @@ func TestFailureSentencesMatchPythonClient(t *testing.T) {
 					_, _ = writer.Write([]byte(each.body))
 				}))
 			defer backend.Close()
-			client := restclient.New(backend.URL, time.Second, "ss_pat_test")
+			client := restclient.New(backend.URL, time.Second, "sc_pat_test")
 			_, err := client.Do(context.Background(),
 				restclient.Call{Method: "GET", Path: "/anything"})
 			if err == nil {
@@ -84,7 +83,7 @@ func TestAnUnreachableBackendNamesItsAddress(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	address := backend.URL
 	backend.Close()
-	client := restclient.New(address, time.Second, "ss_pat_test")
+	client := restclient.New(address, time.Second, "sc_pat_test")
 	_, err := client.Do(context.Background(), restclient.Call{Method: "GET", Path: "/x"})
 	if err == nil {
 		t.Fatal("expected a refusal")
@@ -94,7 +93,7 @@ func TestAnUnreachableBackendNamesItsAddress(t *testing.T) {
 		t.Errorf("refusal does not open with the unreachable sentence: %s", got)
 	}
 	if !hasSuffix(err.Error(),
-		"Confirm the backend is running and SURFSENSE_BASE_URL is correct.") {
+		"Confirm the backend is running and SOLOCLEF_MCP_BASE_URL is correct.") {
 		t.Errorf("refusal does not close with the advice: %s", err.Error())
 	}
 }
@@ -116,7 +115,7 @@ func TestACallWithNoCredentialIsRefusedBeforeTheRequest(t *testing.T) {
 		t.Error("the backend was called without a credential")
 	}
 	const want = "No Soloclef Notes API key supplied. Send it as an 'Authorization: " +
-		"Bearer ss_pat_...' header (remote server), or set the SURFSENSE_API_KEY " +
+		"Bearer sc_pat_...' header (remote server), or set the SOLOCLEF_MCP_API_KEY " +
 		"environment variable (stdio)."
 	if err.Error() != want {
 		t.Errorf("got:\n %s\nwant:\n %s", err.Error(), want)
@@ -133,21 +132,21 @@ func TestTheRequestCredentialWinsOverTheEnvironmentKey(t *testing.T) {
 			_, _ = writer.Write([]byte(`{}`))
 		}))
 	defer backend.Close()
-	client := restclient.New(backend.URL, time.Second, "ss_pat_environment")
+	client := restclient.New(backend.URL, time.Second, "sc_pat_environment")
 
 	if _, err := client.Do(context.Background(),
 		restclient.Call{Method: "GET", Path: "/x"}); err != nil {
 		t.Fatal(err)
 	}
-	if seen != "Bearer ss_pat_environment" {
+	if seen != "Bearer sc_pat_environment" {
 		t.Errorf("without a request credential the header was %q", seen)
 	}
 
-	ctx := callercredential.Bind(context.Background(), "ss_pat_caller")
+	ctx := callercredential.Bind(context.Background(), "sc_pat_caller")
 	if _, err := client.Do(ctx, restclient.Call{Method: "GET", Path: "/x"}); err != nil {
 		t.Fatal(err)
 	}
-	if seen != "Bearer ss_pat_caller" {
+	if seen != "Bearer sc_pat_caller" {
 		t.Errorf("with a request credential the header was %q", seen)
 	}
 }

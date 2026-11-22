@@ -23,15 +23,14 @@ import (
 //
 // # What is checked here, and what is not
 //
-// The Python tier re-ran the *authoring* validator on every study request:
-// a full model of the file with a dozen rules -- text lengths, control
-// characters, LaTeX delimiters, and a search for duplicate fronts and
-// duplicate options after NFKC normalisation and case folding. Those rules
-// decide whether the agent may **save** a deck, and they did, once, before
-// the file was written; the file is immutable afterwards and its checksum is
-// on its row. Checking them again when somebody flips a card protects
-// nobody. Its only possible effect is harmful: tighten a rule next year and
-// every deck saved under the old one answers 422 to its own owner.
+// The *authoring* rules -- text lengths, control characters, LaTeX
+// delimiters, duplicate fronts and options -- decide whether the agent may
+// **save** a deck (soloclef_assistant/deliverables), and they are checked
+// once, before the file is written; the file is immutable afterwards and its
+// checksum is on its row. Checking them again when somebody flips a card
+// protects nobody. Its only possible effect is harmful: tighten a rule next
+// year and every deck saved under the old one would answer 422 to its own
+// owner.
 //
 // What a study route does depend on is the file's *shape*, because the
 // numbers it takes from it bound what is written to the database:
@@ -52,7 +51,8 @@ import (
 // skipped as it goes by and never assembled, so the memory used is that of
 // the longest single string in the file, not of the file.
 
-// The format's limits (app/artifacts/verification/formats).
+// The format's limits, as the deck and quiz writers in
+// soloclef_assistant/deliverables enforce them.
 const (
 	maxCards        = 100
 	maxQuestions    = 30

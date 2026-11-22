@@ -2,13 +2,13 @@ package gatedanalytics
 
 import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/posthogcapture"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// Properties renders the event's properties in the order the Python tier builds
-// them: capture_for's two, then the middleware's four, then the sender's own
-// (internal/posthogcapture).
-func Properties(event Event) *pythonjson.Object {
+// Properties renders the event's properties: the route event's two
+// (internal/routeanalytics), then the middleware's four, then the sender's
+// own (internal/posthogcapture).
+func Properties(event Event) *wirejson.Object {
 	properties := posthogcapture.NewProperties()
 	properties.Set("auth_method", event.AuthMethod)
 	properties.Set("client", event.Client)

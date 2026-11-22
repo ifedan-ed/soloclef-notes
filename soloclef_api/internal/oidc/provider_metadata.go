@@ -6,8 +6,7 @@ import (
 	"strings"
 )
 
-// ProviderMetadata is the part of the discovery document this tier reads,
-// mirroring app/auth_oidc/discovery.py's ProviderMetadata.
+// ProviderMetadata is the part of the discovery document the API reads.
 type ProviderMetadata struct {
 	Issuer string
 	// AuthorizationEndpoint is where a browser is sent to sign in, and
@@ -28,12 +27,12 @@ type ProviderMetadata struct {
 	SigningAlgorithms []string
 }
 
-// requiredFields are discovery.parse_metadata's: a document without them
-// describes no provider this tier can use.
+// requiredFields are the discovery fields a document must have: without them
+// it describes no provider the API can use.
 var requiredFields = []string{"issuer", "authorization_endpoint", "token_endpoint", "jwks_uri"}
 
 // ParseMetadata accepts a discovery document only if it describes the provider
-// asked for, as discovery.parse_metadata does: OpenID Connect Discovery 1.0
+// asked for: OpenID Connect Discovery 1.0
 // section 4.3, the issuer must be the URL the document was fetched from minus
 // the well-known suffix. A mismatch means the URL points somewhere other than
 // the provider whose keys sign the tokens.
@@ -96,8 +95,7 @@ func signingAlgorithms(raw json.RawMessage) ([]string, error) {
 	return nil, fmt.Errorf("discovery document's id_token_signing_alg_values_supported is not a list")
 }
 
-// truthy is Python's truth test for a JSON value, which is what
-// parse_metadata's own `not document.get(key)` applies: a missing key, null,
+// truthy reports whether a JSON value counts as present: a missing key, null,
 // false, zero, an empty string and an empty list or object are all absent.
 func truthy(raw json.RawMessage) bool {
 	if len(raw) == 0 {

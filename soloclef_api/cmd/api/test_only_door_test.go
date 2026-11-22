@@ -20,7 +20,7 @@ import (
 // The end-to-end test routes hand out sessions. They are reached only in a
 // stack that was handed them (frontDoor.TestOnly, which cmd/api fills only
 // when SOLOCLEF_API_E2E_ROUTES is true); everywhere else a request for one
-// meets the gate like any path this tier does not serve, and never the
+// meets the gate like any path the API does not serve, and never the
 // route. They are in neither list the product's routes are in.
 func TestTheEndToEndRoutesAreReachedOnlyWhereTheyWereSwitchedOn(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -27,17 +27,16 @@ func RandomBoundary() string {
 	return strings.Repeat("=", 15) + fmt.Sprintf("%019d", n) + "=="
 }
 
-// Build is _build_mime flattened the way smtplib flattens it: CRLF line
-// endings and the message's own policy, which leaves an 8bit body 8bit.
+// Build builds the message and flattens it for SMTP: CRLF line endings and
+// the message's own policy, which leaves an 8bit body 8bit.
 //
 // sender is what goes in From: the message's own, or the deployment default,
 // decided before this is called.
 //
-// A header value carrying CR or LF is refused rather than encoded, because
-// email.policy.default refuses it when the header is set and _build_mime
-// raises before anything is sent. That refusal is what stops a subject built
-// out of someone's text from adding headers of its own, so it is a refusal
-// here too and not an escape.
+// A header value carrying CR or LF is refused rather than encoded, as
+// email.policy.default refuses it when the header is set, before anything
+// is sent. That refusal is what stops a subject built out of someone's text
+// from adding headers of its own, so it is a refusal and not an escape.
 func Build(m mailer.Message, sender string, boundary Boundary) (string, error) {
 	for _, header := range []struct{ name, value string }{
 		{"From", sender}, {"To", m.To}, {"Subject", m.Subject}, {"Reply-To", m.ReplyTo},

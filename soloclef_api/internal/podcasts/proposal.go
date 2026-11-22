@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/voices"
 )
 
@@ -24,10 +24,8 @@ import (
 //     nobody has yet; failing that a voice nobody has yet, preferring a
 //     gender nobody has, so that two speakers sound like two people. A
 //     voice the roster no longer has, or that does not speak the language,
-//     is passed over. (The Python proposal made one list of last time's
-//     voices followed by the hosts and read it by position, so a first
-//     speaker whose old voice was gone got an arbitrary voice while the
-//     configured host went to the third.)
+//     is passed over, so a speaker whose old voice is gone gets the
+//     configured host, not an arbitrary voice.
 //   - Everything else is fixed: a conversation, speakers named for their
 //     roles, the length and the focus the request gave.
 
@@ -71,7 +69,7 @@ func choicesFrom(column any) (lastChoices, bool) {
 }
 
 // propose writes the brief of a new podcast.
-func propose(roster *voices.Roster, last lastChoices, request creation) (*pythonjson.Object, error) {
+func propose(roster *voices.Roster, last lastChoices, request creation) (*wirejson.Object, error) {
 	language := defaultLanguage
 	if last.language != "" && roster.Supports(last.language) {
 		language = last.language
@@ -87,7 +85,7 @@ func propose(roster *voices.Roster, last lastChoices, request creation) (*python
 	}
 	speakers := make([]any, 0, len(cast))
 	for slot, voice := range cast {
-		speaker := pythonjson.NewObject()
+		speaker := wirejson.NewObject()
 		speaker.Set("slot", int64(slot))
 		speaker.Set("name", nameForSlot(slot))
 		speaker.Set("role", roleForSlot(slot))
@@ -97,11 +95,11 @@ func propose(roster *voices.Roster, last lastChoices, request creation) (*python
 		speakers = append(speakers, speaker)
 	}
 
-	duration := pythonjson.NewObject()
+	duration := wirejson.NewObject()
 	duration.Set("min_seconds", request.MinSeconds)
 	duration.Set("max_seconds", request.MaxSeconds)
 
-	brief := pythonjson.NewObject()
+	brief := wirejson.NewObject()
 	brief.Set("language", language)
 	brief.Set("style", defaultStyle)
 	brief.Set("speakers", speakers)

@@ -17,12 +17,10 @@ const FormatMindMap = "mindmap"
 // from that text (rendering/formats/mindmap, which parses the artifact's
 // markdown_representation), so the artifact has a document and no file.
 //
-// The specialist this replaces also rendered a 2400x1600 PNG in a sandbox
-// and stored it as the artifact's file. Nothing drew that picture: the
-// viewer has always drawn from the Markdown, and its own Download menu
-// exports the PNG or SVG in the browser. Not storing it removes a browser
-// launch from every mind map and the whole class of "the picture and the
-// Markdown disagree" saves.
+// No picture is rendered or stored: the viewer draws from the Markdown, and
+// its own Download menu exports the PNG or SVG in the browser. That keeps a
+// browser launch out of every mind map and rules out a picture that
+// disagrees with its Markdown.
 
 // The limits of a mind map: a map a person can read on one screen. The
 // viewer itself would draw up to a thousand nodes; these are the bounds the

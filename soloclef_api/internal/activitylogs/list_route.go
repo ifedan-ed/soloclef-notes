@@ -15,15 +15,15 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // ListPath is the task log list. It is the collection the create posts to.
 const ListPath = CreatePath
 
-// The page of the list. The Python route took any limit, so one request
-// could ask for the whole table; a page here is at most maxPageSize entries
+// The page of the list. So that no request can ask for the whole table, a
+// page is at most maxPageSize entries
 // and a client that wants more asks for the next page.
 const (
 	defaultPageSize = 100
@@ -137,13 +137,13 @@ func (r ListRoute) serve(ctx huma.Context) {
 		}
 		rendered = append(rendered, one)
 	}
-	body, err := pythonjson.Marshal(rendered)
+	body, err := wirejson.Marshal(rendered)
 	if err != nil {
 		logFailure(ctx, r.Logger, requestID, "could not render the log list", err, "the log list could not be served")
 		r.Errors.Write(response, http.StatusInternalServerError, errorenvelope.GenericServerMessage, requestID)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // readFilter reads the query. Every value that cannot be read is reported,

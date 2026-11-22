@@ -16,16 +16,15 @@ import { useAgentActionsQuery } from "@/hooks/use-agent-actions-query";
  *
  * **Tier 1+2 — direct id match (O(1) Map):**
  *   - ``a.tool_call_id === toolCallId`` — hits when the model streamed
- *     ``tool_call_chunks`` so the card id matches the LangChain id.
+ *     ``tool_call_chunks`` so the card id matches the model's call id.
  *   - ``a.tool_call_id === langchainToolCallId`` — synthetic card id
- *     is ``call_<run_id>`` and the LangChain id was backfilled by
+ *     is ``call_<run_id>`` and the model's call id was backfilled by
  *     ``tool-output-available``.
  *
  * **Tier 3 — position-within-turn fallback:** only kicks in when the
  *   card has a synthetic ``call_<run_id>`` id AND no
- *   ``langchainToolCallId`` was ever backfilled (tool emitted as a
- *   single non-chunked payload AND streaming pre-dated the
- *   ``on_tool_end`` backfill, e.g. older threads).
+ *   ``langchainToolCallId`` was ever backfilled (a single non-chunked
+ *   payload in an older saved thread that carries no model call id).
  *
  * Returns ``null`` if no row matches OR if there's no thread context.
  *

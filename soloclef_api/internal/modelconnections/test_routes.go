@@ -13,8 +13,8 @@ import (
 
 // The three tests. Each builds a Probe and asks the endpoint itself a short
 // question, through the egress guard (endpoint.go); none stores anything.
-// A test that fails is a 200 whose verdict says so: the request to this
-// tier succeeded, and the settings screen shows the verdict's sentence
+// A test that fails is a 200 whose verdict says so: the request to the
+// API succeeded, and the settings screen shows the verdict's sentence
 // beside the connection.
 
 // modelID reads the `model_id` a test body names.

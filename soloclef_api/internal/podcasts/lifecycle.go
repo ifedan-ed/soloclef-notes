@@ -6,8 +6,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 )
 
-// The members of PodcastStatus (app/podcasts/persistence/enums), which are
-// also the labels of the `podcast_status` enum in Postgres.
+// A podcast's statuses: the labels of the `podcast_status` enum in Postgres.
 const (
 	statusPending        = "pending"
 	statusAwaitingBrief  = "awaiting_brief"
@@ -19,9 +18,9 @@ const (
 	statusCancelled      = "cancelled"
 )
 
-// allowed is the lifecycle: the only status changes there are
-// (app/podcasts/service.py, _ALLOWED -- the two tiers and the tasks all move
-// the same rows, so this has to be that table). `failed` and `cancelled` have
+// allowed is the lifecycle: the only status changes there are. The API and
+// the worker's podcast job (soloclef_worker/internal/podcast) move the same
+// rows, so both must keep to this table. `failed` and `cancelled` have
 // no exits, and `awaiting_review` is entered by nothing any more and still
 // has its own, so an old row is not stranded.
 var allowed = map[string][]string{

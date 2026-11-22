@@ -3,24 +3,22 @@
 // carrying the table's header above its rows, and the prose between them goes
 // to the recursive chunker.
 //
-// It is `chunk_text_hybrid` in the Python app's
-// app/indexing_pipeline/document_chunker.py, which is what its indexing
-// pipeline called, so its boundaries are the ones in the database.
+// Its boundaries are the ones in the database, so they are pinned by the
+// fixtures in ../testdata/documents (../AGENTS.md).
 //
-// What changed on 2026-11-10, on both sides
-// -----------------------------------------
-// A table used to be emitted as one indivisible chunk however large it was.
-// Measured on the live chunker: 18,190 characters of table (400 rows) became
-// a single 18,136-character chunk, about 5,200 BGE-M3 tokens against a
-// 512-token model window. One vector for 400 patients retrieves none of them,
-// and past about 21,000 characters the pre-embedding truncation cut the tail
-// off instead, so rows were not indexed and nothing said so.
+// Why tables are packed row by row
+// --------------------------------
+// A table emitted as one indivisible chunk is useless once it is large:
+// 18,190 characters of table (400 rows) is about 5,200 BGE-M3 tokens against
+// a 512-token model window. One vector for 400 patients retrieves none of
+// them, and past the model's input limit the tail is truncated, so rows go
+// unindexed and nothing says so.
 //
-// Now a table is packed row by row up to the chunk budget. Each chunk after
+// So a table is packed row by row up to the chunk budget. Each chunk after
 // the first repeats the table's header -- "3.5 | 12 | negative" means nothing
 // without the column headings -- and carries the table's labelled caption and
 // notes while they fit. A table chunk is therefore NOT always a verbatim
-// slice of the document, which is new: the prose chunks still are.
+// slice of the document; the prose chunks are.
 //
 // Where a chunk came from
 // ------------------------
@@ -30,10 +28,7 @@
 // nothing has to search the document for the chunk afterwards -- which could
 // not work for a table chunk anyway, since it begins with a header copied
 // from elsewhere. The span is of the rows, never of the synthesised header,
-// caption or notes: that is Python's `TableAwareChunk.raw_start`/`raw_end`.
-//
-// What is not ported: which compromise a table chunk had to make
-// (`TableAwareChunk.quality`). It never reaches a chunk's text or position.
+// caption or notes.
 package tablesafe
 
 import (
@@ -141,8 +136,8 @@ func (c Chunker) count(text string) (int, error) {
 // emitProse chunks the ordinary prose in [start, end) and appends it.
 //
 // The segment is handed to the recursive chunker whole, NOT stripped first.
-// Python strips nothing here either: it tests whether the segment is blank,
-// and then drops whichever individual pieces come back blank. A piece that
+// The stored chunks were cut that way: the segment is tested for being blank,
+// and then whichever individual pieces come back blank are dropped. A piece that
 // survives keeps the whitespace it was cut with, which is why a prose chunk
 // can begin or end on a space.
 func (c Chunker) emitProse(chunks *[]Piece, text string, start, end int) error {
@@ -248,8 +243,8 @@ func (c Chunker) emitTable(chunks *[]Piece, text string, table markdownTable, bu
 			}
 			if start == table.start {
 				// Only counted when the pending span still begins at the
-				// table's own header: Python's `and` short-circuits here, and
-				// counting anyway would be wasted work on every wide row.
+				// table's own header; counting anyway would be wasted work
+				// on every wide row.
 				withHeader, err := c.count(header + rowText)
 				if err != nil {
 					return err
@@ -300,8 +295,8 @@ func (c Chunker) emitTable(chunks *[]Piece, text string, table markdownTable, bu
 
 // emitSplitRow is the last resort: a span of table that will not fit even
 // with every piece of synthesised context dropped, cut by the ordinary
-// chunker. Its chunks are cells without headings, which is why Python records
-// it as the one degraded quality worth a warning.
+// chunker. Its chunks are cells without headings, the one degraded outcome
+// worth knowing about.
 func (c Chunker) emitSplitRow(chunks *[]Piece, raw string, offset int) error {
 	pieces, err := recursive.Chunker{Size: c.Size, Sizer: c.Sizer}.Chunks(raw)
 	if err != nil {

@@ -7,8 +7,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/broker"
 )
 
-// WorkerName is what every result row says ran the job, as Celery's hostname
-// does. Unset it is this container's host, which is unique per replica and
+// WorkerName is how this worker names itself in its log lines and in the
+// origin of what it publishes. Unset it is this container's host, which is unique per replica and
 // needs no configuration.
 func WorkerName(getenv func(string) string) string {
 	if given := strings.TrimSpace(getenv(broker.EnvName)); given != "" {

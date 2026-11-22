@@ -8,11 +8,10 @@ import (
 	"time"
 )
 
-// Task is one message to put on a queue, in the terms Celery's own client
-// publishes in. Only the scheduler publishes from here — "only the consumer
-// moves" still holds for everything the FastAPI app enqueues — so what this
-// writes has to be indistinguishable from what app/celery_app.py writes, down
-// to the headers nothing reads.
+// Task is one message to put on a queue, in the terms Celery's protocol
+// publishes in. Every producer (the API, the worker's own schedules) writes
+// through here, so the envelope has one spelling, down to the headers nothing
+// reads; the tests pin that spelling byte for byte.
 type Task struct {
 	Name string
 	ID   string
@@ -30,8 +29,8 @@ type Task struct {
 	// .apply_async(args=[…]). Celery reprs the arguments exactly as it was
 	// given them, and .delay packs them into a tuple — so the argsrepr header
 	// is "(7,)" for one and "[7]" for the other. Nothing reads that header but
-	// a human and Flower; it is reproduced because the envelope is compared
-	// byte for byte.
+	// a human reading the queue; it is kept so every producer writes the
+	// same bytes for the same call.
 	ArgsAreTuple bool
 
 	// RoutingKey is the queue. Celery publishes a routed task through the
@@ -47,7 +46,7 @@ type Task struct {
 	DeliveryTag string
 
 	// ReplyTo is the publisher's oid. The RPC result backend replies there;
-	// this app's backend is Redis, so it is written and never read.
+	// this app has no result backend, so it is written and never read.
 	ReplyTo string
 
 	// Origin is who published, as Celery writes it: gen<pid>@<hostname>.
@@ -58,8 +57,8 @@ type Task struct {
 
 	// Expiration is the per-message TTL Celery records beside expires: the
 	// same window in milliseconds, as a string, which is AMQP's own
-	// expiration property. kombu's Redis transport does nothing with it, and
-	// it is written because Celery writes it.
+	// expiration property. kombu's Redis transport does nothing with it; it
+	// is part of the protocol 2 envelope, so it is written.
 	Expiration time.Duration
 
 	SoftTimeLimit time.Duration
@@ -67,16 +66,14 @@ type Task struct {
 
 	IgnoreResult bool
 
-	// LogContext is this app's own soloclef_log_context header
-	// (app/observability/logs/celery_signals.py): the ids of the request that
-	// published, carried so a task's log lines name it. It is written before
-	// the enqueue stamp because that receiver is connected first, and its
-	// fields keep the order they are given rather than being sorted: Python
-	// writes a dict in insertion order.
+	// LogContext is this app's own soloclef_log_context header: the ids of
+	// the request that published, carried so a task's log lines name it. It
+	// is written before the enqueue stamp, and its fields keep the order they
+	// are given rather than being sorted, so one call always writes the same
+	// bytes.
 	LogContext []LogField
 
-	// EnqueuedAtNs is this app's own enqueue stamp
-	// (before_task_publish in app/celery_app.py): CLOCK_MONOTONIC
+	// EnqueuedAtNs is this app's own enqueue stamp: CLOCK_MONOTONIC
 	// nanoseconds, not a wall clock, and the only source of true queue wait.
 	EnqueuedAtNs string
 }
@@ -146,8 +143,8 @@ func (t Task) body() (string, error) {
 }
 
 // headers is Celery's protocol 2 header set in Celery's own order, down to the
-// fields it always writes null, because the comparison that proves this right
-// is a comparison of bytes.
+// fields it always writes null, so the envelope is the same bytes whoever
+// publishes it.
 func (t Task) headers() (pyObject, error) {
 	argsrepr, err := pyRepr(t.argsForRepr())
 	if err != nil {
@@ -178,9 +175,8 @@ func (t Task) headers() (pyObject, error) {
 		add("replaced_task_nesting", "0").
 		add("stamped_headers", "null").
 		add("stamps", "{}")
-	// Both of this app's own headers are added by before_task_publish
-	// receivers, after Celery has built the header set, in the order those
-	// receivers were connected.
+	// This app's own two headers come after the protocol's, log context
+	// first.
 	if len(t.LogContext) > 0 {
 		fields := pyObject{}
 		for _, field := range t.LogContext {
@@ -214,9 +210,9 @@ func (t Task) properties() pyObject {
 }
 
 // timelimit is Celery's own [time_limit, soft_time_limit] — the hard limit
-// first. The order reads backwards and it is the order celery/app/amqp.py
-// writes and celery/worker/request.py unpacks, so a message that wrote the
-// soft limit first would be hard-killed at the soft limit by a Python worker.
+// first. The order reads backwards and it is the protocol's order, which
+// parseTimeLimit reads back; a message that wrote the soft limit first would
+// be hard-killed at the soft limit.
 func (t Task) timelimit() string {
 	hard, soft := "null", "null"
 	if t.HardTimeLimit > 0 {
@@ -246,13 +242,15 @@ func (t Task) argsForRepr() any {
 // as JSON identically.
 type pyTuple []any
 
-// logContextHeader is app/observability/logs/celery_signals.py's _HEADER.
+// logContextHeader names the log-context header. It is a wire name: queued
+// messages carry it and the worker reads it.
 const logContextHeader = "soloclef_log_context"
 
-// enqueuedAtHeader is the header the stamp lives in. It keeps the surfsense
-// spelling because the producer that writes it is Python's, unchanged
-// (custom/docs/go-worker.md).
-const enqueuedAtHeader = "surfsense.enqueued_at_ns"
+// enqueuedAtHeader is the header the stamp lives in, a wire name the worker
+// reads (message.go). A message queued under an earlier name for it still
+// runs: it only carries no stamp the worker can read, so its wait is counted
+// as unknown (soloclef_worker/internal/broker, ErrNoEnqueueStamp).
+const enqueuedAtHeader = "soloclef.enqueued_at_ns"
 
 // isoformat writes a time the way Python's datetime.isoformat does for an
 // aware UTC datetime, which is the format Celery's own eta and expires
@@ -261,14 +259,14 @@ const enqueuedAtHeader = "surfsense.enqueued_at_ns"
 // The microseconds are all six digits or none at all. Go's own ".999999" drops
 // trailing zeros and Python's isoformat does not, so a time whose microsecond
 // field ends in a zero — about one eta in ten, and every eta comes from a wall
-// clock — would be written ".12345" where Celery writes ".123450". Both parse;
-// only one is the envelope Celery's client wrote.
+// clock — would be written ".12345" where the protocol writes ".123450". Both
+// parse; one spelling keeps every producer's bytes the same.
 func isoformat(at time.Time) string {
 	if at.IsZero() {
 		return "null"
 	}
-	// Python's datetime holds microseconds, so a finer reading is not a time
-	// Celery could have published.
+	// The protocol's times are in microseconds, so a finer reading is
+	// truncated rather than written.
 	at = at.UTC().Truncate(time.Microsecond)
 	written := at.Format("2006-01-02T15:04:05")
 	if micro := at.Nanosecond() / 1000; micro != 0 {

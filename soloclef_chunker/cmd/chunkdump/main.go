@@ -1,6 +1,6 @@
 // Command chunkdump chunks documents read as newline-delimited JSON and
-// writes their chunks back the same way, so the Python chunker and this one
-// can be run over the same corpus and compared.
+// writes their chunks back the same way, so a corpus can be chunked from the
+// command line and compared with the chunks that are stored for it.
 //
 // Text crosses the boundary base64-encoded: the comparison is about bytes,
 // and two JSON encoders agreeing on how to escape a character is not
@@ -9,17 +9,16 @@
 // Two settings, both of which decide where a chunk ends:
 //
 //	SOLOCLEF_TOKENIZER   Required. Either the path to the tokenizer.json the
-//	                     backend bakes (EMBEDDING_TOKENIZER names its
-//	                     directory), or the literal "character" for chonkie's
-//	                     character tokenizer, which is what the Python side
-//	                     counts with when EMBEDDING_TOKENIZER is unset.
+//	                     indexer image bakes, or the literal "character" for
+//	                     chonkie's character tokenizer, which is what a
+//	                     character-sized embedding profile counts with.
 //	                     There is no default: 512 characters and 512 BGE-M3
 //	                     tokens are different amounts of text, and guessing
 //	                     which would make a passing comparison mean nothing.
 //
-//	CHUNK_SIZE           Optional, EMBEDDING_CHUNK_SIZE's counterpart. Unset
-//	                     it is 512, which is what chonkie defaults to and
-//	                     what the Python side defaults to.
+//	CHUNK_SIZE           Optional, the embedding profile's ChunkSize. Unset
+//	                     it is 512, chonkie's default and the size every
+//	                     profile uses today.
 package main
 
 import (
@@ -45,8 +44,7 @@ type chunked struct {
 	ChunksB64 []string `json:"chunks_b64"`
 }
 
-// characterTokenizer is chonkie's own name for its character counter, spelled
-// the way app/config/chunk_sizing.py spells it.
+// characterTokenizer is chonkie's own name for its character counter.
 const characterTokenizer = "character"
 
 func main() {
@@ -109,7 +107,7 @@ func openSizer(name string) (recursive.Sizer, func(), error) {
 	switch name {
 	case "":
 		return nil, nil, fmt.Errorf(
-			"SOLOCLEF_TOKENIZER is not set. Give it the path to the backend's "+
+			"SOLOCLEF_TOKENIZER is not set. Give it the path to the indexer image's "+
 				"tokenizer.json, or the literal %q for chonkie's character tokenizer",
 			characterTokenizer)
 	case characterTokenizer:

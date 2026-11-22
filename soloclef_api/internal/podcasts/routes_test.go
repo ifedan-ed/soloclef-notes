@@ -370,7 +370,7 @@ func (a answered) faults() map[string]string {
 	return found
 }
 
-// nobody is a request that reached a route with no caller, which the tier's
+// nobody is a request that reached a route with no caller, which the API's
 // authentication never lets happen.
 const nobody = principal.Method("")
 
@@ -400,8 +400,7 @@ func send(t *testing.T, f *fake, method principal.Method, verb, path, body strin
 		mux.ServeHTTP(response, request)
 	})
 	// The body reader sits outside the authentication, as it does in
-	// cmd/api. A body it would hand to the Python tier is one no test here
-	// means to send.
+	// cmd/api, and covers every route here.
 	bodies := requestbody.Middleware{
 		Covers: func(*http.Request) bool { return true },
 	}
@@ -572,7 +571,7 @@ func TestAPodcastIsItsOwnersAndNobodyElses(t *testing.T) {
 					if after, still := f.podcasts[41]; !still || !reflect.DeepEqual(after, before) || f.moves != 0 || len(f.enqueued) != 0 {
 						t.Errorf("a refused request changed something: %v, %v", f.podcasts, f.enqueued)
 					}
-					// The envelope every refusal of this tier has.
+					// The envelope every refusal of the API has.
 					envelope, _ := got.body["error"].(map[string]any)
 					if envelope["request_id"] != "req_test" || envelope["status"] != float64(c.status) {
 						t.Errorf("the envelope is %v", envelope)

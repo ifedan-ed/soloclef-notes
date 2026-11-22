@@ -16,8 +16,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mcptools"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/mcpserver"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/sealedsecret"
@@ -68,7 +68,7 @@ const (
 
 // OAuthSettings is this deployment's side of a sign-in.
 type OAuthSettings struct {
-	// RedirectURI is this tier's callback as the world reaches it: the
+	// RedirectURI is the API's callback as the world reaches it: the
 	// public address of OAuthCallbackPath. Empty, no sign-in is offered.
 	RedirectURI string
 	// FrontendURL is the website the callback sends the person back to.
@@ -119,7 +119,7 @@ func (r OAuthRoutes) Check() error {
 	case err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "":
 		return errors.New("searchconnectors: MCP_OAUTH_REDIRECT_URI must be an absolute http(s) address")
 	case parsed.Path != OAuthCallbackPath:
-		return errors.New("searchconnectors: MCP_OAUTH_REDIRECT_URI must end in " + OAuthCallbackPath + ", the callback this tier serves")
+		return errors.New("searchconnectors: MCP_OAUTH_REDIRECT_URI must end in " + OAuthCallbackPath + ", the callback the API serves")
 	case strings.TrimSpace(r.Settings.FrontendURL) == "":
 		return errors.New("searchconnectors: MCP OAuth is set up and the website's address (FRONTEND_URL) is not: the callback has nowhere to send the person")
 	}
@@ -210,7 +210,7 @@ func (r OAuthRoutes) discover(ctx huma.Context) {
 			address = strings.TrimSpace(text)
 		}
 		if raw, present := body.Get("connector_id"); present && raw != nil {
-			digits, isNumber := raw.(pythonjson.RawInt)
+			digits, isNumber := raw.(wirejson.RawInt)
 			if !isNumber {
 				problems = append(problems, bodyFailure("connector_id must be a number", "connector_id"))
 			} else {
@@ -582,5 +582,5 @@ func (r OAuthRoutes) send(c oauthCall, status int, body any) {
 		c.failed.uncaught(bodyUnwritten, err)
 		return
 	}
-	pythonjson.Send(c.response, status, rendered)
+	wirejson.Send(c.response, status, rendered)
 }

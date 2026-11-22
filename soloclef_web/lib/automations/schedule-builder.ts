@@ -1,7 +1,7 @@
 /**
  * Bidirectional bridge between a friendly schedule model and the 5-field cron
  * expression the backend ``schedule`` trigger expects (see
- * ``app/automations/triggers/schedule/params.py``).
+ * ``soloclef_automations/schedule``).
  *
  * The form builder never asks users to type cron. They pick a frequency + time
  * (+ days), which ``toCron`` compiles. On edit we ``fromCron`` an existing

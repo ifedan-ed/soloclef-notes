@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestWriteMatchesThePythonEnvelope(t *testing.T) {
+func TestWriteWritesTheExactEnvelope(t *testing.T) {
 	writer := Writer{
 		ReportURL: "https://notes.example.com/contact",
 		Now: func() time.Time {

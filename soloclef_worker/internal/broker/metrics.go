@@ -5,9 +5,8 @@ import (
 	"time"
 )
 
-// Snapshot is what the tier was built to be able to say. `celery_heavy` could
-// report none of it: a fifth podcast request waited with nothing recording
-// that it waited, and the only concurrency number was one per container.
+// Snapshot is what the consumer can say about itself: what is waiting, what
+// is running and for which task, and how long work waited before it ran.
 type Snapshot struct {
 	// QueueDepth is how many messages are waiting on each consumed queue.
 	QueueDepth map[string]int64

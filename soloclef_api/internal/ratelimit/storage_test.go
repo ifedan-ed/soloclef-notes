@@ -31,9 +31,8 @@ func (c *brokenCounter) Reachable(context.Context) error {
 
 func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// While the shared counter is unreachable the limit still applies, in memory, as
-// SlowAPI's in_memory_fallback does — and the shared one is picked up again as
-// soon as it answers.
+// While the shared counter is unreachable the limit still applies, in memory
+// -- and the shared one is picked up again as soon as it answers.
 func TestTheLimitSurvivesAnUnreachableSharedCounter(t *testing.T) {
 	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 	shared := &brokenCounter{}

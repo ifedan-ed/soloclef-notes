@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // rendered decodes a column, reads it, and gives back the JSON it would be
 // answered as: "null" for none, and "unreadable" for one that is refused.
-func rendered(t *testing.T, column string, read func(any) (*pythonjson.Object, bool)) string {
+func rendered(t *testing.T, column string, read func(any) (*wirejson.Object, bool)) string {
 	t.Helper()
 	value, err := decodeColumn([]byte(column))
 	if err != nil {
@@ -22,7 +22,7 @@ func rendered(t *testing.T, column string, read func(any) (*pythonjson.Object, b
 	if object == nil {
 		return "null"
 	}
-	out, err := pythonjson.Marshal(object)
+	out, err := wirejson.Marshal(object)
 	if err != nil {
 		t.Fatalf("%s: %v", column, err)
 	}

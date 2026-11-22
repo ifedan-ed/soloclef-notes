@@ -1,14 +1,9 @@
 # soloclef_mcp_go
 
-The MCP server, in Go. Talks to the Soloclef Notes backend over REST only and
-holds no database of its own. Nearest `AGENTS.md` wins; the root one owns
-organisation and TDD. The inventory, the design and what could not be ported are
-in `custom/docs/go-mcp.md`.
-
-## Why this exists
-
-`surfsense_mcp` is a whole Python service with no database of its own, so it can
-be replaced rather than shaved. This tree is that replacement.
+The MCP server agents connect to. Talks to the Soloclef Notes API over REST
+only and holds no database of its own: every request carries the caller's own
+API key, and the API decides what that key may do. Nearest `AGENTS.md` wins;
+the root one owns organisation and TDD.
 
 ## The one rule that makes this safe
 
@@ -17,9 +12,8 @@ names and descriptions written in its configuration, and the documentation at
 `soloclef_web/content/docs/connect-your-agent.mdx` names many of them. Renaming
 or dropping one breaks a setup silently, with no error anyone sees.
 
-The contract is now this server and the Go API it calls (`soloclef_api`), not
-the Python server it was ported from. The surface is still pinned, so that it
-moves only on purpose:
+The contract is this server and the API it calls (`soloclef_api`). The surface
+is pinned, so that it moves only on purpose:
 
 | Path | Role |
 |------|------|
@@ -28,26 +22,36 @@ moves only on purpose:
 | `internal/mcpserver/testdata/tool_results.json` | What each tool answers against a stand-in backend. |
 
 Each of those is checked by a test that fails if this server's answer moves.
-All three were first captured from the Python server; they are edited now when
-the surface changes on purpose, in the same change as the code and the
-documentation.
+They are edited when the surface changes on purpose, in the same change as the
+code and the documentation.
 
 There is no scope argument and no selection. A caller's API key is its
 account, and every tool reads and writes that account's data through the
 Go API's user-keyed routes (`/api/v1/documents`, not a path with a scope id in
 it).
 
-## Where the mirrors are, and why each one exists
+## Layout
 
 | Path | Role |
 |------|------|
-| `internal/pythonjson` | JSON as the Python tier handles it: member order kept, `json.dumps(indent=2, ensure_ascii=False)`, `repr()`, and `dict.get` with an f-string. Go's own encoder sorts members, escapes HTML and prints floats its own way, and each of those shows in a tool result. |
-| `internal/toolschema` | One parameter declaration, from which both the published schema and the argument checking come. The schema is pydantic's shape; the refusals are pydantic's sentences, including its 50-character cap on a printed value. |
+| `internal/orderedjson` | JSON with member order kept: indented JSON with non-ASCII text as it stands, values printed in Python literal notation (`None`, `True`, `'text'`, `3.0`), and lenient member readers for the renderers. Go's own encoder sorts members, escapes HTML and prints floats its own way, and each of those would show in a tool result. |
+| `internal/toolschema` | One parameter declaration, from which both the published schema and the argument checking come. Refusals are written in pydantic's ValidationError format, including its 50-character cap on a printed value, because models read that format well. |
 | `internal/restclient` | The authenticated REST transport and the one sentence each HTTP failure becomes. |
 | `internal/callercredential` | The caller's API key for one request. |
-| `internal/httptransport` | The credential check (present, not judged), the health probe and CORS. |
+| `internal/keycheck` | Asks the API whether a key works (GET /users/me/settings: 200, 401, 403), remembering the answer briefly. |
+| `internal/httptransport` | The credential check (present, then judged by the API through keycheck before any message is answered), the health probe and CORS. |
 | `internal/tooldefinition` | A declared tool, published through the SDK with the handler wrapped so a refusal is a text result. |
 | `internal/mcpserver` | The composition root, the instructions, and the two receiving middlewares. |
+
+## Settings
+
+The server reads `SOLOCLEF_MCP_API_KEY`, `SOLOCLEF_MCP_BASE_URL`,
+`SOLOCLEF_MCP_API_PREFIX`, `SOLOCLEF_MCP_TIMEOUT_SECONDS`,
+`SOLOCLEF_MCP_TRANSPORT` (`stdio` or `streamable-http`), `SOLOCLEF_MCP_HOST`
+and `SOLOCLEF_MCP_PORT` (`internal/settings`), and sends
+`X-Soloclef-Client: mcp`, which the API reads (`internal/gatedanalytics`).
+An unset variable takes its default; a set one that does not parse stops the
+server at start. One name each, no aliases.
 
 ## Commands
 
@@ -72,14 +76,14 @@ cd soloclef_mcp_go && go run ./cmd/mcp selfcheck
 - Do not let the SDK infer a schema from a Go type. `mcp.AddTool`'s generic form
   writes its own schema and its own refusals; both are part of the contract, so
   `Server.AddTool` is used with the schema this tree builds.
-- Do not "simplify" a mirror of Python's behaviour. The repr truncation, the lax
-  integer that accepts `" 3 "` and `"2.0"` but not `"2.5"`, the empty failure
-  body that yields no detail rather than the word `None`, and the query
-  parameters kept in written order each look like a quirk, and each is a case
-  where the two servers were asked the same thing over HTTP and disagreed.
+- Do not "simplify" the pinned formats. The value truncation in refusals, the
+  lax integer that accepts `" 3 "` and `"2.0"` but not `"2.5"`, the empty
+  failure body that yields no detail rather than the word `None`, and the query
+  parameters kept in written order each look like a quirk, and each is tested
+  because a client or a model depends on it.
 - Do not verify a credential here. The backend is the one judge of an API key;
   a second verifier would be a second answer.
 - Do not give this server a database, a cache server or a model. It has none of
-  those, which is what made it portable.
+  those, which keeps it a stateless door any number of copies can serve.
 - Do not commit a fixture with an account's own text in it. This repository has a
   public copy; everything in `testdata` is synthetic and uses `example.invalid`.

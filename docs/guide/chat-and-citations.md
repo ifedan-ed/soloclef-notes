@@ -1,8 +1,10 @@
 # Chat and citations
 
 Each notebook has a chat. It answers from the notebook's ticked sources and
-shows where each part of an answer came from. It does not search the web on
-its own, and it does not read your other notebooks.
+shows where each part of an answer came from. When the sources don't answer,
+it can search the web and the paper indexes with the tools you have switched
+on, and says when something comes from outside the notebook. It does not read
+your other notebooks.
 
 When you ask about them, it can also use what you have connected: your
 mailboxes, Google Drive, Nextcloud and MCP servers. The notebook's sources
@@ -18,8 +20,8 @@ still come first.
 - Type / to use one of your saved prompts.
 - In the + menu, Upload files adds files to the notebook as sources, and
   Take a screenshot attaches a picture of your screen to the question.
-- Tools, beside the send button, adds one tool to your next message only,
-  such as an Exa search or a PubMed search. See [Tools](#tools).
+- Tools, beside the + button, sets which tools the assistant may use. See
+  [Tools](#tools).
 
 You can switch to another tab while the answer is written. When you come
 back, it is there in full.
@@ -55,29 +57,28 @@ Instructions.
 
 ## Tools
 
-Tools picks one tool for your next message:
+Tools lists every tool the chat has, each with a switch. Switch on as many as
+you like; the choice is kept in this browser for every message and every
+notebook, so you set it once. You don't pick a tool for a message: the
+assistant decides which of the tools that are on a question needs, and uses
+them without being asked.
 
-| Tool | What it does |
+| Group | Tools |
 | --- | --- |
-| Exa, Tavily | Searches the web, with your own key. Listed once you connect it. |
-| PubMed | Searches the medical literature. |
-| arXiv | Searches arXiv's preprints. |
-| bioRxiv and medRxiv | Searches both preprint servers. |
+| Your sources | Search your sources, add sources to the notebook |
+| Web | Exa and Tavily web search (listed once you connect a key), read web pages, open pages in a browser (when the server has Browserbase switched on) |
+| Research papers | PubMed, arXiv, bioRxiv and medRxiv |
+| Assistant | Memory, figures, automations |
+| Your connections | Each mailbox, Google Drive, Nextcloud and MCP server, with one switch for all its tools and a list of them |
 
-In a notebook's chat, PubMed, arXiv and bioRxiv/medRxiv are always
-available: the chat searches the notebook's sources first and these when the
-sources don't answer the question, and says when something comes from
-outside the notebook. Picking one still makes the next answer use only that
-one. Web search, which runs on your own key, is used only when you pick it.
+In a notebook's chat the notebook's sources come first: the assistant
+searches them before anything else and says when something in an answer
+comes from outside the notebook. To keep a paper or a page, ask the chat to
+add it to the notebook (see below), or add it from the Sources panel.
 
-Whatever the tool finds is used for that answer and cited. To keep a paper
-or a page, ask the chat to add it to the notebook (see below), or add it from
-the Sources panel. The message after goes back to normal.
-
-Your connections are on by default. To keep one out of your chats, open +,
-then Manage tools, then Your connections, and switch it off. You can switch
-off single tools there too. These switches are kept in this browser and
-apply to every chat in it.
+Reading a web page fetches it as it is. A page drawn by JavaScript reads as
+empty that way; where the server has Browserbase, the assistant then opens it
+in a cloud browser instead.
 
 ## What the chat can do
 
@@ -89,7 +90,7 @@ Besides answering, the chat can act on your library when you ask it to:
 - make flashcards, quizzes, mind maps, reports, slide decks, spreadsheets,
   audio overviews and images;
 - create or remove files in Google Drive and Nextcloud;
-- draft an email from a Stalwart mailbox, which you then send yourself (see
+- draft an email from a JMAP mailbox, which you then send yourself (see
   [Email](email.md)).
 
 Every change it makes to your notes and folders is listed under the answer's
@@ -174,7 +175,11 @@ Hover an answer to use its buttons:
   tables and code paste as they look, and maths as readable text. Citations
   become [1], [2], and a Sources list at the end says what each number points
   to.
-- Download answer as Markdown saves the same thing as a file.
+- Download as PDF saves the answer as a PDF: your question as its title, the
+  date, maths drawn as formulas, and the numbered sources at the end. It takes
+  a few seconds to make.
+- Download as Markdown, in the answer's … menu, saves the copied text as a
+  Markdown file.
 - Save to note keeps the answer as a note in this notebook. See
   [Notes](notes.md).
 - Regenerate response, on the latest answer, asks again and replaces the old

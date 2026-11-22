@@ -64,7 +64,8 @@ func TestAnUnknownSizerIsRefused(t *testing.T) {
 }
 
 // With a real vocabulary: set SOLOCLEF_INDEX_TEST_TOKENIZER_DIR to a folder
-// holding bge-m3/tokenizer.json (the backend image bakes the file).
+// holding bge-m3/tokenizer.json (the indexer image bakes the file under
+// /opt/tokenizers).
 func TestTheRealProfileCutsAtItsOwnTokens(t *testing.T) {
 	directory := os.Getenv("SOLOCLEF_INDEX_TEST_TOKENIZER_DIR")
 	if directory == "" {

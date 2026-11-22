@@ -5,11 +5,8 @@
 // minutes-long job holding up a file upload, and one published to a queue
 // no worker consumes is a job that never runs. The table is small and it is
 // configuration, not logic, so it is written here once and every producer
-// (the API tier, the worker tier's own publishes) routes by it.
-//
-// It began as app/celery_app.py's task_routes. The Python tier is retired,
-// so the table is now the Go stack's own: the tasks a Go job runs, on the
-// queue the Go worker consumes them from.
+// (the API, the worker's own publishes) routes by it: the tasks a job runs,
+// on the queue the worker consumes them from.
 package routing
 
 // Heavy is the minutes-long generation, given a queue of its own so a burst
@@ -25,7 +22,7 @@ var Heavy = []string{
 const heavySuffix = ".heavy"
 
 // Table is the routing of one deployment, named by its default queue
-// (CELERY_TASK_DEFAULT_QUEUE).
+// (SOLOCLEF_GO_CELERY_DEFAULT_QUEUE in the Compose file).
 type Table struct {
 	Default string
 }

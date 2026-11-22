@@ -16,7 +16,7 @@ const loginHost = "https://login.microsoftonline.com"
 func AuthorizeURL(tenant string) string { return loginHost + "/" + tenant + "/oauth2/v2.0/authorize" }
 
 // TokenURL is Microsoft's token endpoint for a tenant: the one address
-// every tier refreshes a mailbox's token at (mailsignin).
+// every process refreshes a mailbox's token at (mailsignin).
 func TokenURL(tenant string) string { return mailsignin.TokenURL(tenant) }
 
 // Settings is what the deployment says about its Microsoft app

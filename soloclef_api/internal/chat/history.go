@@ -58,18 +58,16 @@ func withQuestion(transcript []model.Message, question model.Message) []model.Me
 }
 
 // turnMark is what the message that opens a turn is marked with in the
-// loop's conversation: the turn it opens and the Tools menu pick it was
-// asked with. The pick is here because it belongs to the question and is
-// kept nowhere else once the next question has been asked: asking a
-// question again asks it with the tool it was asked with.
+// loop's conversation: the turn it opens. Marks written while the composer
+// had a per-message tool pick also hold "tool"; it is not read, because a
+// question asked again is asked with the tools the person has now.
 type turnMark struct {
 	Turn string `json:"turn"`
-	Tool string `json:"tool,omitempty"`
 }
 
-func markOf(turnID, preferredTool string) string {
-	// A struct of two strings always encodes.
-	raw, _ := json.Marshal(turnMark{Turn: turnID, Tool: preferredTool})
+func markOf(turnID string) string {
+	// A struct of one string always encodes.
+	raw, _ := json.Marshal(turnMark{Turn: turnID})
 	return string(raw)
 }
 

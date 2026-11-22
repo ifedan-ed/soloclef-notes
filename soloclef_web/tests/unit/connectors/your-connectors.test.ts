@@ -71,7 +71,7 @@ function row(connectors: SearchSourceConnector[]): ConnectorRow {
 test("the one list holds the account's MCP server, mailbox and Nextcloud", () => {
 	assert.deepEqual(
 		groupConnectorsByType([listedMcp, listedEmail, listedNextcloud]).map((r) => r.title),
-		["Email (IMAP)", "MCP Servers", "Nextcloud"]
+		["Mail", "MCP servers", "Nextcloud"]
 	);
 });
 
@@ -107,7 +107,7 @@ test("a listed connection carries enabled and nothing about a workspace or an ow
 test("each row counts the accounts switched on", () => {
 	const driveOn = connector({ id: 4, connector_type: "GOOGLE_DRIVE_CONNECTOR" });
 	const driveOff = connector({ id: 5, connector_type: "GOOGLE_DRIVE_CONNECTOR", enabled: false });
-	const [email, drive] = groupConnectorsByType([
+	const [drive, email] = groupConnectorsByType([
 		driveOn,
 		driveOff,
 		{ ...listedEmail, enabled: false },
@@ -167,11 +167,11 @@ test("an Email connection whose last mailbox was removed is not listed", () => {
 	assert.equal(connectsNothing(listedEmail), false);
 	assert.deepEqual(
 		groupConnectorsByType([listedMcp, empty]).map((r) => r.title),
-		["MCP Servers"]
+		["MCP servers"]
 	);
 	assert.deepEqual(
 		groupConnectorsByType([listedMcp, oneMailbox]).map((r) => r.title),
-		["Email (IMAP)", "MCP Servers"]
+		["Mail", "MCP servers"]
 	);
 });
 

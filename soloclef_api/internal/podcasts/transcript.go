@@ -3,7 +3,7 @@ package podcasts
 import (
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // readTranscript is the transcript a column holds, in the shape the web
@@ -18,14 +18,14 @@ import (
 //
 // A turn may carry keys beside its two. A drafting model decorates turns with
 // `emotion` or `speaker_name`, and they are dropped rather than refused.
-func readTranscript(column any) (*pythonjson.Object, bool) {
+func readTranscript(column any) (*wirejson.Object, bool) {
 	entries, speakerKey, textKey := []any(nil), "speaker", "text"
 	switch held := column.(type) {
 	case nil:
 		return nil, true
 	case []any:
 		entries, speakerKey, textKey = held, "speaker_id", "dialog"
-	case *pythonjson.Object:
+	case *wirejson.Object:
 		if !onlyKeys(held, "turns") {
 			return nil, false
 		}
@@ -48,7 +48,7 @@ func readTranscript(column any) (*pythonjson.Object, bool) {
 
 	turns := make([]any, 0, len(entries))
 	for _, entry := range entries {
-		written, isObject := entry.(*pythonjson.Object)
+		written, isObject := entry.(*wirejson.Object)
 		if !isObject {
 			return nil, false
 		}
@@ -60,12 +60,12 @@ func readTranscript(column any) (*pythonjson.Object, bool) {
 		if !isText || strings.TrimSpace(line) == "" {
 			return nil, false
 		}
-		turn := pythonjson.NewObject()
+		turn := wirejson.NewObject()
 		turn.Set("speaker", speaker)
 		turn.Set("text", strings.TrimSpace(line))
 		turns = append(turns, turn)
 	}
-	rendered := pythonjson.NewObject()
+	rendered := wirejson.NewObject()
 	rendered.Set("turns", turns)
 	return rendered, true
 }

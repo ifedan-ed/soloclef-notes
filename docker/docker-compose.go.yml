@@ -56,8 +56,7 @@
 # and nothing that could be mistaken for the deployment's. Three
 # services also join the model proxy's network, where somebody else's
 # containers may answer to `postgres` or `valkey`; Docker's resolver would
-# hand back either. The Python stack this replaced found that out the hard
-# way.
+# hand back either, which is the other reason for the container names.
 #
 # Secrets are files, mounted at /run/secrets, and a service is given the path
 # and never the value, so that `docker inspect` and `docker compose config`
@@ -124,6 +123,35 @@ services:
       POSTGRES_DB: ${SOLOCLEF_GO_POSTGRES_DB:?}
       # The image reads the password from a file when asked to.
       POSTGRES_PASSWORD_FILE: ${SOLOCLEF_GO_POSTGRES_PASSWORD_FILE:?}
+    # Memory. Postgres sizes nothing from the container's limit, so its own
+    # settings are said here and must add up to less than
+    # SOLOCLEF_GO_POSTGRES_MEMORY: shared_buffers once, plus
+    # maintenance_work_mem for each of the three autovacuum workers, plus,
+    # for every connection, a few work_mem (one per sort or hash in a
+    # query, twice that for a hash) and some 10 MB of its own.
+    # .env.go.example works the sum for its values. max_connections is the
+    # ceiling pgbouncer's pool, the migration and an operator's psql share;
+    # the services reach Postgres through pgbouncer (the service below), so
+    # a burst of requests queues there instead of opening backends.
+    command:
+      - postgres
+      - -c
+      - max_connections=${SOLOCLEF_GO_POSTGRES_MAX_CONNECTIONS:?}
+      - -c
+      - shared_buffers=${SOLOCLEF_GO_POSTGRES_SHARED_BUFFERS:?}
+      - -c
+      - effective_cache_size=${SOLOCLEF_GO_POSTGRES_EFFECTIVE_CACHE_SIZE:?}
+      - -c
+      - work_mem=${SOLOCLEF_GO_POSTGRES_WORK_MEM:?}
+      - -c
+      - maintenance_work_mem=${SOLOCLEF_GO_POSTGRES_MAINTENANCE_WORK_MEM:?}
+    # Parallel queries pass their rows through /dev/shm, and Docker's 64 MB
+    # makes a large parallel hash fail with "could not resize shared memory
+    # segment". It is memory the container is charged for, inside its limit.
+    shm_size: ${SOLOCLEF_GO_POSTGRES_SHM_SIZE:?}
+    mem_limit: ${SOLOCLEF_GO_POSTGRES_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_POSTGRES_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_POSTGRES_CPUS:?}
     secrets:
       - postgres_password
     volumes:
@@ -143,6 +171,113 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # The connection pooler the API, the indexer and the worker reach Postgres
+  # through. Each Postgres connection is a process of its own with its own
+  # memory, so the number of them is what limits how many requests can be
+  # served at once; pgbouncer keeps a small pool of them and lends one to a
+  # client for the length of a transaction, so a thousand client
+  # connections (replicas of the API, the worker's and the indexer's pools)
+  # share a few dozen backends.
+  #
+  # Transaction pooling, which is the one that multiplexes, takes away what
+  # belongs to a session: LISTEN/NOTIFY, a session-level advisory lock, a
+  # plain SET, a temporary table kept across transactions. None of the three
+  # services uses one (the live updates go over Valkey, soloclef_notify/
+  # livechange says why; every advisory lock is pg_advisory_xact_lock, which
+  # ends with its transaction; there is no SET outside SET LOCAL). The
+  # migration takes goose's session lock and so connects to Postgres
+  # directly, as an operator's psql does.
+  #
+  # Prepared statements. pgx's default, cache_statement, prepares each query
+  # once a connection and then sends only its name and arguments: the fastest
+  # mode it has. Since 1.21 pgbouncer follows protocol-level prepared
+  # statements itself (max_prepared_statements): it prepares a client's
+  # statement on whichever backend it lends, under a name of its own, so the
+  # client-side cache stays correct through transaction pooling. The URLs
+  # below still name the mode, default_query_exec_mode=cache_statement, so
+  # that nobody changing it misses that this setting is what makes it safe.
+  #
+  # The configuration is written at start into a memory-backed directory
+  # (the image's own entrypoint would fill in defaults of its own for
+  # anything not given). The user and the password are Postgres's, read
+  # from the same secret file: pgbouncer checks a client's SCRAM answer
+  # against it and signs in to Postgres with it.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        printf '"%s" "%s"\n' "$$POSTGRES_USER" "$$(cat "$$POSTGRES_PASSWORD_FILE")" > /run/pgbouncer/userlist.txt
+        cat > /run/pgbouncer/pgbouncer.ini <<EOF
+        [databases]
+        $$POSTGRES_DB = host=$$POSTGRES_HOST port=5432 dbname=$$POSTGRES_DB
+        [pgbouncer]
+        listen_addr = 0.0.0.0
+        listen_port = 5432
+        unix_socket_dir =
+        auth_type = scram-sha-256
+        auth_file = /run/pgbouncer/userlist.txt
+        pool_mode = transaction
+        max_client_conn = $$PGBOUNCER_MAX_CLIENT_CONN
+        default_pool_size = $$PGBOUNCER_POOL_SIZE
+        max_db_connections = $$PGBOUNCER_MAX_DB_CONNECTIONS
+        max_prepared_statements = $$PGBOUNCER_MAX_PREPARED_STATEMENTS
+        stats_users = $$POSTGRES_USER
+        EOF
+        exec /usr/bin/pgbouncer /run/pgbouncer/pgbouncer.ini
+    environment:
+      POSTGRES_HOST: ${COMPOSE_PROJECT_NAME}-postgres-1
+      POSTGRES_USER: ${SOLOCLEF_GO_POSTGRES_USER:?}
+      POSTGRES_DB: ${SOLOCLEF_GO_POSTGRES_DB:?}
+      POSTGRES_PASSWORD_FILE: ${SOLOCLEF_GO_POSTGRES_PASSWORD_FILE:?}
+      # Backends kept for the one database and user; every client shares
+      # them. A client that finds them all lent waits (up to pgbouncer's
+      # query_wait_timeout, 120 s) rather than failing.
+      PGBOUNCER_POOL_SIZE: ${SOLOCLEF_GO_PGBOUNCER_POOL_SIZE:?}
+      # The most backends pgbouncer opens to the database in all, which must
+      # stay under Postgres's max_connections with room for the migration
+      # and an operator.
+      PGBOUNCER_MAX_DB_CONNECTIONS: ${SOLOCLEF_GO_PGBOUNCER_MAX_DB_CONNECTIONS:?}
+      # Client connections it accepts: every replica's pool added up.
+      PGBOUNCER_MAX_CLIENT_CONN: ${SOLOCLEF_GO_PGBOUNCER_MAX_CLIENT_CONNECTIONS:?}
+      # Prepared statements kept per backend; above it the least recently
+      # used is closed and prepared again when next asked for.
+      PGBOUNCER_MAX_PREPARED_STATEMENTS: ${SOLOCLEF_GO_PGBOUNCER_MAX_PREPARED_STATEMENTS:?}
+    secrets:
+      - postgres_password
+    # The generated files live in memory only, and nothing else is written.
+    read_only: true
+    tmpfs:
+      - /run/pgbouncer:size=1m,uid=70,gid=70,mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # One file descriptor a client and a backend: Docker's soft limit of 1024
+    # is below what max_client_conn alone asks for.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    mem_limit: ${SOLOCLEF_GO_PGBOUNCER_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_PGBOUNCER_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_PGBOUNCER_CPUS:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # A query through pgbouncer, so "healthy" means it accepts the
+    # services' password and has a backend to lend.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$$(cat "$$POSTGRES_PASSWORD_FILE")" psql --host=127.0.0.1 --username="$$POSTGRES_USER" --dbname="$$POSTGRES_DB" --quiet --command='SELECT 1' >/dev/null
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+    logging: *logging
+
   # The broker, the rate limiter's counters, the event stream and the chat's
   # running-turn leases. Valkey speaks the Redis protocol all of them use.
   # It has no password: it is on this stack's network only and publishes no
@@ -153,6 +288,12 @@ services:
     command: ["valkey-server", "--appendonly", "yes"]
     volumes:
       - valkey_data:/data
+    # Valkey serves from one thread; the second CPU is for the child it
+    # forks to rewrite the append-only file. The memory covers that child
+    # too, which copies pages the parent changes while it writes.
+    mem_limit: ${SOLOCLEF_GO_VALKEY_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_VALKEY_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_VALKEY_CPUS:?}
     healthcheck:
       test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
       interval: 5s
@@ -176,6 +317,8 @@ services:
     # has been taken down by exactly that before.
     mem_limit: ${SOLOCLEF_GO_QDRANT_MEMORY:?}
     memswap_limit: ${SOLOCLEF_GO_QDRANT_MEMORY:?}
+    # Its optimizer builds an index on every core it can see unless held.
+    cpus: ${SOLOCLEF_GO_QDRANT_CPUS:?}
     # The image has no curl or wget, but it has bash, and bash can open a TCP
     # connection itself. /readyz is Qdrant's own "I can serve" answer.
     healthcheck:
@@ -213,6 +356,11 @@ services:
       - s3_secret_key
     volumes:
       - minio_data:/data
+    # MinIO sizes its buffers from the memory it is allowed, so the cap is
+    # also what keeps it from planning for the whole host's.
+    mem_limit: ${SOLOCLEF_GO_MINIO_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_MINIO_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_MINIO_CPUS:?}
     healthcheck:
       test: ["CMD", "curl", "--silent", "--fail", "http://127.0.0.1:9000/minio/health/live"]
       interval: 5s
@@ -242,6 +390,11 @@ services:
     secrets:
       - s3_access_key
       - s3_secret_key
+    # The two jobs that run once at start (this and migrate) share one
+    # pair of limits: each is a client, a few MB at most.
+    mem_limit: ${SOLOCLEF_GO_SETUP_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_SETUP_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_SETUP_CPUS:?}
     depends_on:
       minio:
         condition: service_healthy
@@ -285,6 +438,9 @@ services:
     environment:
       # The password is in a file and the command writes it into the URL
       # itself (soloclef_schema/cmd/migrate/settings.go), as the API does.
+      # Straight to Postgres, not through pgbouncer: goose holds a session
+      # advisory lock for the whole run, which transaction pooling cannot
+      # keep (the pgbouncer service says why).
       SOLOCLEF_MIGRATE_DATABASE_URL: postgres://${SOLOCLEF_GO_POSTGRES_USER:?}@${COMPOSE_PROJECT_NAME}-postgres-1:5432/${SOLOCLEF_GO_POSTGRES_DB:?}?sslmode=disable
       SOLOCLEF_MIGRATE_DATABASE_PASSWORD_FILE: ${SOLOCLEF_GO_POSTGRES_PASSWORD_FILE:?}
       # The services' own secret file: migration 00012 seals the MCP and web
@@ -294,6 +450,9 @@ services:
     secrets:
       - postgres_password
       - session_secret
+    mem_limit: ${SOLOCLEF_GO_SETUP_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_SETUP_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_SETUP_CPUS:?}
     depends_on:
       postgres:
         condition: service_healthy
@@ -322,6 +481,8 @@ services:
     # hostile PDF is the cheapest way there is to ask for all of a host's.
     mem_limit: ${SOLOCLEF_GO_PARSE_MEMORY:?}
     memswap_limit: ${SOLOCLEF_GO_PARSE_MEMORY:?}
+    # A scanned PDF's OCR takes every core it is offered.
+    cpus: ${SOLOCLEF_GO_PARSE_CPUS:?}
     # The image has Python and nothing else to probe with. /health answers
     # 200 only while its parser processes are alive.
     healthcheck:
@@ -358,7 +519,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        export SOLOCLEF_INDEX_DATABASE_URL="postgres://$${POSTGRES_USER}:$$(cat "$$POSTGRES_PASSWORD_FILE")@${COMPOSE_PROJECT_NAME}-postgres-1:5432/$${POSTGRES_DB}?sslmode=disable"
+        export SOLOCLEF_INDEX_DATABASE_URL="postgres://$${POSTGRES_USER}:$$(cat "$$POSTGRES_PASSWORD_FILE")@${COMPOSE_PROJECT_NAME}-pgbouncer-1:5432/$${POSTGRES_DB}?sslmode=disable&default_query_exec_mode=cache_statement"
         exec /usr/local/bin/soloclef-indexer
     environment:
       POSTGRES_USER: ${SOLOCLEF_GO_POSTGRES_USER:?}
@@ -410,6 +571,11 @@ services:
       SOLOCLEF_INDEX_FILE_STORAGE_S3_ACCESS_KEY_FILE: ${SOLOCLEF_GO_S3_ACCESS_KEY_FILE:?}
       SOLOCLEF_INDEX_FILE_STORAGE_S3_SECRET_KEY_FILE: ${SOLOCLEF_GO_S3_SECRET_KEY_FILE:?}
 
+      # The indexer's own errors, as the worker's.
+      SOLOCLEF_INDEX_ERROR_REPORTS_ENABLED: ${SOLOCLEF_API_ERROR_REPORTS_ENABLED:?}
+      SOLOCLEF_INDEX_ERROR_REPORTS_ENVIRONMENT: ${SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT?}
+      SOLOCLEF_INDEX_ERROR_REPORTS_SERVER_DSN_FILE: ${SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE?}
+
       # The parsers: the block the API is given too (x-parsers, at the top).
       <<: *parsers
     secrets:
@@ -425,7 +591,7 @@ services:
     # if one fails, so each has to be ready first. The model proxy is the one
     # it cannot wait for from here: it belongs to another stack.
     depends_on:
-      postgres:
+      pgbouncer:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -437,6 +603,13 @@ services:
         condition: service_completed_successfully
       parse-service:
         condition: service_healthy
+    # The indexer cuts and tokenizes up to SOLOCLEF_GO_INDEX_CONCURRENCY
+    # documents at once and holds each one's text and chunks while it
+    # waits on the embeddings; the parsing and the embedding themselves
+    # happen elsewhere. Go sizes its threads from the CPU limit.
+    mem_limit: ${SOLOCLEF_GO_INDEXER_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_INDEXER_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_INDEXER_CPUS:?}
     # It serves its metrics only once every start-up check has passed, so
     # "the metrics answer" is "it is consuming". No curl in the image; bash
     # opens the connection.
@@ -463,12 +636,9 @@ services:
   # ffmpeg, no sandbox; refused at once when switched off). One static
   # binary, ffmpeg and resvg, in an Alpine image.
   #
-  # Its beat schedules nothing (SOLOCLEF_WORKER_BEAT is false, and not a
-  # setting): no job runs on a timer (internal/beat/schedule.go says why
-  # each one the old scheduler had went), and the worker
-  # refuses to start a beat with nothing to schedule. The one periodic job,
-  # republishing a queued video whose message was lost, is a message that
-  # schedules its own successor (internal/jobreconcile).
+  # No job runs on a timer. The one periodic job, republishing a queued
+  # video whose message was lost, is a message that schedules its own
+  # successor (internal/jobreconcile).
   worker:
     image: ${COMPOSE_PROJECT_NAME}-worker:local
     build:
@@ -483,7 +653,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        export SOLOCLEF_WORKER_DATABASE_URL="postgres://$${POSTGRES_USER}:$$(cat "$$POSTGRES_PASSWORD_FILE")@${COMPOSE_PROJECT_NAME}-postgres-1:5432/$${POSTGRES_DB}?sslmode=disable"
+        export SOLOCLEF_WORKER_DATABASE_URL="postgres://$${POSTGRES_USER}:$$(cat "$$POSTGRES_PASSWORD_FILE")@${COMPOSE_PROJECT_NAME}-pgbouncer-1:5432/$${POSTGRES_DB}?sslmode=disable&default_query_exec_mode=cache_statement"
         exec /usr/local/bin/soloclef-worker
     environment:
       POSTGRES_USER: ${SOLOCLEF_GO_POSTGRES_USER:?}
@@ -497,7 +667,6 @@ services:
       SOLOCLEF_WORKER_REDIS_URL: *valkey-url
       SOLOCLEF_WORKER_QUEUES: ${SOLOCLEF_GO_CELERY_DEFAULT_QUEUE:?},${SOLOCLEF_GO_CELERY_DEFAULT_QUEUE:?}.heavy
       SOLOCLEF_WORKER_QUEUE_CONCURRENCY: ${SOLOCLEF_GO_CELERY_DEFAULT_QUEUE:?}=${SOLOCLEF_GO_WORKER_CONCURRENCY:?},${SOLOCLEF_GO_CELERY_DEFAULT_QUEUE:?}.heavy=${SOLOCLEF_GO_WORKER_HEAVY_CONCURRENCY:?}
-      SOLOCLEF_WORKER_BEAT: "false"
       SOLOCLEF_WORKER_METRICS_ADDR: ":9464"
       # How long a stop waits for the work in flight before cutting it off
       # (internal/broker, ShutdownGrace). Fifteen minutes, from the videos
@@ -644,6 +813,14 @@ services:
       # Nextcloud files on with the chat's own tools: optional
       # (present-but-empty allowed), and empty offers a run no such tools.
       SOLOCLEF_WORKER_AUTOMATIONS_NEXTCLOUD_BASE_URL: ${SOLOCLEF_API_NEXTCLOUD_BASE_URL?}
+      # Whose key a run's Exa and Tavily searches use: the API's own
+      # setting, so both tiers decide alike (the API's section says what
+      # each mode reads). In server mode the key's secret is mounted in the
+      # worker as in the API.
+      SOLOCLEF_WORKER_AUTOMATIONS_EXA_KEY_MODE: ${SOLOCLEF_API_EXA_KEY_MODE:?}
+      SOLOCLEF_WORKER_AUTOMATIONS_EXA_API_KEY_FILE: ${SOLOCLEF_API_EXA_API_KEY_FILE?}
+      SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_KEY_MODE: ${SOLOCLEF_API_TAVILY_KEY_MODE:?}
+      SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_API_KEY_FILE: ${SOLOCLEF_API_TAVILY_API_KEY_FILE?}
       # The vision model (a fetched file's pictures) and a new podcast's
       # voices, each optional.
       SOLOCLEF_WORKER_AUTOMATIONS_VISION_MODEL: ${SOLOCLEF_API_CHAT_VISION_MODEL?}
@@ -680,6 +857,13 @@ services:
       SOLOCLEF_WORKER_SECRET_KEY_FILE: ${SOLOCLEF_GO_SESSION_SECRET_FILE:?}
       SOLOCLEF_WORKER_GOOGLE_DRIVE_MAX_FILE_BYTES: ${SOLOCLEF_API_UPLOAD_MAX_FILE_BYTES:?}
       SOLOCLEF_WORKER_GOOGLE_DRIVE_CONCURRENCY: ${SOLOCLEF_WORKER_GOOGLE_DRIVE_CONCURRENCY?}
+
+      # The worker's own errors, to the server's collector project: the
+      # API's switch, environment and server DSN file (the api service says
+      # how the file is added).
+      SOLOCLEF_WORKER_ERROR_REPORTS_ENABLED: ${SOLOCLEF_API_ERROR_REPORTS_ENABLED:?}
+      SOLOCLEF_WORKER_ERROR_REPORTS_ENVIRONMENT: ${SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT?}
+      SOLOCLEF_WORKER_ERROR_REPORTS_SERVER_DSN_FILE: ${SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE?}
     secrets:
       - postgres_password
       # Read by the Drive sync and by an automation's run, to open the
@@ -707,7 +891,7 @@ services:
     # stops if one fails. The model proxy is the one it cannot wait for from
     # here: it belongs to another stack.
     depends_on:
-      postgres:
+      pgbouncer:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -722,6 +906,16 @@ services:
       sandboxd:
         condition: service_healthy
         required: false
+    # The worker is the heaviest thing here: a video draws its frames with
+    # resvg, SOLOCLEF_WORKER_VIDEO_FRAME_WORKERS at once, and encodes them
+    # with ffmpeg, which takes every core it is allowed; a podcast joins
+    # audio with ffmpeg too. The limit is what keeps a render from taking
+    # the host from everything else on it. A render held to fewer cores
+    # takes longer and is not cut off (SOLOCLEF_WORKER_VIDEO_RENDER_TIMEOUT
+    # bounds it).
+    mem_limit: ${SOLOCLEF_GO_WORKER_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_WORKER_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_WORKER_CPUS:?}
     # It serves its metrics only once every start-up check has passed, so
     # "the metrics answer" is "it is consuming". A Go binary is ready in
     # moments.
@@ -749,9 +943,10 @@ services:
       SOLOCLEF_API_LOG_LEVEL: ${SOLOCLEF_API_LOG_LEVEL:?}
       SOLOCLEF_API_SHUTDOWN_GRACE_SECONDS: ${SOLOCLEF_API_SHUTDOWN_GRACE_SECONDS:?}
 
-      # The database, with its password in a file: the API writes it into
-      # the URL itself (internal/config, DATABASE_PASSWORD_FILE).
-      SOLOCLEF_API_DATABASE_URL: postgres://${SOLOCLEF_GO_POSTGRES_USER:?}@${COMPOSE_PROJECT_NAME}-postgres-1:5432/${SOLOCLEF_GO_POSTGRES_DB:?}?sslmode=disable
+      # The database, through pgbouncer (the pgbouncer service says why and
+      # what that rules out), with its password in a file: the API writes
+      # it into the URL itself (internal/config, DATABASE_PASSWORD_FILE).
+      SOLOCLEF_API_DATABASE_URL: postgres://${SOLOCLEF_GO_POSTGRES_USER:?}@${COMPOSE_PROJECT_NAME}-pgbouncer-1:5432/${SOLOCLEF_GO_POSTGRES_DB:?}?sslmode=disable&default_query_exec_mode=cache_statement
       SOLOCLEF_API_DATABASE_PASSWORD_FILE: ${SOLOCLEF_GO_POSTGRES_PASSWORD_FILE:?}
       SOLOCLEF_API_DATABASE_MAX_CONNECTIONS: ${SOLOCLEF_API_DATABASE_MAX_CONNECTIONS:?}
       SOLOCLEF_API_SESSION_SECRET_FILE: ${SOLOCLEF_GO_SESSION_SECRET_FILE:?}
@@ -873,6 +1068,32 @@ services:
       SOLOCLEF_API_NCBI_EMAIL: ${SOLOCLEF_API_NCBI_EMAIL?}
       SOLOCLEF_API_CHAT_MAX_STEPS: ${SOLOCLEF_API_CHAT_MAX_STEPS:?}
       SOLOCLEF_API_CHAT_MAX_TURN_SECONDS: ${SOLOCLEF_API_CHAT_MAX_TURN_SECONDS:?}
+      # Whose key the outside services are used with, one required mode
+      # each: `server`, the deployment's own key for every account (nobody
+      # can see or change it), or `user`, each account's own key from its
+      # Connectors page. Browserbase (the browser for pages drawn by
+      # JavaScript) may also be `off`. In server mode the key file is
+      # required (and Browserbase's project); in the other modes they must
+      # be empty, so here they need only be present. A key is a file: a
+      # deployment in server mode adds the secret in a Compose override of
+      # its own, as single sign-on's (below), for example
+      #
+      #   services:
+      #     api:    {secrets: [exa_api_key]}
+      #     worker: {secrets: [exa_api_key]}
+      #   secrets:
+      #     exa_api_key: {file: <the secrets directory>/exa_api_key}
+      #
+      # and sets SOLOCLEF_API_EXA_API_KEY_FILE to /run/secrets/exa_api_key
+      # (tavily_api_key and browserbase_api_key the same way; Browserbase is
+      # the API's only, so it needs no worker mount).
+      SOLOCLEF_API_EXA_KEY_MODE: ${SOLOCLEF_API_EXA_KEY_MODE:?}
+      SOLOCLEF_API_EXA_API_KEY_FILE: ${SOLOCLEF_API_EXA_API_KEY_FILE?}
+      SOLOCLEF_API_TAVILY_KEY_MODE: ${SOLOCLEF_API_TAVILY_KEY_MODE:?}
+      SOLOCLEF_API_TAVILY_API_KEY_FILE: ${SOLOCLEF_API_TAVILY_API_KEY_FILE?}
+      SOLOCLEF_API_BROWSERBASE_KEY_MODE: ${SOLOCLEF_API_BROWSERBASE_KEY_MODE:?}
+      SOLOCLEF_API_BROWSERBASE_API_KEY_FILE: ${SOLOCLEF_API_BROWSERBASE_API_KEY_FILE?}
+      SOLOCLEF_API_BROWSERBASE_PROJECT_ID: ${SOLOCLEF_API_BROWSERBASE_PROJECT_ID?}
 
       # The model that looks at pictures (a photo attached to a question,
       # an upload's pictures), optional (present-but-empty allowed): empty,
@@ -953,14 +1174,29 @@ services:
       SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_SECRET_FILE: ${SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_SECRET_FILE?}
       SOLOCLEF_API_MICROSOFT_MAIL_TENANT: ${SOLOCLEF_API_MICROSOFT_MAIL_TENANT?}
       SOLOCLEF_API_MICROSOFT_MAIL_REDIRECT_URI: ${SOLOCLEF_API_MICROSOFT_MAIL_REDIRECT_URI?}
-      SOLOCLEF_API_JMAP_MAIL_CLIENT_ID: ${SOLOCLEF_API_JMAP_MAIL_CLIENT_ID?}
-      SOLOCLEF_API_JMAP_MAIL_REDIRECT_URI: ${SOLOCLEF_API_JMAP_MAIL_REDIRECT_URI?}
 
       # Signing in to an MCP server with OAuth (internal/searchconnectors,
       # oauth_routes.go): this API's own callback as the world reaches it,
       # https://<site>/api/v1/connectors/mcp/oauth/callback. Empty, the
       # form offers no OAuth sign-in.
       SOLOCLEF_API_MCP_OAUTH_REDIRECT_URI: ${SOLOCLEF_API_MCP_OAUTH_REDIRECT_URI?}
+
+      # Error reports to a Sentry-compatible collector such as GlitchTip.
+      # The switch is required and is exactly true or false; the worker and
+      # the indexer read the same one. With true, the environment and the
+      # three DSN files are required: one collector project each for the
+      # website, the phone app and the server (the API, the worker and the
+      # indexer). The website and the app never see a DSN: they send to
+      # POST /api/v1/errors/{web,app}, and the API forwards. The files are
+      # added in an override, as the single sign-on's secret is, under the
+      # names error_reports_web_dsn, error_reports_app_dsn and
+      # error_reports_server_dsn (the worker and the indexer are given the
+      # server's one too), and the settings name them under /run/secrets.
+      SOLOCLEF_API_ERROR_REPORTS_ENABLED: ${SOLOCLEF_API_ERROR_REPORTS_ENABLED:?}
+      SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT: ${SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT?}
+      SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE: ${SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE?}
+      SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE: ${SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE?}
+      SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE: ${SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE?}
     secrets:
       - postgres_password
       - session_secret
@@ -978,7 +1214,7 @@ services:
     # No published port: the API is reached through Caddy (the proxy
     # service), at /auth, /users and /api/v1.
     depends_on:
-      postgres:
+      pgbouncer:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -993,6 +1229,13 @@ services:
       sandboxd:
         condition: service_healthy
         required: false
+    # The API answers every request and runs every chat turn (an
+    # infographic is drawn in it with resvg). Go sizes its threads from the
+    # CPU limit (GOMAXPROCS), so the limit is also how many requests are
+    # worked on in parallel.
+    mem_limit: ${SOLOCLEF_GO_API_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_API_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_API_CPUS:?}
     # The image has no shell and no curl; the binary asks itself
     # (soloclef_api/cmd/api/healthcheck.go). 200 means it is listening and
     # the database answers.
@@ -1030,6 +1273,18 @@ services:
   # publishes no port and has none to reach. The API and the worker reach
   # the service only, over the sandbox network, with its key.
   #
+  # The warm spare. The service always keeps one started, unused sandbox
+  # made from the image, confined exactly as every sandbox is, with the
+  # limits SOLOCLEF_SANDBOXD_SPARE_CPU and _MEMORY give. They are set below
+  # from the very settings the API and the worker send with each request
+  # (SOLOCLEF_API_SANDBOX_CPU and _MEMORY), so a new thread is given the
+  # spare instead of waiting for a container to be made, and another spare
+  # is started at once; a request with other limits gets a container made
+  # for it. The spare is nobody's: it counts against no account, is never
+  # expired, and has run nothing before a thread is given it. It also means
+  # the sandbox image always has a running container, so a clean-up of
+  # unused images never removes it.
+  #
   # Switched on by SOLOCLEF_API_SANDBOX_ENABLED and by nothing else. The
   # service's profile is made from it, sandbox-<SOLOCLEF_API_SANDBOX_ENABLED>,
   # and the settings switch on one profile, sandbox-true (COMPOSE_PROFILES).
@@ -1062,7 +1317,10 @@ services:
   # container without it: two stacks on one host (a test copy beside the
   # real one) never find, count or remove each other's sandboxes. When it
   # restarts it takes back this stack's running sandboxes from their labels,
-  # so a chat keeps its files; it keeps no other record.
+  # so a chat keeps its files. A spare given to a thread cannot have its
+  # labels changed, so which thread and account it belongs to is written
+  # in the sandbox_claims volume, the service's own, before the thread is
+  # given it; that volume is all it keeps besides the labels.
   #
   # The key. It is the one file a deployment adds to switch the sandbox on:
   # sandbox_api_key, in the secrets directory, any random string of at least
@@ -1082,7 +1340,8 @@ services:
   # `down --rmi` here cannot remove. It is an image and not a
   # service: no replica ever runs; the sandbox service starts containers
   # from it, by name each time, so a rebuilt image is used from the next
-  # sandbox on without restarting anything. Built with the stack
+  # sandbox on without restarting anything (a spare of the earlier build
+  # is not given out, and is replaced as soon as it is taken). Built with the stack
   # (`up --build`) when the sandbox switch is on, under the service's own
   # profile. Compose labels every image it builds with the project and
   # service, and a sandbox inherits them; Compose itself never acts on
@@ -1121,11 +1380,18 @@ services:
       SOLOCLEF_SANDBOXD_DOCKER_SOCKET: /var/run/docker.sock
       SOLOCLEF_SANDBOXD_KEY_FILE: /run/secrets/sandbox_api_key
       SOLOCLEF_SANDBOXD_KEY_COPY: *sandbox-key-file
+      SOLOCLEF_SANDBOXD_CLAIMS_DIR: /var/lib/sandboxd/claims
+      # The spare's limits are the ones the API and the worker ask for
+      # (the worker is given the same two settings), so their requests
+      # take it. Read only when the sandbox is on, like the API's.
+      SOLOCLEF_SANDBOXD_SPARE_CPU: ${SOLOCLEF_API_SANDBOX_CPU?}
+      SOLOCLEF_SANDBOXD_SPARE_MEMORY: ${SOLOCLEF_API_SANDBOX_MEMORY?}
     secrets:
       - sandbox_api_key
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - sandbox_key:/run/sandbox-key
+      - sandbox_claims:/var/lib/sandboxd/claims
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -1161,7 +1427,11 @@ services:
       context: ../soloclef_mcp_go
       target: production
     environment:
-      SURFSENSE_BASE_URL: *api-url
+      SOLOCLEF_MCP_BASE_URL: *api-url
+    # It forwards requests and keeps nothing.
+    mem_limit: ${SOLOCLEF_GO_MCP_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_MCP_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_MCP_CPUS:?}
     depends_on:
       api:
         condition: service_healthy
@@ -1223,6 +1493,11 @@ services:
       # Earlier builds' hashed files, so a tab opened before a deploy still
       # loads its code after it (soloclef_web/site-image/kept-assets.sh).
       - site_assets:/var/lib/site-assets
+    # Caddy streams uploads, downloads and chat answers through without
+    # holding them, so its memory is per connection and small.
+    mem_limit: ${SOLOCLEF_GO_PROXY_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_PROXY_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_PROXY_CPUS:?}
     # Started, not healthy: Caddy answers 502 for an upstream that is not
     # up yet, and the site's door should not stay shut because, say, the
     # MCP server is slow to start.
@@ -1287,6 +1562,9 @@ volumes:
   # The copy of the sandbox service's key the API and the worker read; empty
   # while the sandbox is off.
   sandbox_key:
+  # Which thread and account each spare given to a thread belongs to
+  # (soloclef_sandboxd/sandboxes/claims.go); the sandbox service's alone.
+  sandbox_claims:
   # The web app's /_next/static files of every build live in the last 14
   # days (20 builds at most), for tabs opened before a deploy. Safe to delete: open tabs then
   # reload once when they next load code.

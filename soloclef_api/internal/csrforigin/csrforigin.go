@@ -1,24 +1,19 @@
 // Package csrforigin refuses a cookie-authenticated write from an origin this
-// deployment does not own, as app/auth/csrf.py's CsrfOriginMiddleware does.
+// deployment does not own.
 //
-// It did not exist until this tier answered its first write, and nothing was
-// missing before: the check only looks at POST, PUT, PATCH and DELETE, and
-// every route handed over until now was a GET. The moment one write moved, a
-// cross-site page could have made the browser send the session cookie to it and
-// have the row written — which the Python tier refuses and this tier would not
-// have. It was found by asking both tiers to revoke a key with the session
-// cookie: 403 there, 204 here, and the key gone.
+// Only POST, PUT, PATCH and DELETE are checked. Without it, a cross-site page
+// could make the browser send the session cookie with a write and have the
+// row written.
 //
 // Why only a cookie: a bearer credential is not ambient. A browser does not
 // attach an Authorization header to a cross-site request on its own, so a
-// request carrying one cannot have been forged, and the Python middleware
-// returns early for it — before it even looks at whether the cookie is there.
-// That early return is reproduced rather than tidied: a request with *both* an
-// Authorization header and the session cookie is not checked, on either tier.
+// request carrying one cannot have been forged, and the check returns early
+// for it — before it even looks at whether the cookie is there. So a request
+// with *both* an Authorization header and the session cookie is not checked.
 //
-// Beyond the Python middleware: the routes that write the browser's session
-// (sign-in, refresh, sign-out) are checked even without the cookie, which
-// closes login CSRF (session_writes.go).
+// The routes that write the browser's session (sign-in, refresh, sign-out)
+// are checked even without the cookie, which closes login CSRF
+// (session_writes.go).
 package csrforigin
 
 import (
@@ -28,7 +23,7 @@ import (
 	"strings"
 )
 
-// unsafeMethods is app/auth/csrf.py's UNSAFE_METHODS.
+// unsafeMethods are the methods that write.
 var unsafeMethods = map[string]bool{
 	http.MethodPost:   true,
 	http.MethodPut:    true,
@@ -38,16 +33,16 @@ var unsafeMethods = map[string]bool{
 
 // Refusal is the body the middleware writes. It is deliberately *not* the error
 // envelope every route's refusal wears: this check answers from a middleware
-// rather than by raising, so no exception handler wraps it, and what reaches a
-// client is Starlette's own two-field JSONResponse.
+// in front of every route, and the clients read it as the bare `detail` body
+// it has always been.
 const Refusal = `{"detail":"CSRF origin check failed"}`
 
 // Policy is the set of origins a cookie-authenticated write may come from.
 type Policy struct {
-	// Allowed is _allowed_origins(): the configured list, plus the origin of
-	// this deployment's own two addresses.
+	// Allowed is the configured list, plus the origin of this deployment's
+	// own two addresses.
 	Allowed map[string]bool
-	// CookieName is SESSION_COOKIE_NAME; the check applies only when the
+	// CookieName is the session cookie's name (config.SessionCookie); the check applies only when the
 	// request carries that cookie, or is one of the session writes.
 	CookieName string
 	// sessionWrites matches the routes checked with or without the cookie
@@ -114,13 +109,14 @@ func (p Policy) Permits(request *http.Request) bool {
 
 	// A deployment at an address nobody configured still works from its own
 	// pages, which is why same-origin is allowed before the list is consulted.
-	// The comparison is the Python one: the origin's authority against the Host
-	// header, not against this process's idea of where it is.
+	// The comparison is the origin's authority against the Host header, not
+	// against this process's idea of where it is, and the scheme is not
+	// compared.
 	if sameOrigin(origin, request.Host) {
 		return true
 	}
-	// An absent origin is refused here, because `None not in origins` is true:
-	// a cookie-authenticated write that names no origin at all does not pass.
+	// An absent origin is refused here: a cookie-authenticated write that
+	// names no origin at all does not pass.
 	return p.Allowed[origin]
 }
 
@@ -144,9 +140,8 @@ func originOf(address string) (string, bool) {
 	return parsed.Scheme + "://" + parsed.Host, true
 }
 
-// sameOrigin is _is_same_origin: the origin's authority against the Host
-// header. An origin that is not a URL has no authority and matches nothing,
-// which is urlparse's behaviour for the same text.
+// sameOrigin compares the origin's authority with the Host header. An origin
+// that is not a URL has no authority and matches nothing.
 func sameOrigin(origin, host string) bool {
 	if origin == "" || host == "" {
 		return false

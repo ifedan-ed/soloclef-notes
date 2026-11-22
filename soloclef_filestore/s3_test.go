@@ -136,7 +136,7 @@ func fakeSettings(endpoint string) S3Settings {
 func TestS3IsNamedAsRowsRecordIt(t *testing.T) {
 	store, _ := s3StoreWith(t, nil)
 	if store.Name() != "s3" {
-		t.Errorf("name %q, want the value the Python tier writes in storage_backend", store.Name())
+		t.Errorf("name %q, want the value rows record in storage_backend", store.Name())
 	}
 }
 

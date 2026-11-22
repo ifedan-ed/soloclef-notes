@@ -14,12 +14,11 @@ import (
 )
 
 // The placement rules: a built document's rendered pages held to where its
-// text was meant to be, by measurement. They replace a vision model's look
-// at pictures of the pages. A model's look cost a paid call per twenty
-// pages, failed whenever the provider did (a deck went out "not looked
-// at"), and could say something different of the same deck twice; these
-// cost milliseconds and say the same thing every time, with the shape and
-// the words to fix.
+// text was meant to be, by measurement, not by a vision model's look at
+// pictures of the pages. A model's look costs a paid call per twenty pages,
+// fails whenever the provider does, and can say something different of the
+// same deck twice; these cost milliseconds and say the same thing every
+// time, with the shape and the words to fix.
 //
 // What they read: the PDF LibreOffice drew (the same PDF that becomes the
 // preview), as poppler's pdftotext -bbox-layout lists every word with its

@@ -20,18 +20,29 @@ type shownAccount struct {
 	Label          string  `json:"label"`
 	ServerURL      string  `json:"server_url"`
 	Username       string  `json:"username"`
-	Auth           string  `json:"auth"`
 	CanSend        bool    `json:"can_send"`
 	NeedsReconnect bool    `json:"needs_reconnect"`
+	LastTestedAt   *string `json:"last_tested_at"`
+	LastTestError  *string `json:"last_test_error"`
 	CreatedAt      *string `json:"created_at"`
+}
+
+// timestamp is a time as the answers show it, null when there is none.
+func timestamp(at time.Time) *string {
+	if at.IsZero() {
+		return nil
+	}
+	text := at.UTC().Format(time.RFC3339)
+	return &text
 }
 
 func shown(account jmapaccounts.Account) shownAccount {
 	out := shownAccount{ID: account.ID, Label: account.Label, ServerURL: account.ServerURL, Username: account.Username,
-		Auth: account.Auth, CanSend: account.CanSend, NeedsReconnect: account.NeedsReconnect}
-	if !account.CreatedAt.IsZero() {
-		created := account.CreatedAt.UTC().Format(time.RFC3339)
-		out.CreatedAt = &created
+		CanSend: account.CanSend, NeedsReconnect: account.NeedsReconnect,
+		LastTestedAt: timestamp(account.LastTested), CreatedAt: timestamp(account.CreatedAt)}
+	if account.LastTestError != "" {
+		failure := account.LastTestError
+		out.LastTestError = &failure
 	}
 	return out
 }
@@ -73,11 +84,6 @@ func (r Routes) refusedByServer(c call, err error) bool {
 	var failure *jmapmail.Failure
 	if errors.As(err, &failure) {
 		r.Errors.Write(c.response, http.StatusBadRequest, failure.Message, c.requestID)
-		return true
-	}
-	var refused *jmapaccounts.Refused
-	if errors.As(err, &refused) {
-		r.Errors.Write(c.response, http.StatusBadRequest, refused.Message, c.requestID)
 		return true
 	}
 	return false
@@ -138,7 +144,7 @@ func (r Routes) remove(ctx huma.Context) {
 	if !ok {
 		return
 	}
-	revoked, err := r.Mailboxes.Disconnect(ctx.Context(), c.caller.UserID, ctx.Param("account_id"))
+	err := r.Mailboxes.Disconnect(ctx.Context(), c.caller.UserID, ctx.Param("account_id"))
 	if jmapaccounts.IsNoAccount(err) {
 		r.Errors.Write(c.response, http.StatusNotFound, accountAbsent, c.requestID)
 		return
@@ -147,12 +153,7 @@ func (r Routes) remove(ctx huma.Context) {
 		r.failed(c, "could not remove the mailbox", err)
 		return
 	}
-	// revoked is false for an app password (its owner deletes it in
-	// Stalwart) and for a server that did not confirm: the website says
-	// which to do.
-	r.send(c, http.StatusOK, struct {
-		Revoked bool `json:"revoked"`
-	}{revoked})
+	c.response.WriteHeader(http.StatusNoContent)
 }
 
 // testResult is 200 either way: a mailbox that does not sign in is the
@@ -162,6 +163,9 @@ type testResult struct {
 	MailboxCount *int    `json:"mailbox_count"`
 	CanSend      *bool   `json:"can_send"`
 	Message      *string `json:"message"`
+	// TestedAt is when a passed test was recorded; a failed one is
+	// recorded too, and the list shows it.
+	TestedAt *string `json:"tested_at"`
 }
 
 func (r Routes) test(ctx huma.Context) {
@@ -179,6 +183,7 @@ func (r Routes) test(ctx huma.Context) {
 	case err != nil:
 		r.failed(c, "the mailbox test failed", err)
 	default:
-		r.send(c, http.StatusOK, testResult{Status: "ok", MailboxCount: &probe.Mailboxes, CanSend: &probe.CanSend})
+		r.send(c, http.StatusOK, testResult{Status: "ok", MailboxCount: &probe.Mailboxes, CanSend: &probe.CanSend,
+			TestedAt: timestamp(probe.Tested)})
 	}
 }

@@ -228,6 +228,7 @@ embedding every document again. See
 | `mcp` | The MCP server that AI agents connect to at `/mcp`. |
 | `migrate` | Brings the database schema up to date on every start, then exits. |
 | `postgres`, `valkey`, `qdrant`, `minio` | The database, the job queue, the search index and the file store. |
+| `pgbouncer` | Pools database connections for the API, the indexer and the worker, so many requests share a few Postgres connections. |
 | `minio-init` | Creates the file store's bucket, then exits. |
 | `sandboxd` | Runs Studio's sandboxes. It only starts when sandboxes are switched on. |
 

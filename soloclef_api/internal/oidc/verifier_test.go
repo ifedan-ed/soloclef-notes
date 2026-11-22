@@ -316,7 +316,7 @@ func TestAProviderThatCannotBeReadIsNotARefusal(t *testing.T) {
 		t.Fatalf("got %v, want the provider reported unavailable", err)
 	}
 	if errors.Is(err, ErrRefused) {
-		t.Error("a provider this tier could not read was read as a bad token")
+		t.Error("a provider the API could not read was read as a bad token")
 	}
 }
 

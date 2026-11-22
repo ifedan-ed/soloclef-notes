@@ -1,6 +1,6 @@
 // Package mailtools is the chat's tools for the asker's own mail: which
-// mailboxes they have connected (IMAP, Microsoft, and JMAP on a Stalwart
-// server), a mailbox's folders, a search, one message or a whole thread
+// mailboxes they have connected (IMAP, Microsoft, and JMAP), a mailbox's
+// folders, a search, one message or a whole thread
 // read, and a draft for a JMAP mailbox that may send.
 //
 // # Read-only, and drafts

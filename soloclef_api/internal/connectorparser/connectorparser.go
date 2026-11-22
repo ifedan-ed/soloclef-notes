@@ -17,10 +17,8 @@
 // connection nobody has chosen for.
 //
 // They are their own routes, not a field on the connection's read and
-// update, because those two are split between the tiers: the update is the
-// Python tier's (it validates each connector type's config), and it does
-// not know this column. A parser saved through it would be dropped; a
-// parser saved here is one statement on one column.
+// update, so a parser is saved by one statement on one column, apart from
+// each connector type's own config and its validation.
 //
 // # Whose connection
 //

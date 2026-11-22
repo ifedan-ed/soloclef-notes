@@ -53,7 +53,7 @@ func TestAnUnknownOriginIsNotEchoedAndDoesNotVary(t *testing.T) {
 	if got := recorder.Header().Get("Vary"); got != "" {
 		t.Errorf("vary is %q, want none", got)
 	}
-	// Starlette still sends these two, so this tier does too.
+	// These two are still sent to an origin that is not allowed.
 	if got := recorder.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
 		t.Errorf("allow-credentials is %q", got)
 	}

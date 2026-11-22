@@ -6,26 +6,22 @@ import (
 	"time"
 )
 
-// app/utils/document_versioning.py's rules, less the one the restore turns
-// off. DEBOUNCE_MINUTES is not here: the helper overwrites a newest version
-// younger than half an hour instead of adding a row, and the restore calls it
-// with `debounce=False`.
+// The version retention rules.
 const (
-	// RETENTION_DAYS, as the timedelta it is subtracted as: ninety days of
-	// exactly twenty-four hours.
+	// How long a version is kept: ninety days of exactly twenty-four hours.
 	versionRetention = 90 * 24 * time.Hour
-	// MAX_VERSIONS_PER_DOCUMENT.
+	// How many versions a document keeps at most.
 	mostVersions = 20
 )
 
-// RestoreWork is what restore_document_version holds when it stops refusing
-// and starts writing: the document and the version as it loaded them, and
-// the instant create_version_snapshot calls `now`.
+// RestoreWork is what the restore holds when it stops refusing and starts
+// writing: the document and the version as it loaded them, and the instant
+// the snapshot is taken at.
 type RestoreWork struct {
 	Document Restorable
 	Version  Version
-	// Now is the application's clock, not the database's: the Python helper
-	// calls datetime.now(UTC) and writes that into `created_at`.
+	// Now is the application's clock, not the database's, so the tests can
+	// fix it; it is written into the new version's `created_at`.
 	Now time.Time
 }
 
@@ -39,8 +35,8 @@ type snapshot struct {
 
 // versionRows is the statements a restore issues, in the order it issues
 // them. It is an interface so the same steps run over a transaction
-// (store.go) and over a table of rows in the tests,
-// which is how the order of these statements is held to the Python helper's.
+// (store.go) and over a table of rows in the tests, which is how the order
+// of these statements is held.
 type versionRows interface {
 	HighestVersionNumber(ctx context.Context, documentID int64) (int64, error)
 	InsertVersion(ctx context.Context, documentID, number int64, state snapshot) error
@@ -53,9 +49,8 @@ type versionRows interface {
 	UpdateDocument(ctx context.Context, documentID int64, userID string, sourceMarkdown *string, title string) error
 }
 
-// applyRestore is `create_version_snapshot(session, document, debounce=False)`
-// followed by the three assignments restore_document_version makes before it
-// commits.
+// applyRestore snapshots the document's current state as a new version and
+// then writes the restored text and title onto it, before the commit.
 //
 // # The snapshot is always a new version
 //
@@ -63,26 +58,19 @@ type versionRows interface {
 // is added, numbered one past the highest, and two clean-ups run -- versions
 // older than ninety days go, and then the oldest go until twenty are left.
 //
-// The Python helper has a second way of snapshotting, for its other callers:
-// when the newest version is younger than half an hour it overwrites that
-// row and adds none. The folder indexer wants that, because its snapshots
-// are repeats. The restore must not have it, because its snapshot is the
-// only record of the text it is about to replace, and the overwrite spent an
-// existing version to make it. Until 2026-11-11 the restore did debounce,
-// and lost text three ways: restoring the newest version soon after it was
-// written restored nothing and destroyed it; editing and then restoring an
-// older version destroyed the text from before the edit; restoring one
-// version twice destroyed what the document had said before either. All
-// three are in tests/integration/routes/test_document_version_restore.py.
-//
-// So there is no half hour here at all, and no statement that reads the
-// newest version: the Python route does not issue one either.
+// A restore never overwrites the newest version instead of adding one (a
+// "debounce"), because its snapshot is the only record of the text it is
+// about to replace. Overwriting would lose text three ways: restoring the
+// newest version soon after it was written would restore nothing and
+// destroy it; editing and then restoring an older version would destroy the
+// text from before the edit; restoring one version twice would destroy what
+// the document had said before either. So there is no statement that reads
+// the newest version.
 //
 // # What it costs, which is the retention rules' to take
 //
-// Every restore now runs the two clean-ups, where a restore inside the half
-// hour used to skip them. So a restore can remove a version it would once
-// have left: one past ninety days, or the oldest of twenty. That can be the
+// Every restore runs the two clean-ups, so a restore can remove a version:
+// one past ninety days, or the oldest of twenty. That can be the
 // version being restored. The document still gets its text, because
 // `work.Version` is a value the caller read before this function ran -- the
 // route reads the markdown and the title into two locals before it
@@ -140,13 +128,13 @@ func applyRestore(ctx context.Context, rows versionRows, work RestoreWork) error
 	return rows.UpdateDocument(ctx, document.ID, document.UserID, restoredMarkdown, title)
 }
 
-// restoredMessage is `f"Restored version {version_number}"`.
+// restoredMessage is the answer's message, "Restored version N".
 func restoredMessage(versionNumber int64) string {
 	return "Restored version " + strconv.FormatInt(versionNumber, 10)
 }
 
-// microseconds is an instant as Python's datetime holds one and as a
-// timestamptz column stores one: whole microseconds, the rest dropped rather
+// microseconds is an instant as a timestamptz column stores one: whole
+// microseconds, the rest dropped rather
 // than rounded. The snapshot's age and the ninety-day cutoff are both worked
 // out from the clock's reading, so they are worked out from the same reading
 // the column will hold.

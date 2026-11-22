@@ -14,14 +14,10 @@ import (
 // writeFailure is this slice's 500, and it is **always** the one without CORS
 // headers.
 //
-// app/routes/users_routes.py has one `except`, and it is the delete's own
-// `except Exception` around the enqueue — which does not become a 500 but a
-// 503 `HTTPException`, so it is answered by ExceptionMiddleware *with* the
-// headers, and this slice's 503 goes out through errorenvelope.Write like any
-// other refusal. Every other failure of these three routes is uncaught, so
-// ServerErrorMiddleware answers it from outside CORSMiddleware and the
-// response carries no Access-Control-* headers at all
-// (internal/corsmirror.Suppress; custom/docs/go-api-tier.md, divergence 5).
+// The delete's failed enqueue is not a 500 but a 503, which goes out through
+// errorenvelope.Write *with* the CORS headers like any other refusal. Every
+// other failure of these three routes is an uncaught 500, which carries no
+// Access-Control-* headers at all (internal/corsmirror.Suppress).
 func writeFailure(ctx huma.Context, errors errorenvelope.Writer, logger *slog.Logger,
 	response http.ResponseWriter, requestID, reason string, cause error, message string) {
 	attributes := []slog.Attr{
@@ -36,15 +32,13 @@ func writeFailure(ctx huma.Context, errors errorenvelope.Writer, logger *slog.Lo
 	errors.Write(response, http.StatusInternalServerError, errorenvelope.GenericServerMessage, requestID)
 }
 
-// requireSession is require_session_context, which gates the update and the
-// delete and not the read: a leaked API key must not be able to rename or
-// destroy the account it was issued from, and the Python route says so in a
-// comment on the delete.
+// requireSession gates the update and the delete and not the read: a leaked
+// API key must not be able to rename or destroy the account it was issued
+// from.
 //
-// Being a dependency decides when it runs. FastAPI solves a route's
-// dependencies before it validates the route's own body, so an API key with a
+// It runs before the body's own failures are reported, so an API key with a
 // body that would not validate is told 403 and never 422 — which is why the
-// update calls this before reporting its body's failures.
+// update calls this first.
 func requireSession(ctx huma.Context, errors errorenvelope.Writer, logger *slog.Logger,
 	response http.ResponseWriter, requestID, message string) (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(ctx.Context())

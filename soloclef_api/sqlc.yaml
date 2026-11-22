@@ -1,4 +1,4 @@
-# Every query this tier runs is generated from the migrations in
+# Every query the API runs is generated from the migrations in
 # ../soloclef_schema/migrations: the same numbered SQL files the migrate
 # command applies to a database. There is no copy of the schema and nothing
 # to keep in step with one; a query that names a column no migration
@@ -21,13 +21,13 @@
 #
 # The overrides are the same in every block because they are about this
 # database, not about one slice:
-#   uuid  -> string, because every caller id in this tier is the text form
+#   uuid  -> string, because every caller id in the API is the text form
 #            the session token carries (internal/principal).
 #   int4  -> int64, so that a count or a position is the same Go type as an
 #            id (ids are bigint, which sqlc already makes int64) and nothing
 #            is narrowed on its way to Postgres.
 #   timestamptz -> time.Time, because every timestamp here is rendered by
-#            internal/pythonjson, which formats a time.Time.
+#            internal/wirejson, which formats a time.Time.
 version: "2"
 sql:
   - &slice

@@ -7,7 +7,7 @@ import "git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 // call to a model of an account's own connection.
 //
 // It is ownmodels.KeySeal (read that for the format and why the owner is
-// bound in), because the worker opens what this tier seals: a podcast, a
+// bound in), because the worker opens what the API seals: a podcast, a
 // video or an automation that runs on an account's own model opens its key
 // there. One implementation is one format.
 type KeySeal = ownmodels.KeySeal

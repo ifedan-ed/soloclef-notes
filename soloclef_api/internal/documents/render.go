@@ -4,7 +4,7 @@ import (
 	"errors"
 	"math"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // errMetadataIsNotAMapping is a `document_metadata` column
@@ -19,19 +19,19 @@ import (
 // statements, because the model is the last thing the route builds.
 var errMetadataIsNotAMapping = errors.New("documents: document_metadata is not an object")
 
-// buildDocumentWithChunks renders DocumentWithChunksRead
-// (app/schemas/documents.py) as get_document_by_chunk_id builds it.
+// buildDocumentWithChunks renders the document a citation opens, with the
+// page of its chunks around the cited one.
 //
 // `content_preview`, `folder_id` and `status` are fixed: this answer is the
 // document as a citation opens it, and the reader takes those three from
 // the document list. The keys stay so the two answers have one shape.
-func buildDocumentWithChunks(record Record, passages []Passage, total, start int64) (*pythonjson.Object, error) {
+func buildDocumentWithChunks(record Record, passages []Passage, total, start int64) (*wirejson.Object, error) {
 	metadata, err := readMetadata(record.Metadata)
 	if err != nil {
 		return nil, err
 	}
 
-	rendered := pythonjson.NewObject()
+	rendered := wirejson.NewObject()
 	rendered.Set("id", record.ID)
 	rendered.Set("title", record.Title)
 	rendered.Set("document_type", record.DocumentType)
@@ -40,11 +40,11 @@ func buildDocumentWithChunks(record Record, passages []Passage, total, start int
 	rendered.Set("content_preview", "")
 	rendered.Set("content_hash", record.ContentHash)
 	rendered.Set("unique_identifier_hash", textOrNil(record.UniqueIdentifierHash))
-	rendered.Set("created_at", pythonjson.PydanticDateTime(record.CreatedAt))
+	rendered.Set("created_at", wirejson.DateTimeZ(record.CreatedAt))
 	if record.UpdatedAt == nil {
 		rendered.Set("updated_at", nil)
 	} else {
-		rendered.Set("updated_at", pythonjson.PydanticDateTime(*record.UpdatedAt))
+		rendered.Set("updated_at", wirejson.DateTimeZ(*record.UpdatedAt))
 	}
 	rendered.Set("folder_id", nil)
 	rendered.Set("status", nil)
@@ -56,8 +56,8 @@ func buildDocumentWithChunks(record Record, passages []Passage, total, start int
 
 // buildChunkPage renders PaginatedResponse[ChunkRead]: items, total, page,
 // page_size, has_more.
-func buildChunkPage(passages []Passage, total, page, pageSize int64, more bool) *pythonjson.Object {
-	body := pythonjson.NewObject()
+func buildChunkPage(passages []Passage, total, page, pageSize int64, more bool) *wirejson.Object {
+	body := wirejson.NewObject()
 	body.Set("items", buildPassages(passages))
 	body.Set("total", total)
 	body.Set("page", page)
@@ -66,17 +66,14 @@ func buildChunkPage(passages []Passage, total, page, pageSize int64, more bool) 
 	return body
 }
 
-// buildPassages renders each chunk as ChunkRead, whose field order is not the
-// order anything is written in: the class is declared
-// `ChunkRead(ChunkBase, IDModel, TimestampModel)` and pydantic collects fields
-// from the last base to the first, so `created_at` comes first, then `id`,
-// then ChunkBase's `content` and `document_id`, then the two the class
-// declares itself.
+// buildPassages renders each chunk in the key order clients have always
+// been sent: `created_at`, `id`, `content`, `document_id`, then the page
+// range.
 func buildPassages(passages []Passage) []any {
 	items := make([]any, 0, len(passages))
 	for _, passage := range passages {
-		item := pythonjson.NewObject()
-		item.Set("created_at", pythonjson.PydanticDateTime(passage.CreatedAt))
+		item := wirejson.NewObject()
+		item.Set("created_at", wirejson.DateTimeZ(passage.CreatedAt))
 		item.Set("id", passage.ID)
 		item.Set("content", passage.Content)
 		item.Set("document_id", passage.DocumentID)
@@ -87,18 +84,17 @@ func buildPassages(passages []Passage) []any {
 	return items
 }
 
-// buildVersionList is the list comprehension list_document_versions returns.
-// The route has no response model, so this is rendered by Starlette's
-// json.dumps and a datetime is the isoformat() the route calls itself:
-// "+00:00" where the two chunk routes write "Z".
+// buildVersionList renders a document's versions. A datetime here is
+// written with "+00:00" where the two chunk routes write "Z"; clients parse
+// both, and each answer keeps the spelling it has always had.
 func buildVersionList(versions []VersionSummary) []any {
 	items := make([]any, 0, len(versions))
 	for _, version := range versions {
-		item := pythonjson.NewObject()
+		item := wirejson.NewObject()
 		item.Set("version_number", version.Number)
 		item.Set("title", textOrNil(version.Title))
 		item.Set("content_hash", version.ContentHash)
-		item.Set("created_at", pythonjson.ISOFormat(version.CreatedAt))
+		item.Set("created_at", wirejson.DateTimeOffset(version.CreatedAt))
 		items = append(items, item)
 	}
 	return items
@@ -107,54 +103,50 @@ func buildVersionList(versions []VersionSummary) []any {
 // buildVersion is the dict get_document_version returns, in the order it
 // writes its keys: the markdown comes before the timestamp here, and is
 // absent from the list above.
-func buildVersion(version Version) *pythonjson.Object {
-	item := pythonjson.NewObject()
+func buildVersion(version Version) *wirejson.Object {
+	item := wirejson.NewObject()
 	item.Set("version_number", version.Number)
 	item.Set("title", textOrNil(version.Title))
 	item.Set("content_hash", version.ContentHash)
 	item.Set("source_markdown", textOrNil(version.SourceMarkdown))
-	item.Set("created_at", pythonjson.ISOFormat(version.CreatedAt))
+	item.Set("created_at", wirejson.DateTimeOffset(version.CreatedAt))
 	return item
 }
 
 // buildRestored is restore_document_version's answer. Both numbers are the
 // path's own, as the route read them.
-func buildRestored(documentID, versionNumber int64) *pythonjson.Object {
-	body := pythonjson.NewObject()
+func buildRestored(documentID, versionNumber int64) *wirejson.Object {
+	body := wirejson.NewObject()
 	body.Set("message", restoredMessage(versionNumber))
 	body.Set("document_id", documentID)
 	body.Set("restored_version", versionNumber)
 	return body
 }
 
-// readMetadata reads the json column as pydantic reads it into a bare `dict`
-// and writes it back.
+// readMetadata reads the document's json metadata column for the answer.
 //
-// Two things about the writing are pydantic-core's and not json.dumps':
+// Two things about the writing:
 //
-//   - a float is written through ryu, so 1e16 is "1e16" and 0.00001 is
-//     "0.00001" (internal/pythonjson.PydanticFloat);
-//   - a float that is not finite is written as `null`. json.loads reads a
-//     number too large for a float64 as infinity, the column is a `json` one
-//     and keeps whatever number was written, and pydantic's default for a
-//     non-finite float *inside an untyped dict* is null -- it refuses one only
-//     in a field declared as a float. internal/pythonjson.PydanticValues
-//     keeps the infinity and its Marshal then refuses it, which is right for
-//     that declared field and a 500 where this route answers 200; so the
-//     infinities are taken out here, before it sees them.
+//   - a float is written in its shortest form, so 1e16 is "1e16" and
+//     0.00001 is "0.00001" (internal/wirejson.DecimalFloat);
+//   - a float that is not finite is written as `null`. A number too large
+//     for a float64 decodes as infinity, and the column is a `json` one that
+//     keeps whatever number was written; one odd value in a free-form
+//     metadata object must not fail the whole answer, so the infinities are
+//     taken out here, before the encoder (which refuses them) sees them.
 func readMetadata(stored []byte) (any, error) {
 	if len(stored) == 0 {
 		return nil, errMetadataIsNotAMapping
 	}
-	value, err := pythonjson.Decode(stored)
+	value, err := wirejson.Decode(stored)
 	if err != nil {
 		return nil, err
 	}
-	object, isObject := value.(*pythonjson.Object)
+	object, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return nil, errMetadataIsNotAMapping
 	}
-	return pythonjson.PydanticValues(nullNonFinite(object)), nil
+	return wirejson.DecimalFloats(nullNonFinite(object)), nil
 }
 
 // nullNonFinite copies a decoded value with every infinity replaced by null,
@@ -172,8 +164,8 @@ func nullNonFinite(value any) any {
 			copied = append(copied, nullNonFinite(item))
 		}
 		return copied
-	case *pythonjson.Object:
-		copied := pythonjson.NewObject()
+	case *wirejson.Object:
+		copied := wirejson.NewObject()
 		for _, key := range typed.Keys() {
 			copied.Set(key, nullNonFinite(typed.GetOrNil(key)))
 		}

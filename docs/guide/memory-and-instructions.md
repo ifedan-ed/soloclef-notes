@@ -48,5 +48,5 @@ everything empties it, once you confirm. Memory can be up to 25,000
 characters, and the page warns you as it gets close.
 
 Memory is only about you. Your notebooks, notes and chats are not touched by
-it. To stop the assistant writing to it, switch the memory tool off in the
-chat's + menu, under Manage tools.
+it. To stop the assistant writing to it, switch Update memory off in the
+chat's Tools menu.

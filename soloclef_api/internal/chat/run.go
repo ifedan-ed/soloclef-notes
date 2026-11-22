@@ -101,8 +101,11 @@ type Service struct {
 	// far was saved, it ended, or the thread was named. They reload the
 	// thread over REST; the tab streaming the turn needs none of it.
 	Changes livechange.Publisher
-	Logger  *slog.Logger
-	Now     func() time.Time
+	// Previews works out what a waiting call will change, for its approval
+	// card (preview.go); nil on a deployment whose tools have none.
+	Previews Previewer
+	Logger   *slog.Logger
+	Now      func() time.Time
 
 	// Lifetime is cancelled when the server's shutdown drain ends (cmd/api,
 	// drain.go), not when the stop signal arrives: a deploy lets turns that

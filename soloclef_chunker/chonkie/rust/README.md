@@ -1,15 +1,15 @@
 # The static library the Go chunker links against
 
 `../chonkie.go` is cgo over this crate, and this crate is a thin C ABI over
-two libraries the Python side already runs:
+two libraries chonkie is built on:
 
 | Crate | What it is |
 |-------|------------|
-| `chunk` | chonkie's own core, pinned with `=` to the version the installed `chonkie-core` wraps. It does the delimiter splitting and the merge back up to the chunk ceiling. |
-| `tokenizers` | HuggingFace's, reading the same `tokenizer.json` the backend image bakes. It does the token counting and the per-token offsets the last chunking level cuts at. |
+| `chunk` | chonkie's own core, pinned with `=` to the version `chonkie-core` 0.9.2 wraps. It does the delimiter splitting and the merge back up to the chunk ceiling. |
+| `tokenizers` | HuggingFace's, reading the `tokenizer.json` the indexer image bakes. It does the token counting and the per-token offsets the last chunking level cuts at. |
 
 Nothing here reimplements either. That is the whole point: the Go chunker has
-to cut where the Python chunker cuts, and the surest way to cut in the same
+to cut where the stored chunks were cut, and the surest way to cut in the same
 place is to run the same code.
 
 ## Building it
@@ -25,8 +25,7 @@ That writes `target/release/libsoloclef_chonkie.a`, which `../chonkie.go`
 names in its `#cgo LDFLAGS`. `target/` is gitignored build output.
 
 It is a `staticlib`, not a `cdylib`, so a Go binary built against it needs no
-shared object beside it at run time — deployment stays the single file it is
-today.
+shared object beside it at run time, and the binary stays a single file.
 
 ## Before changing the pinned versions
 
@@ -37,8 +36,7 @@ from it, so the pin is `=` and changing it means the fixture tests in
 `../../tablesafe` and `../../recursive` must still pass byte for byte, and a
 reindex argument of its own.
 
-`CoreVersion()` on the Go side returns the pinned version so the two can be
-compared without reading this file.
+`CoreVersion()` on the Go side returns the pinned version, and a test pins it.
 
 ## Conventions across the boundary
 

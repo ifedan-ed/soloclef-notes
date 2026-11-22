@@ -44,16 +44,14 @@
 // when the connection names none, so changing the connection's parser
 // changes how every later sync of its files is read.
 //
-// # What changed from the Python
+// # Guarantees
 //
-//   - The picks were also remembered in the connection's config, a second
-//     list that could disagree with the documents. The documents are the
-//     only list.
-//   - "Sync now" took a date range and a folder selection that the Drive
-//     sync never used; the route takes neither, and its answer no longer
-//     reports a range nothing was read from.
-//   - A queue that was down left the pending documents pending. They are
-//     marked failed, with a reason.
+//   - The documents are the only list of picks: nothing in the
+//     connection's config could disagree with them.
+//   - "Sync now" takes no date range or folder selection, which a Drive
+//     sync has no use for, and its answer reports no range.
+//   - A queue that is down does not leave the pending documents pending:
+//     they are marked failed, with a reason.
 package drivesync
 
 import (

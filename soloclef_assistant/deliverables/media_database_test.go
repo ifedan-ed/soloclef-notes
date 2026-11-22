@@ -91,9 +91,9 @@ INSERT INTO new_chat_threads (id, title, user_id) VALUES
 			t.Fatalf("another thread with the same call id: %v", err)
 		}
 
-		// The worker's claim (app/deliverables/jobs/service.py,
-		// claim_deliverable_job) as SQL: it takes the job only for the
-		// message whose id the row names.
+		// The worker's claim (soloclef_worker/internal/videojob, rows.go) in
+		// short: it takes the job only for the message whose id the row
+		// names.
 		const claim = `UPDATE deliverable_jobs SET status = 'running', phase = 'starting', claimed_at = now(), heartbeat_at = now()
 			WHERE id = $1 AND status = 'queued' AND artifact_id IS NULL AND celery_task_id = $2`
 		if tag, err := pool.Exec(ctx, claim, queued.JobID, "some-random-uuid"); err != nil || tag.RowsAffected() != 0 {

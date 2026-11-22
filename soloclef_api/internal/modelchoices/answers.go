@@ -87,7 +87,7 @@ func (r request) caller(writes bool) (principal.Principal, bool) {
 	return caller, true
 }
 
-// fail is the tier's 500. The log line carries the reason and the error.
+// fail is the API's 500. The log line carries the reason and the error.
 func (r request) fail(reason string, cause error) {
 	attributes := []slog.Attr{slog.String("request_id", r.requestID), slog.String("reason", reason)}
 	if cause != nil {

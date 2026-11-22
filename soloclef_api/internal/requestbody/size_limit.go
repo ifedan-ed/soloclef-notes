@@ -12,7 +12,8 @@ import (
 // MaxBufferedBytes is the largest body Middleware will hold in memory.
 //
 // Middleware reads a body whole and runs before the credential is looked
-// at (it must, to answer in FastAPI's order), so without a bound any
+// at (it must, to answer an undecodable body first; middleware.go), so
+// without a bound any
 // stranger could make this process hold as many bytes as they can send in
 // the server's read timeout, once per connection. It is a fact of the
 // routes rather than a deployment setting: the largest body any covered

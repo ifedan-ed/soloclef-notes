@@ -62,11 +62,12 @@ const (
 	// PodcastWorkDirectory holds a podcast's voiced lines while it is made.
 	PodcastWorkDirectory = "SOLOCLEF_WORKER_PODCAST_WORKDIR"
 
-	// DefaultQueue is the deployment's default queue, the API tier's
-	// CELERY_TASK_DEFAULT_QUEUE: what this worker publishes itself (the
-	// reconciler's tick, and the jobs it republishes) is routed from it
-	// exactly as the API routes (soloclef_celery/routing), so neither tier
-	// can put work where the other is not looking.
+	// DefaultQueue is the deployment's default queue, the same value as the
+	// API's SOLOCLEF_API_CELERY_DEFAULT_QUEUE (the Compose file feeds both
+	// from SOLOCLEF_GO_CELERY_DEFAULT_QUEUE): what this worker publishes
+	// itself (the reconciler's tick, and the jobs it republishes) is routed
+	// from it exactly as the API routes (soloclef_celery/routing), so
+	// neither can put work where the other is not looking.
 	DefaultQueue = "SOLOCLEF_WORKER_DEFAULT_QUEUE"
 
 	// The vector store a removal deletes points from: the alias searches

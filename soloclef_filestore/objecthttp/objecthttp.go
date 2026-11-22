@@ -73,9 +73,9 @@ type Answer struct {
 // That order is the point. Everything that can fail for a reason the client
 // should be told about -- the object is gone, the store cannot be read --
 // fails here, while the route can still answer with its own error envelope.
-// The Python routes handed a lazy generator to StreamingResponse, so a
-// missing file was discovered only after `200 OK` and the headers had gone
-// out, and the client received a truncated success.
+// A stream opened only after `200 OK` and the headers had gone out would
+// discover a missing file too late, and the client would receive a truncated
+// success.
 //
 // The errors are the store's: filestore.ErrNotFound and ErrInvalidKey are the
 // two a route should answer for; anything else is a fault of the store.

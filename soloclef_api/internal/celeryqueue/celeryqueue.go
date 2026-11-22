@@ -1,15 +1,16 @@
-// Package celeryqueue enqueues the API's background work for the Go worker
-// (soloclef_worker), on Valkey, in the Celery wire format both speak.
+// Package celeryqueue enqueues the API's background work for the worker
+// (soloclef_worker), on Valkey, in the task message format both speak
+// (Celery's protocol, hence the name; soloclef_celery implements it).
 //
 // The envelope, the routing and the enqueue stamp are soloclef_celery's,
 // shared with the worker so that the bytes cannot drift apart; this package is
 // the deployment's half of it — which Valkey, which default queue, and the
 // client the API already uses.
 //
-// An enqueue that fails is returned as an error rather than hidden. The Python
-// call sites divide into two, and both need to be able to tell: a route that
-// reverts its own row and answers 503 (app/routes/documents_routes.py), and a
-// reporting path that logs and carries on (app/push/events.py).
+// An enqueue that fails is returned as an error rather than hidden. The call
+// sites divide into two, and both need to be able to tell: a route that
+// reverts its own row and answers 503 (internal/documentdeletion), and a
+// reporting path that logs and carries on (the notification step).
 package celeryqueue
 
 import (

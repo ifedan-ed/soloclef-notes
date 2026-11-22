@@ -122,7 +122,7 @@ func (a answered) message(t *testing.T) string {
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(a.raw, &envelope); err != nil || envelope.Error.RequestID != "req_test" {
-		t.Fatalf("not this tier's envelope: %s", a.raw)
+		t.Fatalf("not the API's envelope: %s", a.raw)
 	}
 	return envelope.Error.Message
 }

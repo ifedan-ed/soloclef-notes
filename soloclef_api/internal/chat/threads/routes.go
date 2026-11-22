@@ -13,14 +13,14 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Routes are the package's routes over one Service.
 //
-// The five that read a body (BodyRoutes) are buffered by the tier's body
+// The five that read a body (BodyRoutes) are buffered by the API's body
 // reader before the route runs, so cmd/api lists those pairs in
 // `withBodies`.
 type Routes struct {
@@ -38,7 +38,7 @@ type route struct {
 
 // routes is every route of the package. The more specific path of two that
 // overlap ("/threads/search" and "/threads/{thread_id}") needs no ordering:
-// the tier's router prefers a literal segment to a wildcard.
+// the API's router prefers a literal segment to a wildcard.
 var routes = []route{
 	{"threads-create", http.MethodPost, ThreadsPath, "Start a thread", true, Routes.create},
 	{"threads-list", http.MethodGet, ThreadsPath, "The caller's threads", false, Routes.list},
@@ -49,6 +49,7 @@ var routes = []route{
 	{"threads-delete", http.MethodDelete, ThreadPath, "Delete a thread and everything saved for it", false, Routes.remove},
 	{"threads-messages", http.MethodGet, MessagesPath, "A page of a thread's messages", false, Routes.messages},
 	{"threads-append", http.MethodPost, MessagesPath, "Add a message to a thread", true, Routes.appendMessage},
+	{"threads-answer-pdf", http.MethodGet, AnswerPDFPath, "One answer of a thread as a PDF", false, Routes.answerPDF},
 	{"agent-tools", http.MethodGet, ToolsPath, "The tools the composer's tool picker lists", false, Routes.tools},
 	{"notebook-threads", http.MethodGet, NotebookThreadsPath, "A notebook's chats", false, Routes.notebookThreads},
 	{"notebook-threads-start", http.MethodPost, NotebookThreadsPath, "Start a chat in a notebook", false, Routes.startNotebookThread},
@@ -68,7 +69,7 @@ func (r Routes) Register(api huma.API) {
 }
 
 // BodyRoutes is the "METHOD path" of every route that reads a body, for the
-// tier's body reader.
+// API's body reader.
 func BodyRoutes() []string {
 	var out []string
 	for _, entry := range routes {
@@ -79,7 +80,7 @@ func BodyRoutes() []string {
 	return out
 }
 
-// AllRoutes is the "METHOD path" of every route, for the tier's lists of
+// AllRoutes is the "METHOD path" of every route, for the API's lists of
 // what it serves.
 func AllRoutes() []string {
 	out := make([]string, len(routes))
@@ -140,7 +141,7 @@ func (r Routes) create(ctx huma.Context) {
 		answer.fail("could not write the thread", err)
 		return
 	}
-	s.Events.Record(caller, "chat_created", func(properties *pythonjson.Object) {
+	s.Events.Record(caller, "chat_created", func(properties *wirejson.Object) {
 		properties.Set("chat_id", thread.ID)
 	})
 	answer.send(http.StatusOK, recordOf(thread))
@@ -234,8 +235,7 @@ func (r Routes) update(ctx huma.Context) {
 // rows cannot be deleted after the saved conversation is gone, the thread
 // is still there with its messages, and the engine starts its conversation
 // again from them. The other order could leave a saved conversation with
-// no thread, which nothing would ever remove: that is the leak the route
-// this replaces had on every delete.
+// no thread, which nothing would ever remove.
 func (r Routes) remove(ctx huma.Context) {
 	s := r.Service
 	answer := r.answerer(ctx, "a thread could not be deleted")

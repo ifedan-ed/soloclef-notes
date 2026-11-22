@@ -12,7 +12,7 @@ import (
 // trying keys.
 const keyBytes = 32
 
-// prefixLength is how much of a key is kept in the clear: the "ss_pat_" the
+// prefixLength is how much of a key is kept in the clear: the "sc_pat_" the
 // gate tells keys from session tokens by, and nine characters of the random
 // part, which is what a person tells their keys apart by in the list. It is
 // the column's width (personal_access_tokens.token_prefix, varchar(16)).

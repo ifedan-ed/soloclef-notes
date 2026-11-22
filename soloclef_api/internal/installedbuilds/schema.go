@@ -9,9 +9,9 @@ import (
 )
 
 // A schema is one node of a snapshot's OpenAPI 3.1 document, as decoded
-// from JSON. It stays a map rather than a struct because the documents were
-// written by FastAPI and pydantic, not by this server, and a struct would
-// quietly drop any keyword it did not name.
+// from JSON. It stays a map rather than a struct because a snapshot is the
+// document the build was typed against, frozen as it was then, not one this
+// code writes, and a struct would quietly drop any keyword it did not name.
 type schema = map[string]any
 
 // mismatch is one way an answer differs from what a build was compiled
@@ -73,7 +73,7 @@ func (c *compatibility) check(at string, value any, node schema) {
 			c.check(at, value, asSchema(part))
 		}
 	}
-	// anyOf / oneOf: some alternative holds. pydantic writes an optional
+	// anyOf / oneOf: some alternative holds. The snapshots write an optional
 	// field as anyOf [X, null], so this is where null is allowed.
 	for _, keyword := range []string{"anyOf", "oneOf"} {
 		if alternatives, ok := node[keyword].([]any); ok {

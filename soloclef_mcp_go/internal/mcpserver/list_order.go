@@ -10,9 +10,9 @@ import (
 // registered in.
 //
 // The SDK keeps its tools sorted by name, because its pagination cursor is a
-// position in that order; the Python server lists them in registration order,
-// which is the order a model sees them in and the order the documentation
-// describes. Reordering is applied only to a page that is the whole list, so a
+// position in that order. Registration order groups related tools, reads before
+// writes, and is the order the documentation describes, so that is the order
+// a model sees them in. Reordering is applied only to a page that is the whole list, so a
 // paginated answer — which this server never produces, having 32 tools against
 // a page size in the thousands — is left as the SDK built it.
 func listInRegistrationOrder(order []string) mcp.Middleware {

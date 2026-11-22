@@ -39,8 +39,8 @@ type candidate struct {
 // so a search box that showed every passage the search returned would list
 // eight notebooks for any query at all, and could never say "nothing
 // matches". So such a passage must first be close: its cosine similarity
-// to the query at least minSimilarity. That is the line the Python search
-// box drew, for the same embedding profile (bge-m3, on which unrelated
+// to the query at least minSimilarity. The line suits the embedding
+// profile (bge-m3, on which unrelated
 // text scores well under it and a paraphrase well over). A deployment that
 // changes the profile re-indexes everything and should look at this line
 // again with it.

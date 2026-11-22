@@ -1,4 +1,4 @@
-"""The stand-in Google, served the two ways the Go stack reaches Google.
+"""The stand-in Google, served the two ways the stack reaches Google.
 
 The stand-in itself is google_server.py beside this file (consent page,
 token, revoke, the Drive v3 calls), mounted with it at /stub. What this

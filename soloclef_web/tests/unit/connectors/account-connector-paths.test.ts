@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { emailImapApi } from "@/features/email-imap-connect/api/email-imap-api";
-import { microsoftMailApi } from "@/features/email-imap-connect/api/microsoft-mail-api";
 import { googleDriveApi } from "@/features/google-drive-connect/api/google-drive-api";
+import { emailImapApi } from "@/features/mail-connect/api/email-imap-api";
+import { microsoftMailApi } from "@/features/mail-connect/api/microsoft-mail-api";
 import { baseApiService } from "@/lib/apis/base-api.service";
 
 // Run with: pnpm exec tsx --test tests/unit/connectors/account-connector-paths.test.ts
@@ -34,7 +34,6 @@ test("mailboxes are listed, added, tested and removed under the account", async 
 	await emailImapApi.list();
 	await emailImapApi.add(ACCOUNT);
 	await emailImapApi.test("a/b");
-	await emailImapApi.testUnsaved(ACCOUNT);
 	await emailImapApi.remove("a/b");
 	await microsoftMailApi.availability();
 	await microsoftMailApi.connect("/dashboard/settings/connectors", "acc");
@@ -46,11 +45,10 @@ test("mailboxes are listed, added, tested and removed under the account", async 
 	assert.deepEqual(urls(post.mock.calls), [
 		"/api/v1/connectors/email-imap/accounts",
 		"/api/v1/connectors/email-imap/accounts/a%2Fb/test",
-		"/api/v1/connectors/email-imap/test",
 		"/api/v1/connectors/email-imap/microsoft/connect",
 	]);
 	assert.deepEqual(urls(del.mock.calls), ["/api/v1/connectors/email-imap/accounts/a%2Fb"]);
-	assert.deepEqual(bodies(post.mock.calls)[3], {
+	assert.deepEqual(bodies(post.mock.calls)[2], {
 		return_path: "/dashboard/settings/connectors",
 		account_id: "acc",
 	});

@@ -47,9 +47,9 @@ func newStudio(t *testing.T) *studio {
 	testpostgres.Exec(t, pool, `
 INSERT INTO notebooks (id, user_id, title) VALUES (10, '`+alice+`', 'Tides'), (20, '`+bob+`', 'His');
 INSERT INTO new_chat_threads (id, user_id, title, notebook_id, source) VALUES
- (300, '`+alice+`', 'Notebook chat', 10, 'surfsense'),
+ (300, '`+alice+`', 'Notebook chat', 10, 'soloclef'),
  (301, '`+alice+`', 'A generation', 10, 'artifact_api'),
- (302, '`+alice+`', 'A plain chat', NULL, 'surfsense');`)
+ (302, '`+alice+`', 'A plain chat', NULL, 'soloclef');`)
 	s := &studio{t: t, pool: pool, removed: &removals{}}
 	s.api = humago.New(http.NewServeMux(), huma.DefaultConfig("test", "0"))
 	Routes{Pool: pool, Removal: s.removed, Errors: errorenvelope.Writer{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),

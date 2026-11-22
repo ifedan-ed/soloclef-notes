@@ -15,7 +15,7 @@
 // Every field is read from a setting the routes themselves obey, so the
 // screen can never offer a way the server then refuses:
 //
-//   - password: always. This tier always serves the password sign-ins
+//   - password: always. The API always serves the password sign-ins
 //     (internal/signin).
 //   - forgot_password: whether the reset route has a mailer, which is what
 //     it obeys (internal/signin refuses a reset in so many words without

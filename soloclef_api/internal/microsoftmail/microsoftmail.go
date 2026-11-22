@@ -22,26 +22,24 @@
 // trades Microsoft's code for a grant, refuses one without IMAP access or
 // without a refresh token, reads which mailbox it is from the id_token,
 // and writes the mailbox into the account's mail connection with both
-// tokens sealed (soloclef_connectors/storedtoken), in the record shape the
-// Python tier wrote. Connecting a mailbox that is already there replaces
+// tokens sealed (soloclef_connectors/storedtoken), in the record shape
+// stored mail connections have. Connecting a mailbox that is already there replaces
 // its tokens in place, which is what Reconnect does.
 //
 // Every way the callback can end lands back in the website with
 // `?microsoft_mail=<outcome>`, never on a bare error.
 //
-// # What changed from the Python
+// # Guarantees
 //
 //   - The attempt's cookie is sealed, not only signed: the PKCE verifier
-//     in it is no longer readable by whoever holds the cookie.
-//   - The tenant is a setting with no default. Python fell back to
-//     "common" when none was named; a deployment now says which accounts
-//     it accepts.
+//     in it is not readable by whoever holds the cookie.
+//   - The tenant is a setting with no default ("common" is not assumed): a
+//     deployment says which accounts it accepts.
 //   - A token refresh is written into the one mailbox's record by a
-//     single statement. Python read the whole list, changed it in memory
-//     and wrote it back, so a mailbox added meanwhile could be lost.
-//   - A refresh whose new tokens cannot be saved fails the sign-in.
-//     Microsoft may rotate the refresh token, and Python carried on with a
-//     row that still held the old one.
+//     single statement, so a mailbox added meanwhile cannot be lost.
+//   - A refresh whose new tokens cannot be saved fails the sign-in:
+//     Microsoft may rotate the refresh token, and a row still holding the
+//     old one would stop working.
 //   - Microsoft's reply is bounded and a redirect from the token endpoint
 //     is never followed.
 //
@@ -78,7 +76,7 @@ func BodyRoutes() []string { return []string{"POST " + ConnectPath} }
 
 // Exchange Online's IMAP endpoint and the scopes a sign-in asks for are
 // soloclef_assistant/mailsignin's: the token only ever goes where that
-// package says, from whichever tier signs in.
+// package says, from whichever process signs in.
 const (
 	IMAPHost = mailsignin.IMAPHost
 	IMAPPort = mailsignin.IMAPPort

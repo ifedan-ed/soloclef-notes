@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, Copy, Info, Trash2 } from "lucide-react";
+import { Check, Copy, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "sonner";
+import { ConnectAgentDialog, McpIcon } from "@/components/mcp/connect-agent-dialog";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -27,13 +28,41 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import {
+	useAccountSettings,
+	useUpdateAccountSettings,
+} from "@/features/account-settings/hooks/use-account-settings";
 import { usePats } from "@/hooks/use-pats";
-import { BRAND } from "@/lib/brand";
 import { copyToClipboard as copyToClipboardUtil } from "@/lib/utils";
 
+/**
+ * The account's API keys: make, copy once, delete, and connect an agent.
+ *
+ * A key is refused while the account's API access is off, so the page says
+ * so beside the keys with the switch's action right there, and making a key
+ * while it is off turns it on in the same click (the button says so): a key
+ * made on purpose is meant to work.
+ */
 export function ApiKeyContent() {
-	const { tokens, createdToken, setCreatedToken, isLoading, isMutating, createToken, deleteToken } =
-		usePats();
+	const {
+		tokens,
+		createdToken,
+		setCreatedToken,
+		isLoading,
+		isMutating,
+		refresh,
+		createToken,
+		deleteToken,
+	} = usePats();
+	const settings = useAccountSettings();
+	const updateSettings = useUpdateAccountSettings();
+	// Unknown (still loading, or unreadable) is not "off": the notice and the
+	// button's promise appear only when the account says it is off.
+	const accessOff = settings.data?.api_access_enabled === false;
+	const [connectOpen, setConnectOpen] = useState(false);
+	// The key just made, handed to the agent setup when it is opened from the
+	// "copy your key" dialog; dropped with that dialog.
+	const [connectKey, setConnectKey] = useState<string | null>(null);
 	const [createOpen, setCreateOpen] = useState(false);
 	const [label, setLabel] = useState("");
 	const [expiresInDays, setExpiresInDays] = useState("");
@@ -46,6 +75,14 @@ export function ApiKeyContent() {
 		const trimmedLabel = label.trim();
 		if (!trimmedLabel) return;
 
+		if (accessOff) {
+			try {
+				await updateSettings.mutateAsync({ api_access_enabled: true });
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "Could not turn on API access");
+				return;
+			}
+		}
 		await createToken({
 			label: trimmedLabel,
 			expires_in_days: expiresInDays ? Number(expiresInDays) : null,
@@ -53,7 +90,16 @@ export function ApiKeyContent() {
 		setLabel("");
 		setExpiresInDays("");
 		setCreateOpen(false);
-	}, [createToken, expiresInDays, label]);
+	}, [accessOff, createToken, expiresInDays, label, updateSettings]);
+
+	const turnOnAccess = useCallback(async () => {
+		try {
+			await updateSettings.mutateAsync({ api_access_enabled: true });
+			toast.success("API and agent access is on");
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not turn on API access");
+		}
+	}, [updateSettings]);
 
 	const copyCreatedToken = useCallback(async () => {
 		if (!createdToken) return;
@@ -73,24 +119,46 @@ export function ApiKeyContent() {
 
 	return (
 		<div className="space-y-6 min-w-0">
-			<Alert>
-				<Info />
-				<AlertDescription>
-					API keys let extensions and other apps connect to {BRAND.name}.
-				</AlertDescription>
-			</Alert>
-
-			<div className="flex items-center justify-between gap-3">
-				<div>
-					<h3 className="text-sm font-semibold tracking-tight">API keys</h3>
-					<p className="text-xs text-muted-foreground">
-						Expired API keys stay listed until you delete them.
-					</p>
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<h3 className="text-sm font-semibold tracking-tight">API keys</h3>
+				<div className="flex flex-wrap items-center gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							setConnectKey(null);
+							setConnectOpen(true);
+						}}
+					>
+						<McpIcon />
+						Connect your agent
+					</Button>
+					<Button size="sm" onClick={() => setCreateOpen(true)}>
+						Create API key
+					</Button>
 				</div>
-				<Button size="sm" onClick={() => setCreateOpen(true)}>
-					Create API key
-				</Button>
 			</div>
+
+			{accessOff && (
+				<div
+					className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 sm:flex-row sm:items-center sm:justify-between"
+					data-testid="api-access-off-notice"
+				>
+					<p className="flex items-center gap-2 text-sm">
+						<span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+						API access is off, so these keys are refused.
+					</p>
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={turnOnAccess}
+						disabled={updateSettings.isPending}
+						className="shrink-0 self-start bg-background sm:self-auto"
+					>
+						Turn on
+					</Button>
+				</div>
+			)}
 
 			{isLoading ? (
 				<div className="-m-1 grid grid-cols-1 gap-3 p-1">
@@ -167,9 +235,7 @@ export function ApiKeyContent() {
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Create API key</DialogTitle>
-						<DialogDescription>
-							Name this API key so you can recognize where it is used later.
-						</DialogDescription>
+						<DialogDescription className="sr-only">Name the key.</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-4">
 						<div className="space-y-2">
@@ -178,7 +244,7 @@ export function ApiKeyContent() {
 								id="pat-label"
 								value={label}
 								onChange={(event) => setLabel(event.target.value)}
-								placeholder="Browser extension"
+								placeholder="Claude Code"
 							/>
 						</div>
 						<div className="space-y-2">
@@ -206,11 +272,13 @@ export function ApiKeyContent() {
 						</Button>
 						<Button
 							size="sm"
-							disabled={isMutating || !label.trim()}
 							onClick={handleCreate}
 							className="relative text-sm h-9 min-w-[128px]"
+							disabled={isMutating || updateSettings.isPending || !label.trim()}
 						>
-							<span className={isMutating ? "opacity-0" : ""}>Create API key</span>
+							<span className={isMutating ? "opacity-0" : ""}>
+								{accessOff ? "Turn on and create" : "Create API key"}
+							</span>
 							{isMutating && <Spinner size="sm" className="absolute" />}
 						</Button>
 					</DialogFooter>
@@ -221,9 +289,7 @@ export function ApiKeyContent() {
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Copy your API key now</DialogTitle>
-						<DialogDescription>
-							This API key is shown only once. Store it somewhere secure before closing this dialog.
-						</DialogDescription>
+						<DialogDescription>It is shown only once.</DialogDescription>
 					</DialogHeader>
 					<div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 p-2">
 						<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-xs">
@@ -238,11 +304,32 @@ export function ApiKeyContent() {
 							{copiedToken ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
 						</Button>
 					</div>
-					<DialogFooter>
+					<DialogFooter className="gap-2">
+						<Button
+							variant="outline"
+							onClick={() => {
+								setConnectKey(createdToken?.token ?? null);
+								setCreatedToken(null);
+								setConnectOpen(true);
+							}}
+						>
+							<McpIcon />
+							Set up an agent
+						</Button>
 						<Button onClick={() => setCreatedToken(null)}>Done</Button>
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+
+			<ConnectAgentDialog
+				open={connectOpen}
+				onOpenChange={(open) => {
+					setConnectOpen(open);
+					if (!open) setConnectKey(null);
+				}}
+				apiKey={connectKey}
+				onKeyCreated={() => void refresh()}
+			/>
 
 			<AlertDialog
 				open={deleteTarget !== null}

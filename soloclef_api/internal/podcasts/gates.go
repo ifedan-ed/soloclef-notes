@@ -20,7 +20,7 @@ import (
 var errAbsent = &refusal{status: http.StatusNotFound, message: podcastAbsent}
 
 // podcastID reads the one path parameter every route here takes. A value
-// that is not a whole number is the tier's usual 422; one that is a number
+// that is not a whole number is the API's usual 422; one that is a number
 // too wide for the column (ids are bigint) names no podcast, which is
 // `known == false` and a 404 without asking the database.
 func podcastID(ctx huma.Context) (id int64, known bool, failure *errorenvelope.Failure) {
@@ -85,7 +85,7 @@ func (a answerer) refuse(err error, reason string) {
 	a.fail(reason, err)
 }
 
-// unavailable answers a 503 for something this tier depends on and cannot
+// unavailable answers a 503 for something the API depends on and cannot
 // reach or was configured wrongly for. The caller is told a sentence; the
 // cause, which can name settings and addresses, goes to the log only.
 func (a answerer) unavailable(message string, cause error) {
@@ -100,7 +100,7 @@ func (a answerer) unavailable(message string, cause error) {
 	a.errors.Write(a.response, http.StatusServiceUnavailable, message, a.requestID)
 }
 
-// fail logs what went wrong and answers the tier's sanitised 500. The CORS
+// fail logs what went wrong and answers the API's sanitised 500. The CORS
 // headers are left on it, so the web app can read the envelope and show its
 // request id.
 func (a answerer) fail(reason string, cause error) {
@@ -117,8 +117,8 @@ func (a answerer) fail(reason string, cause error) {
 }
 
 // signedIn is the caller. Every route of this package is mounted behind the
-// tier's authentication, the voices and the languages included -- which the
-// Python tier served to anyone -- so there is always one.
+// API's authentication, the voices and the languages included, so there is
+// always one.
 func (a answerer) signedIn() (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(a.ctx.Context())
 	if !authenticated {

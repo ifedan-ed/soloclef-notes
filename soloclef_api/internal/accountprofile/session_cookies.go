@@ -7,57 +7,45 @@ import (
 	"time"
 )
 
-// CookiePolicy is app/auth/session_cookies.py's `clear_session`, which is the
-// one thing the delete route writes besides its rows.
+// CookiePolicy clears the two session cookies, which is the one thing the
+// delete route writes besides its rows.
 //
-// It is a mirror of Starlette's `Response.delete_cookie` and not of the idea of
-// deleting a cookie, because the bytes a browser is handed decide whether the
-// cookie goes:
+// The header it writes for each is, for the session cookie soloclef_session:
 //
-//	surfsense_session=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax
+//	soloclef_session=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax
 //
-// Four things in that line were taken off the running library rather than
-// written from its documentation:
+// Its details are fixed rather than left to net/http's cookie writer, so the
+// tests pin them:
 //
-//   - **the value is `""` with the quotes.** `SimpleCookie` quotes an empty
-//     value, so `key=` would be a different header.
-//   - **`expires=0` renders as *now*, not as the epoch.** Starlette passes the
-//     integer through to `Morsel`, whose `expires` for an int is
-//     `_getdate(value)` — the current time plus that many seconds — so the date
-//     is the request's own clock to the second, and two requests a second
-//     apart carry two different headers. That is the one part of this header
-//     neither tier can make equal, and it is masked in the parity suite the way
-//     the error envelope's timestamp is.
-//   - **the attribute order is the morsel's keys sorted**, not the order
-//     Starlette sets them in and not the order `Morsel._reserved` lists them:
-//     domain, expires, httponly, max-age, path, samesite, secure.
-//   - **`expires=` is lower case and the rest are not.** That is `Morsel`'s own
-//     table of printed names.
+//   - **the value is `""` with the quotes**, the empty value quoted.
+//   - **`expires` is *now*, not the epoch**: the request's own clock to the
+//     second, so two requests a second apart carry two different headers.
+//     With Max-Age=0 beside it every browser deletes the cookie either way.
+//   - **the attributes are in alphabetical order**: domain, expires,
+//     httponly, max-age, path, samesite, secure.
+//   - **`expires=` is lower case and the rest are not.**
 type CookiePolicy struct {
-	// SessionName and RefreshName are SESSION_COOKIE_NAME and
-	// REFRESH_COOKIE_NAME, cleared in that order because `clear_session`
-	// iterates them in that order.
+	// SessionName and RefreshName are the two cookies' names
+	// (config.SessionCookie, config.RefreshCookie), cleared in that order.
 	SessionName string
 	RefreshName string
 	// Domain is COOKIE_DOMAIN, empty for a deployment that sets none — in
-	// which case no Domain attribute is written at all, as `domain=None`
-	// leaves it out.
+	// which case no Domain attribute is written at all.
 	Domain string
-	// SameSite is SESSION_COOKIE_SAMESITE, already lower-cased by that config
-	// (and `none` is refused there, so it is `lax` or `strict` in practice).
+	// SameSite is SESSION_COOKIE_SAMESITE, already lower-cased by the config
+	// (`lax` or `strict` in practice).
 	SameSite string
 	// SecurePolicy is SESSION_COOKIE_SECURE_POLICY: `always`, `never`, or
 	// `auto`, which reads the request.
 	SecurePolicy string
 }
 
-// Clear writes the two Set-Cookie headers `clear_session` writes.
+// Clear writes the two Set-Cookie headers.
 //
 // forwardedProto is the request's `X-Forwarded-Proto`, which is all the
-// `auto` policy reads here: this tier listens on plain HTTP behind the proxy
+// `auto` policy reads here: the API listens on plain HTTP behind the proxy
 // and has no TLS configuration at all, so there is no second branch for a
-// connection that arrived over TLS — the proxy's header is how it says so, and
-// it is the header uvicorn's own scheme comes from in this deployment too.
+// connection that arrived over TLS — the proxy's header is how it says so.
 func (p CookiePolicy) Clear(response http.ResponseWriter, forwardedProto string, now time.Time) {
 	secure := p.secureFor(forwardedProto)
 	for _, name := range []string{p.SessionName, p.RefreshName} {
@@ -108,7 +96,7 @@ func (p CookiePolicy) deletion(name string, secure bool, now time.Time) string {
 // process. The last branch of that function — `BACKEND_URL` starting with
 // https — is for a call with no request at all, which `clear_session` never
 // makes from this route, so it is not mirrored and `BACKEND_URL` is not a
-// setting this tier reads.
+// setting the API reads.
 func (p CookiePolicy) secureFor(forwardedProto string) bool {
 	switch p.SecurePolicy {
 	case "always":

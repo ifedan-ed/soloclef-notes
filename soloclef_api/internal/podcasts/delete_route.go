@@ -9,8 +9,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // DeleteRoute serves DELETE /api/v1/podcasts/{podcast_id}.
@@ -22,8 +22,8 @@ import (
 //
 // A podcast can be deleted in any state. One that is being drafted or
 // rendered is deleted under its task, which finds no row when it next looks
-// and stops (app/podcasts/tasks). Nothing else is owed: no balance is held
-// against a podcast any more, so there is nothing to release.
+// and stops (soloclef_worker/internal/podcast). Nothing else is owed: no
+// balance is held against a podcast, so there is nothing to release.
 type DeleteRoute struct {
 	Podcasts Database
 	Errors   errorenvelope.Writer
@@ -74,12 +74,12 @@ func (r DeleteRoute) serve(ctx huma.Context) {
 	}
 
 	// `{"message": …}` is what the web app's delete expects back.
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("message", deleted)
-	rendered, err := pythonjson.Marshal(body)
+	rendered, err := wirejson.Marshal(body)
 	if err != nil {
 		answer.fail("the delete is committed and its answer could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, rendered)
+	wirejson.Send(response, http.StatusOK, rendered)
 }

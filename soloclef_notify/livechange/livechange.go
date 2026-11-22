@@ -8,14 +8,14 @@
 // account's documents changed", "thread 55 changed". It never carries the
 // row. The client reloads through the REST route it already reads, which
 // applies every ownership rule and every masking rule the API has; a second
-// path that shipped rows would need its own copy of all of them (Zero's
-// publication column lists were exactly that second copy).
+// path that shipped rows would need its own copy of all of them.
 //
 // # Why Valkey pub/sub, and not Postgres
 //
-// It replaced Rocicorp Zero, which followed Postgres by logical replication.
-// The other Postgres option, LISTEN/NOTIFY from triggers, would catch every
-// writer for free, but a NOTIFY makes each committing transaction take one
+// Following Postgres by logical replication would ship rows, and a
+// publication's column lists would be that second copy of the masking
+// rules. LISTEN/NOTIFY from triggers would catch every writer for free,
+// but a NOTIFY makes each committing transaction take one
 // global lock on the notification queue (a known throughput ceiling under
 // many concurrent writers, and indexing is many concurrent writers), and
 // LISTEN needs a session connection that a transaction-pooling pgbouncer

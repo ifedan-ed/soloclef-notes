@@ -2,10 +2,10 @@ package requestbody
 
 import "time"
 
-// The ISO 8601 half of pydantic's datetime reader.
+// The ISO 8601 half of the datetime reader.
 //
-// It is written as speedate parses, not as time.Parse does, because the
-// difference is observable in the refusals: every field is a fixed width, the
+// It is written by hand, not with time.Parse, because the difference is
+// observable in the refusals: every field is a fixed width, the
 // date is required to be at least ten bytes before anything else is looked at,
 // and a failure anywhere after the date is reported as trailing characters
 // after a date rather than as the thing that was actually wrong. Matching
@@ -13,7 +13,7 @@ import "time"
 // "2026-03-04 05:06:07", and both would be the wrong answer.
 
 // fromISO reads an ISO 8601 date or datetime. The returned bool is whether the
-// text carried no offset, which pydantic reads as a naive datetime.
+// text carried no offset, which is read as a naive datetime.
 func fromISO(text string) (time.Time, bool, string) {
 	// Ten bytes is the shortest thing that can be a date, and the length is
 	// checked before any character is, so "abc" and "2026-3-4" are both "too
@@ -31,7 +31,7 @@ func fromISO(text string) (time.Time, bool, string) {
 	month, ok := pairOfDigits(text[5:7])
 	if !ok {
 		// A character that is not a digit is a different complaint from a
-		// number out of range, and pydantic words both.
+		// number out of range, and both are worded.
 		return time.Time{}, false, momentBadMonthChar
 	}
 	if month < 1 || month > 12 {
@@ -48,8 +48,8 @@ func fromISO(text string) (time.Time, bool, string) {
 		return time.Time{}, false, momentBadDay
 	}
 	if year == 0 {
-		// The date parsed; Python's datetime cannot hold it. pydantic words
-		// this one without the "or date" prefix.
+		// The date parsed, but there is no year zero. This one is worded
+		// without the "or date" prefix.
 		return time.Time{}, false, momentYearZero
 	}
 
@@ -58,7 +58,7 @@ func fromISO(text string) (time.Time, bool, string) {
 		return time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC), true, ""
 	}
 
-	// Anything after the date has to start with a separator pydantic accepts.
+	// Anything after the date has to start with an accepted separator.
 	// Four do: the ISO "T", a lowercase "t", a space and an underscore.
 	switch text[10] {
 	case 'T', 't', ' ', '_':
@@ -67,8 +67,8 @@ func fromISO(text string) (time.Time, bool, string) {
 	}
 	hour, minute, second, nanos, offset, naive, ok := isoTime(text[11:])
 	if !ok {
-		// The date in front of it parsed, so pydantic's fall-back to date
-		// parsing succeeds and then complains about everything after it.
+		// The date in front of it parsed, so the refusal is about everything
+		// after it.
 		return time.Time{}, false, momentTrailing
 	}
 
@@ -82,7 +82,7 @@ func fromISO(text string) (time.Time, bool, string) {
 // isoTime reads "HH:MM[:SS[.ffffff]][Z|±HH:MM|±HHMM]" and nothing else.
 //
 // Every field is exactly two digits: "T5:06:07Z" is not a time here, which is
-// what makes "2026-03-04T5:06:07Z" a refusal on both tiers.
+// what makes "2026-03-04T5:06:07Z" a refusal.
 func isoTime(text string) (hour, minute, second, nanos, offset int, naive, ok bool) {
 	if len(text) < 5 {
 		return 0, 0, 0, 0, 0, false, false
@@ -118,7 +118,7 @@ func isoTime(text string) (hour, minute, second, nanos, offset int, naive, ok bo
 				if character < '0' || character > '9' {
 					break
 				}
-				// Truncated at microseconds, as pydantic truncates: thirteen
+				// Truncated at microseconds: thirteen
 				// digits of fraction answer six.
 				if scale > 1000 {
 					scale /= 10
@@ -145,7 +145,7 @@ func isoTime(text string) (hour, minute, second, nanos, offset int, naive, ok bo
 }
 
 // isoOffset reads "Z", "z", "±HH:MM" or "±HHMM", and nothing else. An
-// hour-only "+02" is not an offset here, which is pydantic's answer too.
+// hour-only "+02" is not an offset here.
 func isoOffset(text string) (int, bool) {
 	if text == "Z" || text == "z" {
 		return 0, true

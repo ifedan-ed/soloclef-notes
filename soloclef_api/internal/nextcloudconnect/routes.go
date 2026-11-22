@@ -16,8 +16,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/storedtoken"
 )
@@ -187,7 +187,7 @@ func (r Routes) send(c call, status int, body any) {
 		r.failed(c, "could not render the response", err)
 		return
 	}
-	pythonjson.Send(c.response, status, rendered)
+	wirejson.Send(c.response, status, rendered)
 }
 
 // unconfigured answers the 503 of a deployment with no Nextcloud and
@@ -313,7 +313,7 @@ func (r Routes) poll(ctx huma.Context) {
 	var config []byte
 	if err == nil {
 		// The stored form every reader of a Nextcloud row expects
-		// (nextcloud.Credentials.Account), the Python tier's.
+		// (nextcloud.Credentials.Account).
 		config, err = json.Marshal(map[string]any{
 			"server_url":       r.Credentials.ServerURL,
 			"username":         who.UserID,
@@ -382,7 +382,7 @@ func (r Routes) cancel(ctx huma.Context) {
 			}
 		}
 	}
-	pythonjson.SendNoContent(c.response)
+	wirejson.SendNoContent(c.response)
 }
 
 func (r Routes) disconnect(ctx huma.Context) {

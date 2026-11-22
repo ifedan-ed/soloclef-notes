@@ -12,8 +12,8 @@ import (
 const previewChars = 500
 
 // CardPayload is what the browser is sent when a call ends: the shape the
-// page reader's card was written for (Python's web_scrape emission). The
-// fields are the whole list. A card is not only shown: it is saved in the
+// page reader's card reads (soloclef_web/features/page-reader). The fields
+// are the whole list. A card is not only shown: it is saved in the
 // message, synced to every open page of the thread, and published if the
 // thread is shared, so a page's full text must never be in it.
 type CardPayload struct {
@@ -53,7 +53,9 @@ type CardPage struct {
 // text is skipped by count, never searched, so nothing a page says can
 // pose as the next page's header.
 func Card(result event.Event) (payload any, ok bool) {
-	if result.Tool != ToolName || result.IsError {
+	// The browser reader writes the same form (Format), so one card reads
+	// both tools' results.
+	if (result.Tool != ToolName && result.Tool != BrowserToolName) || result.IsError {
 		return nil, false
 	}
 	// "Read 2 of 3 pages." and then the pages.

@@ -1,6 +1,6 @@
 ---
 title: Optional features
-description: Single sign-on, email, Drive, mail sign-ins, pushes, sandboxes and hosted parsers
+description: Single sign-on, email, Drive, mail sign-ins, pushes, sandboxes, hosted parsers and error reports
 icon: SlidersHorizontal
 ---
 
@@ -194,21 +194,6 @@ The tenant is `common` for personal and work accounts, `organizations` for
 work and school accounts only, `consumers` for personal accounts only, or
 your own tenant's id or domain.
 
-## Stalwart sign-in
-
-People can always connect a Stalwart mailbox with an app password. To let
-them sign in with Stalwart's own page instead, set:
-
-```dotenv
-SOLOCLEF_API_JMAP_MAIL_CLIENT_ID=https://notes.example.org/api/v1/connectors/jmap/oauth-client.json
-SOLOCLEF_API_JMAP_MAIL_REDIRECT_URI=https://notes.example.org/api/v1/auth/jmap/mail/connector/callback
-```
-
-There is no secret. <BrandName /> publishes a client document at the first
-address, and the Stalwart server reads it. The administrator of each Stalwart
-server must allow client metadata documents, under Settings,
-Authentication, OIDC Provider.
-
 ## MCP servers that sign in with OAuth
 
 People can add MCP servers that need no sign-in, an API key or a bearer token
@@ -254,9 +239,10 @@ development builds.
 
 ## Studio sandboxes
 
-Reports, spreadsheets and interactive pages are built in sandboxes, and a
-slide deck uses one to draw its preview. Without sandboxes, asking for one of
-those says it isn't available on this server. Audio and video overviews, mind
+Reports, spreadsheets and interactive pages are built in sandboxes, a slide
+deck uses one to draw its preview, and Download as PDF under a chat answer
+uses the chat's sandbox to typeset the answer. Without sandboxes, asking for
+one of those says it isn't available on this server. Audio and video overviews, mind
 maps, flashcards, quizzes and infographics do not need them.
 
 Each sandbox is a container with no network, started from an image the stack
@@ -359,6 +345,80 @@ required:
 `SOLOCLEF_PARSER_DEFAULT` stays `local` unless you want uploads to use a
 hosted parser when nobody chooses one.
 
+## Error reports
+
+The website's errors, the phone app's and the server's own (the API, the
+worker and the indexer) can go to a Sentry-compatible collector such as GlitchTip or Sentry. Make
+three projects there, one each for the website, the app and the server, and
+put each project's DSN in a file of its own in your secrets directory:
+
+```bash
+cd docker/secrets-go
+printf '%s\n' "<the website project's DSN>" > error_reports_web_dsn
+printf '%s\n' "<the app project's DSN>" > error_reports_app_dsn
+printf '%s\n' "<the server project's DSN>" > error_reports_server_dsn
+chmod 0444 error_reports_*_dsn && cd ../..
+```
+
+Add them in your override ([Adding a secret file](#adding-a-secret-file)):
+
+```yaml
+services:
+  api:
+    secrets: [error_reports_web_dsn, error_reports_app_dsn, error_reports_server_dsn]
+  worker:
+    secrets: [error_reports_server_dsn]
+  indexer:
+    secrets: [error_reports_server_dsn]
+secrets:
+  error_reports_web_dsn:
+    file: ./secrets-go/error_reports_web_dsn
+  error_reports_app_dsn:
+    file: ./secrets-go/error_reports_app_dsn
+  error_reports_server_dsn:
+    file: ./secrets-go/error_reports_server_dsn
+```
+
+Then switch them on:
+
+```dotenv
+SOLOCLEF_API_ERROR_REPORTS_ENABLED=true
+SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT=production
+SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE=/run/secrets/error_reports_web_dsn
+SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE=/run/secrets/error_reports_app_dsn
+SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE=/run/secrets/error_reports_server_dsn
+```
+
+The website and the app never hold a DSN: the code is public, so a key in it
+would be too. They send their reports to the API (`POST /api/v1/errors/web`
+and `/api/v1/errors/app`), which forwards them with the DSN. They send
+nothing until `GET /api/v1/errors` says their reports are taken.
+
+What the API takes:
+
+- From the website, only reports whose `Origin` is the site's own
+  (`SOLOCLEF_API_FRONTEND_URL`). From the app, only reports with the header
+  `X-Soloclef-Client: app`.
+- At most 200 KB a report, 20 reports from one address (an IPv6 /64 counts
+  as one) in 10 minutes, and 300 an hour from everyone, for the website and
+  the app each. Reports over that are dropped.
+- Only error events. Before a report leaves, the API removes the person, the
+  request's headers except the User-Agent, cookies, query strings, email
+  addresses and tokens. The collector sees the server's address, never the
+  visitor's.
+
+A report holds the error's type, its stack, the page or screen it happened
+on, the browser or phone system and the version. The app never sends an
+error's message; the website sends one only for errors the browser writes
+about the code (`TypeError` and the like). The server's own reports are every
+line the API, the worker and the indexer log as an error, a request's crash
+included.
+
+GlitchTip neither enforces a key's rate limit nor checks where a report
+comes from. If your collector is reachable from the internet, have its front
+proxy refuse report posts to these three projects from anywhere but your
+server.
+
 ## Models on your own network
 
 People's own model connections may not reach addresses inside your network
@@ -374,3 +434,50 @@ SQL
 ```
 
 The value is a JSON list of host names or addresses.
+
+## Exa, Tavily and Browserbase keys
+
+Exa and Tavily (web search) and Browserbase (a cloud browser) each have a
+key mode, which says whose key they are used with:
+
+- `server`: the server's own key, for everyone on it. Nobody can see, replace
+  or remove it; the Connectors page shows "Provided by this server".
+- `user`: each person connects their own key under Settings, Connectors, and
+  pays for their own use. A person who has not connected one is not offered
+  the service.
+- `off` (Browserbase only): the browser is not offered at all.
+
+The mode decides alone: a server-mode service never uses a person's key, and
+a user-mode one never uses the server's. In server mode put the key in a
+secret file mounted for the `api` service (and for `worker` too for Exa and
+Tavily, which automations search with; see Adding a secret file) and set:
+
+```dotenv
+SOLOCLEF_API_EXA_KEY_MODE=server
+SOLOCLEF_API_EXA_API_KEY_FILE=/run/secrets/exa_api_key
+SOLOCLEF_API_TAVILY_KEY_MODE=user
+SOLOCLEF_API_TAVILY_API_KEY_FILE=
+SOLOCLEF_API_BROWSERBASE_KEY_MODE=server
+SOLOCLEF_API_BROWSERBASE_API_KEY_FILE=/run/secrets/browserbase_api_key
+SOLOCLEF_API_BROWSERBASE_PROJECT_ID=<project id>
+```
+
+In server mode the key file (and Browserbase's project id) is required and
+the API does not start without it; in the other modes those lines must be
+empty.
+
+### Browserbase
+
+The chat reads web pages by fetching them, which runs no JavaScript, so a page
+drawn by script reads as empty. With Browserbase on, the chat has a second
+tool, Open pages in a browser, which opens such a page in Browserbase's cloud
+browser and reads what it shows. The research box's Read page uses it too for
+a page the fetch found drawn by script. Sessions are opened with recording and
+logging off and released as soon as the pages are read.
+
+A Browserbase account has an API key (Settings, API keys) and the id of the
+project sessions are opened in; in user mode each person enters both on the
+Browserbase card, and they are checked with Browserbase before they are
+saved. The addresses the model asks for are held to the page reader's rule: a
+private, local or cloud-metadata address is refused before a browser is
+opened, and so is a page that ends up at one.

@@ -13,8 +13,7 @@
 //
 // # Where a voice comes from
 //
-// One setting names the speech service (Settings.Service, the Python tier's
-// TTS_SERVICE): `openai/openrouter-kokoro-82m-tts`, `openai/openai-tts-1-hd`.
+// One setting names the speech service (Settings.Service): `openai/openrouter-kokoro-82m-tts`, `openai/openai-tts-1-hd`.
 // What follows the first slash is the model name the model proxy is sent. The
 // service also decides the roster -- the list of voices on offer -- and there
 // is exactly one rule per roster (settings.go):
@@ -27,22 +26,19 @@
 //     because it is the proxy that knows which model a name is pointed at
 //     today.
 //
-// # What this does better than the Python catalogue it replaces
+// # Design
 //
-//   - No guessing. When the proxy could not be asked, the Python catalogue
-//     guessed the roster from the model's name ("tts-1" in it means nine
-//     voices) and kept the guess for the life of the process. Here an answer
-//     that cannot be had is an error the caller is told about, and the next
-//     request asks again.
+//   - No guessing. When the proxy cannot be asked, the roster is not guessed
+//     from the model's name: the caller is told, and the next request asks
+//     again.
 //   - A wrong setting stops the process. A service with no known roster, a
 //     service that would run a model on this box, a missing proxy address, a
 //     host voice the roster does not have: each is refused by New, naming
 //     the setting, instead of surfacing as a 500 on the first podcast.
-//   - The proxy's answer is refreshed. It was read once per process, so a
-//     model re-pointed in the proxy needed every API process restarted.
-//   - The proxy is asked only when its answer is used. The Python catalogue
-//     asked it about any `openai/…` service, a Kokoro one included, and then
-//     did not use the answer.
+//   - The proxy's answer is refreshed, so a model re-pointed in the proxy
+//     needs no API restart.
+//   - The proxy is asked only when its answer is used: never for a fixed
+//     roster such as Kokoro's, even behind an `openai/…` service.
 //   - A sample is kept where every replica can find it (samples.go), so a
 //     voice is synthesised once for the deployment rather than once per
 //     container and again after each restart.

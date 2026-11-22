@@ -3,16 +3,11 @@ package produce
 import "git.danvics.com/danvics/soloclef/soloclef_celery/celery"
 
 // LogContext is the publishing request's own log context, which this app
-// carries into every task it enqueues (app/observability/logs/celery_signals.py's
-// _propagate_context).
+// carries into every task it enqueues in the soloclef_log_context header, so a
+// task published during a request can be traced back to it.
 //
-// It is the one header neither tier can leave out: a task published without it
-// logs with no request behind it, and the envelope is not the one the Python
-// tier writes. Which fields are set is not this package's choice either — the
-// Python middleware binds the request id always, the user id once the
-// credential is resolved, and the workspace id only when the path names one
-// (_WORKSPACE_IN_PATH), so a route whose path carries no workspace publishes
-// without that field and so must a route served here.
+// Which fields are set is the caller's choice: the API sets the request id
+// always and the user id once the credential is resolved.
 type LogContext struct {
 	RequestID   string
 	UserID      string
@@ -21,9 +16,8 @@ type LogContext struct {
 	JobID       string
 }
 
-// fields is the header's object: the fields _PROPAGATED names, in its order
-// and not sorted, with the empty ones left out as `if ctx.get(k)` leaves them
-// out. All of them empty is no header at all, as `if carried` decides.
+// fields is the header's object: the fields in this fixed order, not sorted,
+// with the empty ones left out. All of them empty is no header at all.
 func (c LogContext) fields() []celery.LogField {
 	ordered := []celery.LogField{
 		{Key: "request_id", Value: c.RequestID},

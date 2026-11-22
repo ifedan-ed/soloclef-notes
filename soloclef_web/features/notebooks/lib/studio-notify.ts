@@ -3,11 +3,11 @@ import { isInFlight } from "./output-meta";
 
 export type NotifyPreference = "on" | "off" | null;
 
-export const STARTED_OUTPUTS_KEY = "surfsense:studio-started-outputs";
+export const STARTED_OUTPUTS_KEY = "soloclef:studio-started-outputs";
 const MAX_REMEMBERED = 50;
 
 export function notifyPreferenceKey(userId: string): string {
-	return `surfsense:studio-notify:${userId}`;
+	return `soloclef:studio-notify:${userId}`;
 }
 
 export function parseNotifyPreference(raw: string | null): NotifyPreference {

@@ -62,9 +62,9 @@ redis.call("publish", ARGV[1], ARGV[2])
 return 1`
 )
 
-// Valkey is the Coordinator every process of the tier shares.
+// Valkey is the Coordinator every process of the API shares.
 //
-// The connection is made on first use, like the tier's other Valkey users:
+// The connection is made on first use, like the API's other Valkey users:
 // a Valkey that is down when the process starts must not stop it serving
 // the routes that need none.
 type Valkey struct {

@@ -33,6 +33,7 @@ COPY soloclef_assistant/go.mod soloclef_assistant/go.sum soloclef_assistant/
 COPY soloclef_automations/go.mod soloclef_automations/go.sum soloclef_automations/
 # No go.sum: the module requires nothing outside the standard library.
 COPY soloclef_connectors/go.mod soloclef_connectors/
+COPY soloclef_errorreports/go.mod soloclef_errorreports/go.sum soloclef_errorreports/
 COPY soloclef_filestore/go.mod soloclef_filestore/go.sum soloclef_filestore/
 COPY soloclef_ingest/go.mod soloclef_ingest/go.sum soloclef_ingest/
 COPY soloclef_mail/go.mod soloclef_mail/go.sum* soloclef_mail/
@@ -64,6 +65,9 @@ COPY soloclef_assistant soloclef_assistant
 COPY soloclef_automations soloclef_automations
 # The sealing of a connection's stored credential, shared with the worker.
 COPY soloclef_connectors soloclef_connectors
+# What an error report may carry, and the API's own errors from its log,
+# shared with the worker and the indexer.
+COPY soloclef_errorreports soloclef_errorreports
 COPY soloclef_filestore soloclef_filestore
 COPY soloclef_ingest soloclef_ingest
 # The SMTP transport of the reset mail; its queue packages are not compiled.

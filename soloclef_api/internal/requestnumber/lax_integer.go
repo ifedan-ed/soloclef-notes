@@ -5,15 +5,14 @@ import (
 	"unicode"
 )
 
-// WholeNumber is pydantic-core's `str_as_int`, which is what a parameter typed
-// `int` is read with: the digits it names, or false when it names none.
+// WholeNumber is how every integer parameter is read: the digits it names, or
+// false when it names none.
 //
-// It is far more forgiving than it looks, and the cases below are not
-// decoration — each was asked of the running Python tier through a route's own
-// `hours` parameter, whose answer echoes the value it parsed:
+// It is more forgiving than a plain `^[+-]?\d+$`, and the cases below are the
+// rule (parse_test.go holds each):
 //
-//	"1_000"      -> 1000   single underscores between digits, Python's own
-//	                       integer literal separator
+//	"1_000"      -> 1000   single underscores between digits, as in an
+//	                       integer literal
 //	" 1 ", "\t1" -> 1      Unicode whitespace at either end is trimmed
 //	"\u00a01"    -> 1      including a non-breaking space, U+2028 and U+3000
 //	"0001", "+0" -> 1, 0   leading zeros and a leading plus
@@ -24,10 +23,9 @@ import (
 //	"_1", "1_", "1__0", "1.0_0", ".0", "1." -> refused
 //	"٢", "１"     -> refused; ASCII digits only
 //
-// This mirror exists because it was got wrong: until it was written this
-// package accepted `^[+-]?\d+$` and nothing else, so an id of `1.0` in a
-// path was a 200 on the Python tier and a 422 here, on a route that had
-// already been handed over. Do not simplify it back.
+// The forgiving reading is what clients have been answered with, so an id
+// of `1.0` in a path is a 200; narrowing it is a behaviour change, to be made
+// on purpose and with the tests, not as a tidy-up.
 func WholeNumber(text string) (string, bool) {
 	trimmed := strings.TrimFunc(text, unicode.IsSpace)
 	integer, fraction, hasFraction := strings.Cut(trimmed, ".")
@@ -39,8 +37,7 @@ func WholeNumber(text string) (string, bool) {
 
 // readIntegerLiteral accepts an optional sign and then ASCII digits separated
 // by at most one underscore each, and returns the digits with the underscores
-// removed. An underscore that leads, trails or doubles is refused, which is
-// Python's own rule for an integer literal.
+// removed. An underscore that leads, trails or doubles is refused.
 func readIntegerLiteral(text string) (string, bool) {
 	digits := make([]byte, 0, len(text))
 	if len(text) > 0 && (text[0] == '+' || text[0] == '-') {

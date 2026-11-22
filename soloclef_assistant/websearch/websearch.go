@@ -5,19 +5,17 @@
 // who has connected that provider. Nothing here chooses between them or
 // falls from one to the other.
 //
-// # What this does better than the specialists it replaces
+// # Design
 //
-//   - The model calls the search itself. Each provider used to be a
-//     specialist agent wrapped round one tool: a model call to delegate, one
-//     to search, one to summarise.
+//   - The model calls the search itself, with no specialist agent wrapped
+//     round it to delegate to and summarise.
 //   - Every result is its own source, cited by its address, so a chip leads
-//     to the page a claim came from. A whole search used to be one "run"
-//     with one number, whichever of its ten pages a sentence rested on.
+//     to the page a claim came from, not to the search as a whole.
 //   - A provider's key is looked up when a call is made and held nowhere, so
 //     a key removed in settings is gone from the next call.
 //   - A provider is connected natively, with its own key checked against it
-//     before it is saved (Verify), and stored sealed. It used to be dug out
-//     of whatever MCP server the person had added for that provider.
+//     before it is saved (Verify), and stored sealed, never read out of an
+//     MCP server the person happened to add for that provider.
 package websearch
 
 import (

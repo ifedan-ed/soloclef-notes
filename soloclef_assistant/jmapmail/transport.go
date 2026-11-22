@@ -18,7 +18,7 @@ const (
 	mostSessionBytes = 1 << 20
 	mostReplyBytes   = 8 << 20
 	// mostRedirects is how many same-origin redirects finding the session
-	// may follow: Stalwart answers /.well-known/jmap with one.
+	// may follow: servers commonly answer /.well-known/jmap with one.
 	mostRedirects = 3
 )
 
@@ -40,8 +40,8 @@ func Origin(address string) (string, error) {
 }
 
 // onOrigin resolves reference against base and refuses a result that is
-// not on origin. Stalwart's session gives relative URLs ("/jmap/"); another
-// server may give absolute ones; both are accepted, on the one origin.
+// not on origin. A session may give relative URLs ("/jmap/") or absolute
+// ones; both are accepted, on the one origin.
 func onOrigin(origin, base, reference string) (string, error) {
 	from, err := url.Parse(base)
 	if err != nil {

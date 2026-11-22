@@ -36,8 +36,8 @@ func TestAnAccountListsAndRevokesOnlyItsOwnKeys(t *testing.T) {
 	const alice, bob = testpostgres.Alice, testpostgres.Bob
 	testpostgres.Exec(t, pool, `
 INSERT INTO personal_access_tokens (id, user_id, token_hash, token_prefix, label) VALUES
- (1, '`+alice+`', repeat('a', 64), 'ss_pat_aaaa', 'Her laptop'),
- (2, '`+bob+`',   repeat('b', 64), 'ss_pat_bbbb', 'His script')`)
+ (1, '`+alice+`', repeat('a', 64), 'sc_pat_aaaa', 'Her laptop'),
+ (2, '`+bob+`',   repeat('b', 64), 'sc_pat_bbbb', 'His script')`)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	api := humago.New(http.NewServeMux(), huma.DefaultConfig("test", "0"))
 	Routes{Pool: pool, Tokens: Store{Pool: pool}, Analytics: routeanalytics.Capture{Sink: discarded{}},

@@ -8,12 +8,12 @@ import (
 // Kombu orders a multi-key BRPOP by priority step first and queue second, so
 // every queue's priority-0 work is taken before any queue's priority-3 work.
 func TestPopKeysPutEveryQueuesTopPriorityFirst(t *testing.T) {
-	got := popKeys([]string{"surfsense", "surfsense.heavy"})
+	got := popKeys([]string{"notes", "notes.heavy"})
 	want := []string{
-		"surfsense", "surfsense.heavy",
-		"surfsense\x06\x163", "surfsense.heavy\x06\x163",
-		"surfsense\x06\x166", "surfsense.heavy\x06\x166",
-		"surfsense\x06\x169", "surfsense.heavy\x06\x169",
+		"notes", "notes.heavy",
+		"notes\x06\x163", "notes.heavy\x06\x163",
+		"notes\x06\x166", "notes.heavy\x06\x166",
+		"notes\x06\x169", "notes.heavy\x06\x169",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("popKeys = %q", got)

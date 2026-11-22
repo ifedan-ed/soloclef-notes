@@ -4,10 +4,10 @@ import "strings"
 
 // Choice reads a required field typed as a string enum.
 //
-// pydantic names every member in the refusal, in declaration order, with the
-// last joined by "or" — `Input should be 'DEBUG', 'INFO', 'WARNING', 'ERROR' or
+// The refusal names every member, in declaration order, with the last joined
+// by "or" — `Input should be 'DEBUG', 'INFO', 'WARNING', 'ERROR' or
 // 'CRITICAL'`. A value of any other type gets the same message rather than a
-// type complaint, including null, which was checked against the Python tier.
+// type complaint, including null.
 func (m *Model) Choice(name string, options []string) string {
 	value, present := m.body.Get(name)
 	if !present {
@@ -47,7 +47,7 @@ func (m *Model) MaybeChoice(name string, options []string) MaybeText {
 	return MaybeText{Present: true}
 }
 
-// OneOf words the refusal as pydantic words it.
+// OneOf words the refusal for a value outside the options.
 func OneOf(options []string) string {
 	quoted := make([]string, 0, len(options))
 	for _, option := range options {

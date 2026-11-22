@@ -78,9 +78,9 @@ const deactivateAccount = `-- name: DeactivateAccount :exec
 UPDATE "user" SET is_active = false WHERE id = $1
 `
 
-// `delete_current_user_account`'s first statement. Deactivating is the whole
-// lockout: get_auth_context turns an inactive account away on every credential
-// path, so the account is shut out the moment this commits and the erasure runs
+// The account delete's first statement. Deactivating is the whole lockout:
+// the credential gate turns an inactive account away on every path, so the
+// account is shut out the moment this commits and the erasure runs
 // afterwards.
 func (q *Queries) DeactivateAccount(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deactivateAccount, id)
@@ -105,8 +105,7 @@ UPDATE "user" SET is_active = true WHERE id = $1
 `
 
 // The revert, for an erasure that could not be queued. Without it the account
-// is locked out of a deletion that never runs, which is what the Python
-// route's own `except` says.
+// is locked out of a deletion that never runs.
 func (q *Queries) ReactivateAccount(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, reactivateAccount, id)
 	return err
@@ -121,11 +120,9 @@ type RevokeEveryRefreshTokenParams struct {
 	RevokedAt *time.Time
 }
 
-// `app/utils/refresh_tokens.py:revoke_all_user_tokens`, which signs every
-// device out. It writes both columns to the same instant, as that function
-// does, and it does **not** filter on `revoked_at IS NULL`: the Python UPDATE
-// has no such predicate, so a row already revoked has its two timestamps
-// rewritten.
+// Signs every device out. It writes both columns to the same instant, and it
+// does **not** filter on `revoked_at IS NULL`, so a row already revoked has
+// its two timestamps rewritten (which changes nothing a reader asks).
 func (q *Queries) RevokeEveryRefreshToken(ctx context.Context, arg RevokeEveryRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, revokeEveryRefreshToken, arg.UserID, arg.RevokedAt)
 	return err
@@ -158,17 +155,14 @@ type UpdateAccountProfileRow struct {
 	AvatarUrl   *string
 }
 
-// `update_current_user_profile`, which is fastapi-users'
-// `user_db.update(user, update_dict)` for the two columns UserUpdate declares.
+// The profile update, for the two columns it may write.
 //
-// A CASE per column rather than a COALESCE, as the role, log and prompt updates
-// are: `create_update_dict()` is `model_dump(exclude_unset=True)`, so a field
-// the request did not mention is not written at all while a field mentioned as
-// null writes NULL — and both columns are nullable, so the null is a value
-// here and not the 500 it is on the role.
+// A CASE per column rather than a COALESCE, as the role, log and prompt
+// updates are: a field the request did not mention is not written at all
+// while a field mentioned as null writes NULL — and both columns are
+// nullable, so the null is a value here.
 //
-// A body that mentions nothing skips this statement entirely, because the
-// Python session then has no changed attribute to flush and emits no UPDATE.
+// A body that mentions nothing skips this statement entirely.
 func (q *Queries) UpdateAccountProfile(ctx context.Context, arg UpdateAccountProfileParams) (UpdateAccountProfileRow, error) {
 	row := q.db.QueryRow(ctx, updateAccountProfile,
 		arg.SetDisplayName,

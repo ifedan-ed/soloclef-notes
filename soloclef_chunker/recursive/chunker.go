@@ -10,12 +10,11 @@
 // ----------------------
 // By calling chonkie's own code. Both of the core's splitters, and the merge
 // back up to the ceiling, are the `chunk` crate pinned to the version the
-// installed chonkie-core wraps, reached through ../chonkie. They used to be
-// written out again in Go here, which was correct as far as it was tested and
-// was a standing invitation to drift: a reimplementation agrees until the day
-// upstream changes a tie-break nobody thought to test.
+// chonkie-core release wraps, reached through ../chonkie. They are called
+// rather than written out again in Go: a reimplementation agrees until the
+// day upstream changes a tie-break nobody thought to test.
 //
-// What is still Go, and why:
+// What is Go, and why:
 //
 //   - The level hierarchy (levels.go). It is configuration, not algorithm:
 //     chonkie builds it in Python and hands the core one level at a time.
@@ -36,15 +35,14 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_chunker/chonkie"
 )
 
-// DefaultChunkSize is the ceiling the app runs with: EMBEDDING_CHUNK_SIZE,
-// left at chonkie's own default of 512 (the Python app's
-// app/config/chunk_sizing.py).
+// DefaultChunkSize is chonkie's own default ceiling, and the ChunkSize every
+// embedding profile in soloclef_worker/internal/embedding uses today.
 //
 // It is a number of whatever unit the Sizer counts, and that is the whole of
 // what it says. 512 with a Characters sizer is 512 code points, which is what
 // the chunks stored before 2026-11-09 were cut to; 512 with the baked
 // BAAI/bge-m3 vocabulary is 512 of that model's tokens, roughly five times as
-// much text per chunk, which is what the Python chunker writes today. Pick
+// much text per chunk, which is what the corpus is cut to today. Pick
 // the Sizer that matches the corpus being compared against -- the number
 // alone does not say which.
 const DefaultChunkSize = 512

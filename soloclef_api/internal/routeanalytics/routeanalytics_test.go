@@ -5,7 +5,7 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/posthogcapture"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 type recorder struct {
@@ -24,7 +24,7 @@ func TestTheEventIsCaptureForsShape(t *testing.T) {
 	Capture{Sink: sink}.Record(
 		principal.Principal{UserID: "aaaaaaaa-0000-4000-8000-000000000001", Method: principal.MethodSession},
 		"pat_revoked",
-		func(properties *pythonjson.Object) { properties.Set("pat_id", int64(7)) })
+		func(properties *wirejson.Object) { properties.Set("pat_id", int64(7)) })
 
 	if len(sink.captured) != 1 {
 		t.Fatalf("%d events, want 1", len(sink.captured))
@@ -69,7 +69,7 @@ func TestTheClientLabelIsThePrincipalsAlone(t *testing.T) {
 }
 
 // A deployment with no project key has no sink, and a route must not have to
-// know: every function of posthog.py is a no-op then.
+// know: Record does nothing then.
 func TestNoSinkRecordsNothingAndDoesNotPanic(t *testing.T) {
 	Capture{}.Record(principal.Principal{UserID: "a", Method: principal.MethodSession}, "e", nil)
 }

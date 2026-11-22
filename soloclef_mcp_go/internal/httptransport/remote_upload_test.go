@@ -56,7 +56,7 @@ func TestARemoteCallerCannotUploadAFileFromTheServersDisk(t *testing.T) {
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0.1.0"}, nil).Connect(ctx,
 		&mcp.StreamableClientTransport{
 			Endpoint:             front.URL + "/mcp",
-			HTTPClient:           &http.Client{Transport: bearer{key: "ss_pat_remote"}},
+			HTTPClient:           &http.Client{Transport: bearer{key: "sc_pat_remote"}},
 			DisableStandaloneSSE: true,
 		}, nil)
 	if err != nil {

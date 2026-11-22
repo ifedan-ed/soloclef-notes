@@ -8,10 +8,10 @@
 // Starting an output (`…/studio/generate`) is internal/studiogenerate's,
 // which answers with this package's rendering of the new row (One).
 //
-// # What it does better than the Python
+// # How it works
 //
-//   - **One statement lists the outputs with their runs and artifacts**,
-//     where the Python read them in two and then a third for the formats.
+//   - **One statement lists the outputs with their runs, artifacts and
+//     formats.**
 //   - **A delete is one transaction**: the output goes, its run is stopped
 //     (a queued job cancelled outright, a running one asked to stop, an
 //     unfinished podcast cancelled) and the artifact's document is claimed

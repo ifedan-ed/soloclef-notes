@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // DeletePath removes one log.
@@ -72,7 +72,7 @@ func (r DeleteRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	rendered := pythonjson.NewObject()
+	rendered := wirejson.NewObject()
 	rendered.Set("message", deletedMessage)
 	body, err := marshal(rendered)
 	if err != nil {
@@ -80,7 +80,7 @@ func (r DeleteRoute) serve(ctx huma.Context) {
 			"could not render the answer", err, "the log could not be deleted")
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, []byte(body))
+	wirejson.Send(response, http.StatusOK, []byte(body))
 }
 
 func (r DeleteRoute) fail(ctx huma.Context, response http.ResponseWriter, requestID, reason string, cause error) {

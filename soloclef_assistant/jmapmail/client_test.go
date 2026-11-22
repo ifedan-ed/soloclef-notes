@@ -274,15 +274,14 @@ const stubSession = `{"capabilities":{"urn:ietf:params:jmap:core":{"maxObjectsIn
 
 func TestSessionRefusesAnAPIOnAnotherServer(t *testing.T) {
 	server := &stub{replies: []exchangeFixture{{Status: 200, Body: json.RawMessage(strings.Replace(stubSession, `"/jmap/"`, `"https://elsewhere.example/jmap/"`, 1))}}}
-	_, err := Client{Network: server, Timeout: time.Second}.Session(context.Background(), "https://mail.example.test", Credential{AccessToken: "t"})
+	_, err := Client{Network: server, Timeout: time.Second}.Session(context.Background(), "https://mail.example.test", Credential{Username: "u", Password: "t"})
 	var failure *Failure
-	if !errors.As(err, &failure) || !strings.Contains(failure.Message, "calls itself https://elsewhere.example") ||
-		failure.Elsewhere != "https://elsewhere.example" {
-		t.Fatalf("an API on another server: %v (%q)", err, failure.Elsewhere)
+	if !errors.As(err, &failure) || !strings.Contains(failure.Message, "calls itself https://elsewhere.example") {
+		t.Fatalf("an API on another server: %v", err)
 	}
 	// A redirect off the origin is not followed either.
 	server = &stub{replies: []exchangeFixture{{Status: 307, Location: "https://elsewhere.example/jmap/session"}}}
-	if _, err := (Client{Network: server, Timeout: time.Second}).Session(context.Background(), "https://mail.example.test", Credential{AccessToken: "t"}); err == nil || len(server.sent) != 1 {
+	if _, err := (Client{Network: server, Timeout: time.Second}).Session(context.Background(), "https://mail.example.test", Credential{Username: "u", Password: "t"}); err == nil || len(server.sent) != 1 {
 		t.Fatalf("a redirect to another server: %v after %d requests", err, len(server.sent))
 	}
 }
@@ -294,7 +293,7 @@ func TestSessionWordsWhatIsWrong(t *testing.T) {
 		"no mail":  {Status: 200, Body: json.RawMessage(`{"capabilities":{"urn:ietf:params:jmap:core":{}},"accounts":{},"primaryAccounts":{}}`)},
 	} {
 		server := &stub{replies: []exchangeFixture{reply}}
-		_, err := Client{Network: server, Timeout: time.Second}.Session(context.Background(), "https://mail.example.test", Credential{AccessToken: "t"})
+		_, err := Client{Network: server, Timeout: time.Second}.Session(context.Background(), "https://mail.example.test", Credential{Username: "u", Password: "t"})
 		want := map[string]error{"refused": errSignInRefused, "not jmap": errNotJMAP, "no mail": errNoMail}[name]
 		if !errors.Is(err, want) {
 			t.Errorf("%s: %v", name, err)

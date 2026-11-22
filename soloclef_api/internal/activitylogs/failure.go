@@ -24,17 +24,12 @@ func logFailure(ctx huma.Context, logger *slog.Logger, requestID, reason string,
 	logger.LogAttrs(ctx.Context(), slog.LevelError, message, attributes...)
 }
 
-// failWhileRendering is the same 500 without the CORS headers, and the
-// difference is Starlette's two error handlers.
+// failWhileRendering is the same 500 without the CORS headers.
 //
-// app/routes/logs_routes.py wraps each route's body in `except Exception` and
-// re-raises an HTTPException, which ExceptionMiddleware answers from *inside*
-// CORSMiddleware — so fail() leaves the headers alone. Validating the response
-// against LogRead happens after the route has returned, so nothing catches a
-// failure there and Starlette's outermost ServerErrorMiddleware answers it from
-// *outside* CORSMiddleware, with no CORS headers at all. A log_metadata column
-// holding something other than an object is exactly that case, and it is
-// reachable (internal/corsmirror.Suppress).
+// A failed read or write is answered by fail(), which leaves the headers
+// alone; an answer that cannot be built — a log_metadata column holding
+// something other than an object, which is reachable — is answered without
+// them (internal/corsmirror.Suppress).
 func failWhileRendering(ctx huma.Context, logger *slog.Logger, errors errorenvelope.Writer,
 	response http.ResponseWriter, requestID, reason string, cause error, message string) {
 	logFailure(ctx, logger, requestID, reason, cause, message)

@@ -17,7 +17,7 @@ import { BACKEND_URL, mintTestToken } from "./auth";
  * The account is left in the stack's throwaway database; `down` deletes it.
  */
 
-const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "surfsense_session";
+const SESSION_COOKIE_NAME = "soloclef_session";
 /** Every such account's password, for a test that signs in with it (a phone, a password change). */
 export const OWN_ACCOUNT_PASSWORD = "E2eOwnAccount123!";
 
@@ -52,15 +52,5 @@ export async function signInAsNewAccount(
 		.addCookies([
 			{ name: SESSION_COOKIE_NAME, value: token, url: base, httpOnly: true, sameSite: "Lax" },
 		]);
-	// The onboarding tour is keyed by the account; seen already, so it never
-	// covers what the test clicks.
-	const userId = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64").toString("utf8")).sub;
-	await page.addInitScript((uid: string) => {
-		try {
-			localStorage.setItem(`surfsense-tour-${uid}`, "true");
-		} catch {
-			// A page with no storage shows the tour; the click then fails loudly.
-		}
-	}, String(userId));
 	return { email, token };
 }

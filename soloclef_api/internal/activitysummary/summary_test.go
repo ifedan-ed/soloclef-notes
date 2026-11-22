@@ -7,17 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// The two fixtures are one request to the running Python tier:
-// testdata/rows.json is what its query read out of the logs table, and
-// testdata/summary.json is the response body it returned, byte for byte.
-// Free text (messages, sources, metadata values) was replaced in both together
-// after the capture, because this repository has a public copy; nothing that
-// decides the bytes — the row order, the key order, the statuses, the levels,
-// the timestamps, the metadata structure — was touched. See
-// custom/docs/go-api-tier.md for how the untouched capture was checked.
+// The two fixtures are one summary: testdata/rows.json is what the query
+// reads out of the logs table, and testdata/summary.json is the response
+// body it must answer, byte for byte. The free text (messages, sources,
+// metadata values) is invented, because this repository has a public copy;
+// what decides the bytes — the row order, the key order, the statuses, the
+// levels, the timestamps, the metadata structure — is a real summary's.
 const capturedWindowHours = 2000
 
 type storedRow struct {
@@ -60,7 +58,7 @@ func loadRows(t *testing.T) []Row {
 	return rows
 }
 
-func TestBuildReproducesThePythonResponseByteForByte(t *testing.T) {
+func TestBuildReproducesTheFixtureByteForByte(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join("testdata", "summary.json"))
 	if err != nil {
 		t.Fatalf("reading the captured response: %v", err)
@@ -70,13 +68,13 @@ func TestBuildReproducesThePythonResponseByteForByte(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	got, err := pythonjson.Marshal(summary)
+	got, err := wirejson.Marshal(summary)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
 
 	if string(got) != string(want) {
-		t.Errorf("the response differs from the Python tier's.\ngot:  %s\nwant: %s",
+		t.Errorf("the response differs from the fixture.\ngot:  %s\nwant: %s",
 			firstDifference(string(got), string(want)), firstDifference(string(want), string(got)))
 	}
 }
@@ -103,7 +101,7 @@ func TestBuildCountsInTheOrderTheRowsArrive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	got, err := pythonjson.Marshal(summary)
+	got, err := wirejson.Marshal(summary)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -129,10 +127,10 @@ func TestBuildReportsAtMostTenFailures(t *testing.T) {
 	failures, _ := summary.Get("recent_failures")
 	reported, _ := failures.([]any)
 	if len(reported) != 10 {
-		t.Errorf("got %d failures, want the Python route's cap of 10", len(reported))
+		t.Errorf("got %d failures, want the cap of 10", len(reported))
 	}
-	// The count is still every row, as the Python route counts them.
-	if total, _ := summary.Get("by_status"); total.(*pythonjson.Object).Len() != 1 {
+	// The count is still every row.
+	if total, _ := summary.Get("by_status"); total.(*wirejson.Object).Len() != 1 {
 		t.Error("the status counter should hold one key")
 	}
 }
@@ -151,7 +149,7 @@ func TestBuildTreatsEmptyMetadataAsNone(t *testing.T) {
 			t.Fatalf("%s: Build: %v", name, err)
 		}
 		tasks, _ := summary.Get("active_tasks")
-		task := tasks.([]any)[0].(*pythonjson.Object)
+		task := tasks.([]any)[0].(*wirejson.Object)
 		if taskName, _ := task.Get("task_name"); taskName != unknownTaskName {
 			t.Errorf("%s: task_name is %#v", name, taskName)
 		}
@@ -161,7 +159,7 @@ func TestBuildTreatsEmptyMetadataAsNone(t *testing.T) {
 	}
 }
 
-func TestBuildRefusesMetadataThePythonRouteWouldHaveFailedOn(t *testing.T) {
+func TestBuildRefusesMetadataThatIsNotAnObject(t *testing.T) {
 	_, err := Build([]Row{
 		{ID: 1, Status: "IN_PROGRESS", Level: "INFO", Metadata: []byte(`["not", "an", "object"]`)},
 	}, 24)

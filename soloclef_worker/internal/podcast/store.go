@@ -111,8 +111,7 @@ func (s Store) Status(ctx context.Context, podcastID int64, userID string) (stri
 }
 
 // lockStatus reads the status under a row lock held until the transaction
-// ends. That is the cancel fix the Python tasks carry (tasks/draft.py,
-// render.py): the draft and the render take minutes, and a cancel made in
+// ends. The draft and the render take minutes, and a cancel made in
 // that time must not be written over. With the row locked from this read
 // to the commit, a cancel either lands first, and is seen here, or waits
 // and finds the podcast already moved on, which its own guarded UPDATE

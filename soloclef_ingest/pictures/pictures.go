@@ -3,13 +3,11 @@
 // pictures are described and the descriptions put where each one sits in
 // the parsed Markdown.
 //
-// It is the Go form of the Python tier's picture describer
-// (etl_pipeline/picture_describer.py, parsers/vision_llm.py). A parser
-// reads a PDF's text and drops its pictures: a CT scan in a clinical PDF
-// becomes, at best, a placeholder and its caption. With vision on, each
+// A parser reads a PDF's text and drops its pictures: a CT scan in a clinical
+// PDF becomes, at best, a placeholder and its caption. With vision on, each
 // picture is pulled out of the PDF (pdfcpu), described by the vision model
-// (package vision, through the proxy) and spliced into the text, so the
-// chunk that holds a question also holds what its picture shows.
+// (package vision, through the proxy) and spliced into the text, so the chunk
+// that holds a question also holds what its picture shows.
 //
 // # Where a description goes
 //
@@ -23,11 +21,11 @@
 // no marker left. A document with no page table is matched against its
 // markers as a whole, and what is left is appended under a heading.
 //
-// Better than the Python: it matched markers across the whole document in
-// order, so one page with a picture and no marker (pymupdf4llm emits none)
-// pushed every later description one picture too early, and with no
-// markers at all every description was appended at the end of the
-// document, far from the page it belongs to. Here a page's pictures stay
+// Markers are matched page by page, not across the whole document in
+// order. Matched in one run, one page with a picture and no marker
+// (pymupdf4llm emits none) would push every later description one picture
+// too early, and with no markers at all every description would land at
+// the end of the document, far from its page. Here a page's pictures stay
 // on that page, and the page table is rebuilt so every chunk's page
 // number stays true.
 //
@@ -275,7 +273,7 @@ func reason(err error) string {
 }
 
 // block is one picture's description as Markdown: horizontal rules and a
-// bold label, the Python's layout. Raw HTML would be invisible in the
+// bold label. Raw HTML would be invisible in the
 // document viewer, and a blockquote would evict the description's lists
 // and tables; rules hold any Markdown the model writes.
 func block(picture found) string {

@@ -11,7 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_filestore/objecthttp"
 )
 
@@ -88,7 +88,7 @@ func (r ManifestRoute) serve(ctx huma.Context) {
 		manifest.Set("quiz_state", state.render())
 	}
 
-	body, err := pythonjson.Marshal(manifest)
+	body, err := wirejson.Marshal(manifest)
 	if err != nil {
 		r.fail(ctx.Context(), response, request.requestID, "could not render the manifest", err)
 		return
@@ -111,7 +111,7 @@ func (r ManifestRoute) serve(ctx huma.Context) {
 		response.WriteHeader(http.StatusNotModified)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // studyFileUnread records a manifest whose study file could not be read.
@@ -150,8 +150,8 @@ func (r ManifestRoute) studyFileUnread(ctx context.Context, request admitted, ca
 
 // buildManifest is everything in the manifest that comes from rows, in the
 // field names the web app parses (ArtifactManifestSchema).
-func buildManifest(row ManifestRow) *pythonjson.Object {
-	manifest := pythonjson.NewObject()
+func buildManifest(row ManifestRow) *wirejson.Object {
+	manifest := wirejson.NewObject()
 	manifest.Set("artifact_id", row.ID)
 	manifest.Set("document_id", row.DocumentID)
 	manifest.Set("title", row.Title)
@@ -163,7 +163,7 @@ func buildManifest(row ManifestRow) *pythonjson.Object {
 		files = append(files, manifestFile(row.ID, file))
 	}
 	manifest.Set("files", files)
-	manifest.Set("updated_at", pythonjson.ISOFormat(row.UpdatedAt))
+	manifest.Set("updated_at", wirejson.DateTimeOffset(row.UpdatedAt))
 	// Absent, not null, when there is no legacy reference.
 	if legacy := legacyFrom(decodeColumn(row.Legacy)); legacy != nil {
 		manifest.Set("legacy", legacy)
@@ -175,8 +175,8 @@ func buildManifest(row ManifestRow) *pythonjson.Object {
 // that serves its bytes (FileContentRoute). Where it is *stored* -- the
 // backend, the key, the checksum -- is not the panel's business and is not
 // sent.
-func manifestFile(artifactID int64, file StoredFile) *pythonjson.Object {
-	entry := pythonjson.NewObject()
+func manifestFile(artifactID int64, file StoredFile) *wirejson.Object {
+	entry := wirejson.NewObject()
 	entry.Set("file_id", file.ID)
 	entry.Set("role", file.Role)
 	entry.Set("filename", file.Filename)

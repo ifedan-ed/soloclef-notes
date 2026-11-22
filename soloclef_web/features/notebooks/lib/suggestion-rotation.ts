@@ -69,7 +69,7 @@ export function advanceRotation(
 	return { state, exhausted: true };
 }
 
-const STORAGE_PREFIX = "surfsense:studio-ideas-open:";
+const STORAGE_PREFIX = "soloclef:studio-ideas-open:";
 const memoryCounters = new Map<string, number>();
 
 type CounterStorage = Pick<Storage, "getItem" | "setItem">;

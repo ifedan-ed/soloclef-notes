@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import { Roboto } from "next/font/google";
-import { AuthCutoverPurge } from "@/components/providers/AuthCutoverPurge";
 import { ClientErrorReporter } from "@/components/providers/ClientErrorReporter";
 import { GlobalLoadingProvider } from "@/components/providers/GlobalLoadingProvider";
 import { I18nProvider } from "@/components/providers/I18nProvider";
@@ -107,22 +106,19 @@ export default function RootLayout({
 							{/* Light, dark and system are all offered by the profile menu, so
 							    the provider must resolve whichever one is stored rather than
 							    pin a palette. Dark stays the default for anyone who has never
-							    chosen. storageKey is left at "surfsense-theme": it is where the
-							    menu already writes, and renaming it would discard the
-							    preference of everyone who has set one. */}
+							    chosen. */}
 							<ThemeProvider
 								attribute="class"
 								enableSystem
 								disableTransitionOnChange
 								defaultTheme="dark"
-								storageKey="surfsense-theme"
+								storageKey="soloclef-theme"
 							>
 								{/* The docs search reads the index built with the site
 								    (app/api/search/route.ts) and searches it here, in the
 								    browser: there is no server to ask. */}
 								<RootProvider search={{ options: { type: "static" } }}>
 									<ReactQueryClientProvider>
-										<AuthCutoverPurge />
 										<ClientErrorReporter />
 										<GlobalLoadingProvider>{children}</GlobalLoadingProvider>
 									</ReactQueryClientProvider>

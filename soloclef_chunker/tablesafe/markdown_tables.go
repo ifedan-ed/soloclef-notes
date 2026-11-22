@@ -7,15 +7,12 @@ import (
 )
 
 // Conservative recognition of Markdown pipe tables, with their caption and
-// notes. It is the Python app's app/indexing_pipeline/markdown_tables.py,
-// ported function for function.
-//
-// What it replaced, on both sides, was one loose regular expression:
+// notes. It is conservative on purpose. The obvious loose regular expression,
 //
 //	(?:(?:^|\n)(?=[ \t]*\|)(?:[ \t]*\|[^\n]*\n)+)
 //
-// which matches any run of lines beginning with a pipe. Measured against the
-// live chunker, that was four wrong answers: a fenced code block of shell
+// which matches any run of lines beginning with a pipe, gives four wrong
+// answers on a real corpus: a fenced code block of shell
 // pipelines torn out of its prose with the fences landing in different chunks
 // from the code; a table at end-of-file with no trailing newline losing its
 // last row, which then became a chunk of cells with no header; pipe-leading
@@ -63,11 +60,12 @@ type span struct {
 	start, end int
 }
 
-// The character classes Python's `re` gives a str pattern, written out.
+// Unicode character classes, written out, as Python's `re` gives a str
+// pattern; the stored table spans were recognised with those classes.
 //
 // Go's regexp is ASCII where Python's is Unicode: Go's \s is [\t\n\f\r ] and
-// Go's \w and \b are ASCII-only. Using them would match a caption Python does
-// not match, or miss one Python matches, and either moves a table's span.
+// Go's \w and \b are ASCII-only. Using them would match a caption the stored
+// chunks did not, or miss one they did, and either moves a table's span.
 const (
 	// Python's \s. The same set isPythonSpace holds; it is repeated here
 	// because a regexp needs it as a class and a function cannot be one.
@@ -77,7 +75,7 @@ const (
 	pyWord = `\p{L}\p{N}_`
 	// Python's \b after a word character, at the end of a prefix match.
 	// Go's \b would call the boundary between "Table" and "é" a boundary
-	// (é is not an ASCII word character) where Python does not. Consuming
+	// (é is not an ASCII word character) where Unicode does not. Consuming
 	// the following character instead is equivalent for a prefix match,
 	// which is all .match() ever asks.
 	pyWordEnd = `(?:$|[^` + pyWord + `])`
@@ -105,11 +103,11 @@ var notesPattern = regexp.MustCompile(
 		`|footnotes?` + pyWordEnd + `|units?` + pyWordEnd +
 		`|source[` + pySpace + `]*:))`)
 
-// isNotesParagraph is Python's _NOTES.match(paragraph) as a whole, including
-// the alternative RE2 cannot express.
+// isNotesParagraph is the whole notes pattern, including the alternative RE2
+// cannot express.
 //
 // A single *, dagger or double dagger opens a footnote; "**" opens bold text
-// and is not one, which is what the lookahead in the Python pattern says. The
+// and is not one, which a lookahead would say if RE2 had one. The
 // alternatives are independent, so trying the hand-written one first and the
 // compiled ones after gives the same answer as one pattern would.
 func isNotesParagraph(paragraph string) bool {
@@ -166,8 +164,7 @@ func splitCells(line string) []string {
 }
 
 // isSeparatorRow reports whether every cell is a separator cell: `---`,
-// `:---`, `---:` or `:---:`, which is Python's `_SEPARATOR_CELL.fullmatch`
-// over all of them.
+// `:---`, `---:` or `:---:`.
 func isSeparatorRow(cells []string) bool {
 	if len(cells) == 0 {
 		return false

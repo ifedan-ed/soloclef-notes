@@ -41,9 +41,8 @@ import (
 //     browser), and the checked content in its metadata, so it can be
 //     drawn again.
 //
-// What this does better than the image model it replaces: it cannot fail
-// to return a picture (the image route answered none about one call in
-// four), it never misspells a word or a number, so nothing needs reading
+// Drawing by code rather than with an image model: it cannot fail to return
+// a picture, it never misspells a word or a number, so nothing needs reading
 // back by a second model, and the same content always draws the same
 // poster.
 

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/beat"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/broker"
 )
 
@@ -23,14 +22,10 @@ func (f fakeConsumer) Snapshot(context.Context) (broker.Snapshot, error) {
 	return f.snapshot, f.err
 }
 
-type fakeBeat struct{ snapshot beat.Snapshot }
-
-func (f fakeBeat) Snapshot() beat.Snapshot { return f.snapshot }
-
 func sampleConsumer() fakeConsumer {
 	return fakeConsumer{snapshot: broker.Snapshot{
-		QueueDepth:      map[string]int64{"surfsense.heavy": 7},
-		InFlightByQueue: map[string]int{"surfsense.heavy": 3},
+		QueueDepth:      map[string]int64{"notes.heavy": 7},
+		InFlightByQueue: map[string]int{"notes.heavy": 3},
 		InFlightByTask:  map[string]int{"podcast.render_audio": 2},
 		HeldClaims:      4,
 		Scheduled:       1,
@@ -39,19 +34,6 @@ func sampleConsumer() fakeConsumer {
 		},
 		Taken: 11, Deferred: 2, Expired: 1, Unreadable: 1,
 		Requeued: 3, Delayed: 5, Restored: 1, WaitUnknown: 2,
-	}}
-}
-
-func sampleBeat() fakeBeat {
-	return fakeBeat{snapshot: beat.Snapshot{
-		LeaseHeld: true,
-		Entries: map[string]beat.EntrySnapshot{
-			"reconcile-queued-deliverables": {
-				Published: 5, Fenced: 1, Failed: 0,
-				LastTick: time.Unix(1762600020, 0).UTC(),
-			},
-		},
-		CaughtUp: 1,
 	}}
 }
 
@@ -92,11 +74,11 @@ func scrape(t *testing.T, collectors ...Collector) string {
 // The names and labels are a contract with a dashboard, so renaming one has to
 // break a test rather than a panel.
 func TestAScrapeCarriesTheNamesADashboardWillUse(t *testing.T) {
-	scraped := scrape(t, Consumer(sampleConsumer()), Beat(sampleBeat()))
+	scraped := scrape(t, Consumer(sampleConsumer()))
 
 	want := []string{
-		`soloclef_worker_queue_depth{queue="surfsense.heavy"} 7`,
-		`soloclef_worker_jobs_in_flight{queue="surfsense.heavy"} 3`,
+		`soloclef_worker_queue_depth{queue="notes.heavy"} 7`,
+		`soloclef_worker_jobs_in_flight{queue="notes.heavy"} 3`,
 		`soloclef_worker_task_jobs_in_flight{task="podcast.render_audio"} 2`,
 		`soloclef_worker_held_claims 4`,
 		`soloclef_worker_scheduled_messages 1`,
@@ -111,12 +93,6 @@ func TestAScrapeCarriesTheNamesADashboardWillUse(t *testing.T) {
 		`soloclef_worker_messages_delayed_total 5`,
 		`soloclef_worker_messages_restored_total 1`,
 		`soloclef_worker_queue_wait_unknown_total 2`,
-		`soloclef_worker_beat_lease_held 1`,
-		`soloclef_worker_beat_ticks_published_total{entry="reconcile-queued-deliverables"} 5`,
-		`soloclef_worker_beat_ticks_fenced_total{entry="reconcile-queued-deliverables"} 1`,
-		`soloclef_worker_beat_ticks_failed_total{entry="reconcile-queued-deliverables"} 0`,
-		`soloclef_worker_beat_last_tick_timestamp_seconds{entry="reconcile-queued-deliverables"} 1.76260002e+09`,
-		`soloclef_worker_beat_windows_caught_up_total 1`,
 	}
 	for _, line := range want {
 		if !strings.Contains(scraped, line) {
@@ -128,7 +104,7 @@ func TestAScrapeCarriesTheNamesADashboardWillUse(t *testing.T) {
 // Every metric needs its HELP and TYPE, once, before its samples: a scrape
 // that declares a name twice is a scrape Prometheus rejects.
 func TestEveryMetricIsDeclaredExactlyOnce(t *testing.T) {
-	scraped := scrape(t, Consumer(sampleConsumer()), Beat(sampleBeat()))
+	scraped := scrape(t, Consumer(sampleConsumer()))
 
 	declared := map[string]int{}
 	typed := map[string]int{}

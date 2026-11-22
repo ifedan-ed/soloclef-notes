@@ -69,7 +69,7 @@ func newAnswerer(ctx huma.Context, response http.ResponseWriter, errors errorenv
 	return answerer{ctx: ctx, errors: errors, logger: logger, response: response, requestID: requestcontext.ID(ctx.Context()), what: what}
 }
 
-// signedIn is the caller. The routes are mounted behind the tier's
+// signedIn is the caller. The routes are mounted behind the API's
 // authentication, so there is always one; a 500 if the wiring is ever wrong.
 func (a answerer) signedIn() (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(a.ctx.Context())
@@ -80,7 +80,7 @@ func (a answerer) signedIn() (principal.Principal, bool) {
 }
 
 // threadID reads the path's thread id. One that is not a whole number is
-// the tier's usual 422.
+// the API's usual 422.
 func (a answerer) threadID() (int64, bool) {
 	id, failure, rangeErr := requestnumber.Parse(a.ctx.Param("thread_id"), "path", "thread_id")
 	if failure != nil {
@@ -95,7 +95,7 @@ func (a answerer) threadID() (int64, bool) {
 }
 
 // refuse answers whatever a unit of work ended with: a refusal as worded,
-// anything else as the tier's 500.
+// anything else as the API's 500.
 func (a answerer) refuse(err error, reason string) {
 	// A turn whose model is gone or cannot be asked about is the
 	// assembly's to say (it has no HTTP of its own); here it becomes the
@@ -125,8 +125,8 @@ func (a answerer) refuse(err error, reason string) {
 //
 // Their reader (soloclef_web/lib/chat/chat-request-errors.ts and its phone
 // twin) takes the code and the sentence from a "detail" object, so that is
-// where they are. The tier's own envelope is written beside it, so that
-// everything that reads this tier's errors (the request id, the log line)
+// where they are. The API's own envelope is written beside it, so that
+// everything that reads the API's errors (the request id, the log line)
 // reads this one like any other.
 func (a answerer) coded(status int, code, message string, extra map[string]any) {
 	detail := map[string]any{"errorCode": code, "message": message}
@@ -150,7 +150,7 @@ func (a answerer) coded(status int, code, message string, extra map[string]any) 
 	_, _ = a.response.Write(body)
 }
 
-// fail logs what went wrong and answers the tier's sanitised 500.
+// fail logs what went wrong and answers the API's sanitised 500.
 func (a answerer) fail(reason string, cause error) {
 	attributes := []slog.Attr{slog.String("request_id", a.requestID), slog.String("reason", reason)}
 	if cause != nil {

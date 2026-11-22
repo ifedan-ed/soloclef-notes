@@ -8,28 +8,27 @@ import (
 	"time"
 )
 
-// testdata/moment_python.json holds pydantic's own answer for 136 shapes of a
-// `datetime | None` body field, recorded against the Python version while it
-// still ran. This replays every one of them through the reader.
+// testdata/moment_vectors.json holds the expected answer for 136 shapes of an
+// optional datetime body field. This replays every one of them through the
+// reader.
 //
-// It is the check that matters here. The forms a datetime can take are not
-// something to get right by reading speedate's documentation: "2026-03-04
+// It is the check that matters here. The forms a datetime takes are not
+// what a reader would guess: "2026-03-04
 // 05:06:07" is valid and "2026-3-4T05:06:07Z" is not, "20260304" is a unix
 // timestamp in August 1970, a cap of 20,000,000,001 is milliseconds while
 // 20,000,000,000 is seconds, and a bad *hour* is reported as trailing
 // characters after a date.
-func TestPydanticsOwnDatetimes(t *testing.T) {
-	replayRecordedMoments(t, "moment_python.json")
+func TestTheRecordedDatetimes(t *testing.T) {
+	replayRecordedMoments(t, "moment_vectors.json")
 }
 
 // testdata/moment_fuzz.json is the same comparison over 708 inputs nobody
 // chose by hand: every single-character deletion and substitution of one valid
 // datetime, every truncation of it, random strings over its alphabet, and
-// random numeric literals as both strings and numbers. Two of pydantic's
-// refusals were only ever produced by this table -- "invalid character in
-// month" and "invalid character in day" -- and the reader answered the
-// range complaint for both until it ran.
-func TestPydanticsOwnDatetimesUnderFuzz(t *testing.T) {
+// random numeric literals as both strings and numbers. Two of the refusals
+// are only produced by this table -- "invalid character in month" and
+// "invalid character in day".
+func TestTheFuzzedDatetimes(t *testing.T) {
 	replayRecordedMoments(t, "moment_fuzz.json")
 }
 
@@ -73,9 +72,10 @@ func replayRecordedMoments(t *testing.T, fixture string) {
 			continue
 		}
 
-		if opaqueToPydantic(c.Raw) {
-			// The one class this reader does not match: see momentOpaqueDigits
-			// in moment.go and TestTheOneClassPydanticAnswersOpaquely below.
+		if longFractionalTimestamp(c.Raw) {
+			// The table expects a reading this reader deliberately refuses:
+			// see momentOpaqueDigits in moment.go and
+			// TestALongFractionalTimestampIsRefused below.
 			skipped++
 			continue
 		}
@@ -91,7 +91,7 @@ func replayRecordedMoments(t *testing.T, fixture string) {
 		case c.OK && c.Value == "":
 			// An explicit null.
 			if change.Value != nil {
-				t.Errorf("%s: read %v, Python read None", c.Raw, change.Value)
+				t.Errorf("%s: read %v, want none", c.Raw, change.Value)
 			}
 			if len(change.Failures) > 0 {
 				t.Errorf("%s: refused a null: %v", c.Raw, change.Failures)
@@ -99,29 +99,29 @@ func replayRecordedMoments(t *testing.T, fixture string) {
 			read++
 		case c.OK:
 			if len(change.Failures) > 0 {
-				t.Errorf("%s: refused with %q; Python read %s",
+				t.Errorf("%s: refused with %q; want %s",
 					c.Raw, change.Failures[0].Message, c.Value)
 				continue
 			}
 			if change.Value == nil {
-				t.Errorf("%s: read nothing; Python read %s", c.Raw, c.Value)
+				t.Errorf("%s: read nothing; want %s", c.Raw, c.Value)
 				continue
 			}
 			if got := isoLike(*change.Value, change.Naive); got != c.Value {
-				t.Errorf("%s: read %s, Python read %s", c.Raw, got, c.Value)
+				t.Errorf("%s: read %s, want %s", c.Raw, got, c.Value)
 			}
 			if change.Naive != c.Naive {
-				t.Errorf("%s: naive = %v, Python said %v", c.Raw, change.Naive, c.Naive)
+				t.Errorf("%s: naive = %v, want %v", c.Raw, change.Naive, c.Naive)
 			}
 			read++
 		default:
 			if len(change.Failures) == 0 {
-				t.Errorf("%s: read %v; Python refused with %q",
+				t.Errorf("%s: read %v; want the refusal %q",
 					c.Raw, change.Value, c.Errors[0].Msg)
 				continue
 			}
 			if got := change.Failures[0].Message; got != c.Errors[0].Msg {
-				t.Errorf("%s: refused with\n  %q\nPython refused with\n  %q",
+				t.Errorf("%s: refused with\n  %q\nwant\n  %q",
 					c.Raw, got, c.Errors[0].Msg)
 			}
 			if location := change.Failures[0].Location; len(location) != 2 ||
@@ -174,8 +174,8 @@ func readMomentFieldWithFailures(t *testing.T, body string) momentOutcome {
 	return outcome
 }
 
-// isoLike renders a moment the way datetime.isoformat() renders it, which is
-// how the recorded answers were written: microsecond precision only when
+// isoLike renders a moment the way the recorded answers are written:
+// microsecond precision only when
 // there is a fraction, and the offset spelled +HH:MM -- or nothing at all for
 // a naive datetime.
 func isoLike(moment time.Time, naive bool) string {
@@ -190,11 +190,11 @@ func isoLike(moment time.Time, naive bool) string {
 	return rendered + moment.Format("-07:00")
 }
 
-// opaqueToPydantic is the one class of input this reader does not match: a
-// numeric string carrying a dot whose whole part has thirteen or more
-// significant digits. momentOpaqueDigits says what pydantic does with those
-// and why this reader does not follow.
-func opaqueToPydantic(raw string) bool {
+// longFractionalTimestamp is the one class of input whose recorded answer this
+// reader does not give: a numeric string carrying a dot whose whole part has
+// thirteen or more significant digits. momentOpaqueDigits says why it is
+// refused.
+func longFractionalTimestamp(raw string) bool {
 	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
 		// A JSON number, not a string: those agree.
 		return false
@@ -225,13 +225,11 @@ func opaqueToPydantic(raw string) bool {
 	return digits >= 13
 }
 
-// TestTheOneClassPydanticAnswersOpaquely names the divergence rather than
-// leaving it to be discovered. Both inputs are pydantic's own answers,
-// recorded: it reads a date in 2061 for the first and 1981 for the second,
-// which no divisor of the digits explains, and this reader refuses both for
-// their range -- which is what pydantic itself answers for the same digits
-// without the dot.
-func TestTheOneClassPydanticAnswersOpaquely(t *testing.T) {
+// TestALongFractionalTimestampIsRefused: both inputs are refused for their
+// range, as the same digits without the dot are. The fuzz table records a
+// date in 2061 for the first and 1981 for the second, which no divisor of
+// the digits explains, so no reading of them would be one a person meant.
+func TestALongFractionalTimestampIsRefused(t *testing.T) {
 	for _, text := range []string{"+2874861264401073.121", "374341560324439.27896"} {
 		_, _, failure := ReadMoment(text)
 		if failure == "" {
@@ -242,8 +240,8 @@ func TestTheOneClassPydanticAnswersOpaquely(t *testing.T) {
 			t.Errorf("%q was refused with %q, want the range refusal", text, failure)
 		}
 	}
-	// The same digits without the dot are a range refusal on both tiers, which
-	// is what makes the refusal the right side to err on.
+	// The same digits without the dot are a range refusal, which is what
+	// makes the refusal the right side to err on.
 	if _, _, failure := ReadMoment("2874861264401073"); failure == "" {
 		t.Error("the same digits without a dot were read")
 	}

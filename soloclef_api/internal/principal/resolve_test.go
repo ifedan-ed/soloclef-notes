@@ -53,7 +53,7 @@ func resolverFor(directory Directory) Resolver {
 	return Resolver{
 		SessionTokens:     SessionToken{Secret: testSecret},
 		Directory:         directory,
-		SessionCookieName: "surfsense_session",
+		SessionCookieName: "soloclef_session",
 	}
 }
 
@@ -63,7 +63,7 @@ func requestWith(header, cookie string) *http.Request {
 		request.Header.Set("Authorization", header)
 	}
 	if cookie != "" {
-		request.AddCookie(&http.Cookie{Name: "surfsense_session", Value: cookie})
+		request.AddCookie(&http.Cookie{Name: "soloclef_session", Value: cookie})
 	}
 	return request
 }
@@ -122,7 +122,7 @@ func TestARecentlyUsedKeyIsNotTouchedAgain(t *testing.T) {
 }
 
 func TestAKeyThatDoesNotResolveFallsThroughToTheSessionCookie(t *testing.T) {
-	// The Python resolution does not stop at a dead key; it keeps going.
+	// A dead key does not end the resolution; the cookie is tried next.
 	caller, err := resolverFor(directoryWithLiveKey()).Resolve(context.Background(),
 		requestWith("Bearer "+deadPersonalAccessToken, tokenValid))
 	if err != nil {

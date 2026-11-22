@@ -19,13 +19,11 @@
 // second document to index and two texts to drift apart; a note switched on
 // as a source is a source link like any other and does come across.
 //
-// # What it does better than the Python
+// # How it copies
 //
 //   - **One statement** makes the notebook, links its sources and answers
-//     the new row with its counts. The Python flushed the row, read the
-//     sources, added them one by one, read the notes, committed and read
-//     the notebook back; a failure partway rolled back, but the answer cost
-//     seven round trips.
+//     the new row with its counts, so a copy is one round trip and a
+//     failure leaves nothing half made.
 //   - **The statement names the owner**, so another account's notebook is
 //     the same 404 as one never made, with nothing written.
 //   - **A title is cut by characters**, by the database that enforces the

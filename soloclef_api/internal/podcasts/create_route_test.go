@@ -197,7 +197,7 @@ func TestANewPodcastStartsFromTheCallersLastChoices(t *testing.T) {
 			[]PodcastOfOwnerRow{earlier(1, briefIn("fr", "kokoro:ff_siwis"), spring)}, nil, "2",
 			"fr", []string{"0 Host host kokoro:ff_siwis", "1 Guest guest kokoro:ff_siwis"},
 		},
-		// It was a 500 on the Python tier.
+		// Not a 500: the defaults stand in for an unreadable brief.
 		"a last brief that cannot be read costs the defaults, not the podcast": {
 			[]PodcastOfOwnerRow{earlier(1, `{"language": "es"}`, spring)}, nil, "2",
 			"en", []string{"0 Host host kokoro:af_heart", "1 Guest guest kokoro:am_adam"},

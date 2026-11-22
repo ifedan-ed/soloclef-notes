@@ -8,17 +8,14 @@
 // titles of the notebook's ticked sources. Nothing is stored: every answer
 // is different and a client asks once per answer.
 //
-// # What it does better than the Python
+// # How it behaves
 //
-//   - **A failure is said.** The Python answered an empty list when it had
-//     no model, when the model failed and when the model wrote something
-//     that was not a list, so "no ideas" and "broken" looked the same. Here
+//   - **A failure is said**, so "no ideas" and "broken" never look the same:
 //     a model that cannot be reached is a 503 and a reply that holds no
 //     questions is a 502, each with a sentence; an empty list is never
 //     invented.
 //   - **One statement** checks the notebook is the caller's and reads its
-//     source titles, where the Python loaded the notebook, its permissions
-//     and the whole source listing.
+//     source titles, without loading the whole source listing.
 //   - **The model call is bounded** in time, and in what it is sent: the
 //     answer and the titles are cut by characters, never mid-character.
 package notebookfollowups
@@ -43,7 +40,7 @@ const (
 	// questions.
 	noQuestions = "The model did not answer with follow-up questions. Please try again."
 
-	// The request's limits: the answer as the Python accepted it, and a
+	// The request's limits: an answer far longer than any chat reply, and a
 	// body generous enough to hold one in JSON escapes.
 	maxAnswerChars = 50_000
 	maxLocaleChars = 35

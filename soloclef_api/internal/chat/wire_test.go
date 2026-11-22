@@ -22,6 +22,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/addsources"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader/browserbase"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 	filestore "git.danvics.com/danvics/soloclef/soloclef_filestore"
 
@@ -243,7 +244,9 @@ func TestTheChatAsAServerRunsIt(t *testing.T) {
 		DraftNotifier: maildrafts.NoNotifications{}, FileStore: stores,
 		// add_sources over a stand-in import: this test builds the chat,
 		// it adds no source.
-		Sources: func(*pagereader.Reader, *academic.Sources) (addsources.Adder, error) { return &adding{}, nil },
+		Sources: func(*pagereader.Reader, *browserbase.Reader, *academic.Sources) (addsources.Adder, error) {
+			return &adding{}, nil
+		},
 		KnowledgeBase: knowledgebase.Changes{
 			Pool: pool, Logger: logger,
 			Indexing: indexqueue.Indexing{Queue: queue, Marker: indexqueue.PostgresMarker{Pool: pool}, Logger: logger},

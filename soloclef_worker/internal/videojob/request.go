@@ -50,9 +50,8 @@ func (r Request) limitSeconds() int {
 	return serviceLimitSecond
 }
 
-// readRequest reads and checks the column. Unknown fields are refused, as
-// the Python worker's model refused them: a field this worker does not know
-// is a writer it was not built for.
+// readRequest reads and checks the column. Unknown fields are refused: a
+// field this worker does not know is a writer it was not built for.
 func readRequest(raw []byte) (Request, error) {
 	var column struct {
 		Version            *int     `json:"version"`

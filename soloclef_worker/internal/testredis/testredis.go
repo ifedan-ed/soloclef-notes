@@ -39,7 +39,6 @@ type Database int
 
 const (
 	Broker Database = iota + 1
-	Beat
 	JobReconcile
 	DriveSync
 	AutomationTriggers
@@ -50,7 +49,7 @@ const (
 // liveQueues are the queues real deployments have used. One of them in
 // database 0 means the address points somewhere it must not.
 var liveQueues = []string{
-	"surfsense", "surfsense.connectors", "surfsense.heavy",
+	"notes", "notes.connectors", "notes.heavy",
 	"soloclef", "soloclef.heavy", "soloclef.index",
 }
 

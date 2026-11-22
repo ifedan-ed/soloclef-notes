@@ -1,6 +1,5 @@
 // Package indextask is the indexing job as the queue sees it: a broker.Runner
-// that runs a task in this process, as Go, instead of handing it to a Python
-// task process the way internal/executor does.
+// that runs each index_document message in this process.
 //
 // # The message
 //
@@ -12,10 +11,9 @@
 //
 // # No result row
 //
-// The Python executor writes a Celery result row for every task, because
-// something polls AsyncResult for it. Nothing polls for this one: the
-// outcome of indexing is the document's own status, which the apps already
-// read. A second record of it could only disagree with the first.
+// Nothing polls for the task's outcome: the outcome of indexing is the
+// document's own status, which the apps already read. A second record of it
+// could only disagree with the first.
 package indextask
 
 import (
@@ -36,7 +34,7 @@ import (
 const Task = "index_document"
 
 // Queue is the queue the task is published to, and the only queue an
-// indexing worker should be given: a worker that also consumed a Python
+// indexing worker should be given: a worker that also consumed another
 // queue would refuse every message on it.
 const Queue = "soloclef.index"
 

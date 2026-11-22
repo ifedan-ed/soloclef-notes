@@ -12,10 +12,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The page. A page is cut by the database (queries.sql), so its two numbers
@@ -79,7 +79,7 @@ func (r ListRoute) serve(ctx huma.Context) {
 	// Each config is reduced to what a read may show before anything is
 	// written, so a row that cannot be shown fails the page whole instead of
 	// leaving half a list on the wire.
-	shown := make([]*pythonjson.Object, 0, len(connections))
+	shown := make([]*wirejson.Object, 0, len(connections))
 	for _, connection := range connections {
 		config, err := shownConfig(connection)
 		if err != nil {

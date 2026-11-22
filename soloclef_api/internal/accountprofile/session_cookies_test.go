@@ -6,22 +6,16 @@ import (
 	"time"
 )
 
-// The captured bytes. Each line was produced by the real
-// starlette.responses.Response.delete_cookie with the arguments
-// app/auth/session_cookies.py:clear_session passes, inside this checkout's own
-// virtualenv, and is the reason this is a mirror and not a guess:
+// The exact headers (CookiePolicy says why each detail is as it is):
 //
-//   - the value is `""` **with** the quotes, because SimpleCookie quotes an
-//     empty value;
-//   - `expires=0` renders as the current time and **not** as the epoch, because
-//     Starlette passes the integer through to Morsel, whose `expires` for an
-//     int is `_getdate(value)`;
-//   - the attributes come out in the morsel's own sorted key order — domain,
-//     expires, httponly, max-age, path, samesite, secure — and not in the order
-//     Starlette sets them;
-//   - `expires=` is lower case and the others are not, which is Morsel's table
-//     of printed names.
-func TestClearWritesTheBytesStarletteWrites(t *testing.T) {
+//   - the value is `""` **with** the quotes;
+//   - `expires` is the current time and **not** the epoch;
+//   - the attributes come out in alphabetical order — domain, expires,
+//     httponly, max-age, path, samesite, secure;
+//   - `expires=` is lower case and the others are not.
+//
+// The names are the live ones, soloclef_session and soloclef_refresh.
+func TestClearWritesTheExactDeletionHeaders(t *testing.T) {
 	at := time.Date(2026, 11, 9, 0, 46, 14, 0, time.UTC)
 
 	for _, each := range []struct {
@@ -33,24 +27,24 @@ func TestClearWritesTheBytesStarletteWrites(t *testing.T) {
 		{
 			name: "this deployment's defaults, over http",
 			policy: CookiePolicy{
-				SessionName: "surfsense_session", RefreshName: "surfsense_refresh",
+				SessionName: "soloclef_session", RefreshName: "soloclef_refresh",
 				SameSite: "lax", SecurePolicy: "auto",
 			},
 			want: []string{
-				`surfsense_session=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax`,
-				`surfsense_refresh=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax`,
+				`soloclef_session=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax`,
+				`soloclef_refresh=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax`,
 			},
 		},
 		{
 			name: "the same request behind a proxy that terminated TLS",
 			policy: CookiePolicy{
-				SessionName: "surfsense_session", RefreshName: "surfsense_refresh",
+				SessionName: "soloclef_session", RefreshName: "soloclef_refresh",
 				SameSite: "lax", SecurePolicy: "auto",
 			},
 			proto: "https",
 			want: []string{
-				`surfsense_session=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax; Secure`,
-				`surfsense_refresh=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax; Secure`,
+				`soloclef_session=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax; Secure`,
+				`soloclef_refresh=""; expires=Mon, 09 Nov 2026 00:46:14 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=lax; Secure`,
 			},
 		},
 		{

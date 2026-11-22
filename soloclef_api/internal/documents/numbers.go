@@ -11,16 +11,15 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
 )
 
-// errTooWide is an integer Python holds and this tier cannot: one past int64.
+// errTooWide is an integer parameter past int64, which no column can hold.
 // It is never a refusal by itself -- what it means depends on what the route
 // does with the number -- so it is only ever the cause logged beside a 500.
 var errTooWide = errors.New("documents: an integer is wider than int64")
 
-// number is one integer parameter as the Python route holds it.
+// number is one integer parameter, of any width.
 //
-// Python's integers have no width, so a parameter of twenty digits is read
-// without complaint and three different things can then happen to it, all of
-// which these routes do:
+// A parameter of twenty digits is read without complaint, and three
+// different things can then happen to it, all of which these routes do:
 //
 //   - it is compared with a bound, and the comparison is simply true or false
 //     (`ge=0`, `le=100`) -- so its sign has to survive;
@@ -39,10 +38,10 @@ type number struct {
 	beyond int
 }
 
-// tooWide reports a number no statement of this tier can carry.
+// tooWide reports a number no statement can carry.
 func (n number) tooWide() bool { return n.beyond != 0 }
 
-// below is Python's `n < bound` for a bound that fits an int64.
+// below is `n < bound` for a bound that fits an int64.
 func (n number) below(bound int64) bool {
 	switch {
 	case n.beyond < 0:
@@ -53,7 +52,7 @@ func (n number) below(bound int64) bool {
 	return n.value < bound
 }
 
-// above is Python's `n > bound`.
+// above is `n > bound`.
 func (n number) above(bound int64) bool {
 	switch {
 	case n.beyond > 0:
@@ -64,11 +63,11 @@ func (n number) above(bound int64) bool {
 	return n.value > bound
 }
 
-// readNumber reads one parameter as FastAPI coerces it
-// (internal/requestnumber.WholeNumber is pydantic's own reader). A value that
-// is not a whole number is appended to failures and false is returned, so the
-// caller does not go on to check a bound on a value that was never read --
-// pydantic reports one failure per field, and the type's comes first.
+// readNumber reads one whole-number parameter
+// (internal/requestnumber.WholeNumber). A value that is not a whole number
+// is appended to failures and false is returned, so the caller does not go
+// on to check a bound on a value that was never read: one failure per
+// field, and the type's comes first.
 func readNumber(text string, failures *[]errorenvelope.Failure, location ...string) (number, bool) {
 	digits, readable := requestnumber.WholeNumber(text)
 	if !readable {

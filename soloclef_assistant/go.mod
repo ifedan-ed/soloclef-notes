@@ -1,9 +1,9 @@
-// The chat's agent, as more than one tier builds it: the tools a turn may be
+// The chat's agent, as both the API and the worker build it: the tools a turn may be
 // given (the document search, the web and academic sources, the page reader,
 // an account's connected apps), and the assembly that turns "this account,
 // this scope, these choices" into one agent with its prompt (assembly).
 //
-// A module of its own because two tiers run that agent and `internal` cannot
+// A module of its own because two programs run that agent and `internal` cannot
 // cross a module: the API answers a chat turn with it, and the worker runs an
 // automation as one headless turn of the very same assembly. A second copy
 // would be a second idea of which tools a scope offers, what the prompt
@@ -21,6 +21,8 @@ require (
 	git.danvics.com/danvics/soloclef/soloclef_notify v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_studio v0.0.0
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.0
+	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
+	github.com/gorilla/websocket v1.5.3
 	github.com/ifedan-ed/figures-go v0.5.1
 	github.com/jackc/pgx/v5 v5.7.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0
@@ -37,6 +39,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.19 // indirect
 	github.com/pdfcpu/pdfcpu v0.11.1 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
+	github.com/teambition/rrule-go v1.8.2 // indirect
 	golang.org/x/image v0.34.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
@@ -47,7 +50,7 @@ require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/go-ini/ini v1.67.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
-	github.com/google/uuid v1.6.0 // indirect
+	github.com/google/uuid v1.6.0
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
@@ -71,14 +74,14 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 )
 
-// The agent loop, from this checkout for the reason every tier takes it from
-// there: the tiers must run the same loop.
+// The agent loop, from this checkout for the reason every program takes it
+// from there: the API and the worker must run the same loop.
 replace git.danvics.com/danvics/soloclef/soloclef_agent => ../soloclef_agent
 
 // What the artifact specialist (deliverables) is made of, from this
 // checkout for the reason the agent loop is: the queue message a video is
 // published as, the store an artifact's files go to, and the sandbox and
-// rows an artifact is built in and saved as. Every tier that runs the
+// rows an artifact is built in and saved as. Every program that runs the
 // specialist must write the same bytes and the same rows.
 replace git.danvics.com/danvics/soloclef/soloclef_celery => ../soloclef_celery
 
@@ -104,6 +107,6 @@ replace git.danvics.com/danvics/soloclef/soloclef_notify => ../soloclef_notify
 // What an automation may say and when a schedule fires
 // (soloclef_automations): the chat's create_automation tool drafts
 // definitions in its terms and tells a person what an automation can do
-// from its lists, so a draft and the tiers that save and run it never
+// from its lists, so a draft and the programs that save and run it never
 // disagree about what is possible.
 replace git.danvics.com/danvics/soloclef/soloclef_automations => ../soloclef_automations

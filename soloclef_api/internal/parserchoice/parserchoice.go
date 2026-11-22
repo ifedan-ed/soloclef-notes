@@ -1,8 +1,8 @@
-// Package parserchoice is the parser a source chose, as the API tier checks
+// Package parserchoice is the parser a source chose, as the API checks
 // it: the capabilities the pickers read, and the two refusals every route
 // that takes a `parser` makes.
 //
-// # One registry, two tiers
+// # One registry, two processes
 //
 // The choice is made here and carried out in the indexing worker, minutes
 // later and in another process. If the two disagreed about which parsers
@@ -31,7 +31,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_ingest/selection"
 )
 
-// Registry is the part of *selection.Registry this tier asks.
+// Registry is the part of *selection.Registry the API asks.
 type Registry interface {
 	// Options is all four parsers, configured or not, in picker order.
 	Options() []selection.Option

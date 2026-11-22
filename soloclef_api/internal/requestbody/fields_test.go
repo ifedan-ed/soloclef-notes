@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// The field-level refusals, and the messages the Python tier words them with.
-// The plural is pydantic's own: an empty name is refused with "1 character".
-func TestTheFieldRefusalsAreThePythonTiersWords(t *testing.T) {
+// The field-level refusals, and the messages they are worded with. The
+// plural is the message's own: an empty name is refused with "1 character".
+func TestTheFieldRefusalsAreWorded(t *testing.T) {
 	cases := []struct {
 		name     string
 		body     string
@@ -41,7 +41,7 @@ func TestTheFieldRefusalsAreThePythonTiersWords(t *testing.T) {
 }
 
 // A name of exactly the limit passes, and the count is of characters rather
-// than bytes: Python's len() of a str counts code points.
+// than bytes: code points, not UTF-8 bytes.
 func TestLengthIsCountedInCharacters(t *testing.T) {
 	object, _, _ := Decode("application/json", []byte(`{"name":"`+strings.Repeat("é", 100)+`"}`))
 	model := NewModel(object)
@@ -51,8 +51,8 @@ func TestLengthIsCountedInCharacters(t *testing.T) {
 	}
 }
 
-// description is str | None with a default of None: absent and null are both
-// None, and neither is a failure.
+// description is text or null: absent and null are both nil, and neither is
+// a failure.
 func TestAnOptionalStringTakesNullForAbsent(t *testing.T) {
 	for _, body := range []string{`{}`, `{"description":null}`} {
 		object, _, _ := Decode("application/json", []byte(body))
@@ -66,9 +66,9 @@ func TestAnOptionalStringTakesNullForAbsent(t *testing.T) {
 	}
 }
 
-// A list's bad item is refused under its own index, which pydantic reports as a
-// further part of the location — and as text, because app.py renders every part
-// of a location with str().
+// A list's bad item is refused under its own index, reported as a further
+// part of the location — and as text, because the envelope renders every part
+// of a location as text.
 func TestABadListItemIsRefusedUnderItsIndex(t *testing.T) {
 	object, _, _ := Decode("application/json", []byte(`{"permissions":["roles:read",1,2]}`))
 	model := NewModel(object)
@@ -89,7 +89,7 @@ func TestABadListItemIsRefusedUnderItsIndex(t *testing.T) {
 }
 
 // A list field that is not a list is refused once, and null is one of those:
-// the default is an empty list, not None.
+// the default is an empty list, not null.
 func TestAListFieldThatIsNotAList(t *testing.T) {
 	for _, body := range []string{`{"permissions":"documents:read"}`, `{"permissions":null}`} {
 		object, _, _ := Decode("application/json", []byte(body))

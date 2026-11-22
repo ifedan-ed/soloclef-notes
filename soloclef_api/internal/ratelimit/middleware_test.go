@@ -52,7 +52,7 @@ func TestTheRefusalArrivesOnTheRequestPastTheBudget(t *testing.T) {
 		handler.ServeHTTP(recorder, request)
 		statuses = append(statuses, recorder.Code)
 		if recorder.Code == http.StatusTooManyRequests {
-			if got := recorder.Header().Get("Retry-After"); got != "1 minute" {
+			if got := recorder.Header().Get("Retry-After"); got != "60" {
 				t.Errorf("retry-after: got %q", got)
 			}
 		}
@@ -68,9 +68,9 @@ func TestTheRefusalArrivesOnTheRequestPastTheBudget(t *testing.T) {
 	}
 }
 
-// A request no route of this tier answers is not counted, because the Python
-// tier's limiter does not count a request none of its routes match either.
-func TestOnlyTheRoutesThisTierServesAreCounted(t *testing.T) {
+// A request no route of the API answers is not counted: there is no endpoint
+// to count it against.
+func TestOnlyTheRoutesTheAPIServesAreCounted(t *testing.T) {
 	counter := &countingCounter{}
 	limiter := Middleware{
 		Counter: counter,
@@ -87,7 +87,7 @@ func TestOnlyTheRoutesThisTierServesAreCounted(t *testing.T) {
 		method, path string
 		counted      bool
 	}{
-		"a route this tier serves":         {http.MethodGet, "/api/v1/notebooks/1/notes", true},
+		"a route the API serves":           {http.MethodGet, "/api/v1/notebooks/1/notes", true},
 		"a method it does not serve":       {http.MethodPut, "/api/v1/notebooks/1/notes/7", false},
 		"a path no route of its own takes": {http.MethodGet, "/api/v1/documents", false},
 		"a note of the note list":          {http.MethodGet, "/api/v1/notebooks/1/notes/7", false},

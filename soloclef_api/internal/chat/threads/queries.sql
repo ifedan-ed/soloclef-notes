@@ -20,9 +20,9 @@ RETURNING id, title, archived, created_at, updated_at;
 -- An account's threads, newest activity first. Threads the artifact API
 -- made for itself are not conversations and are left out.
 --
--- The limit is applied here: the route this replaces read every thread and
--- cut the list in memory. `id` breaks ties so that two requests give one
--- order. The index ix_new_chat_threads_owner_updated answers it.
+-- The limit is applied here, not by reading every thread and cutting the
+-- list in memory. `id` breaks ties so that two requests give one order.
+-- The index ix_new_chat_threads_owner_updated answers it.
 SELECT id, title, archived, created_at, updated_at
 FROM new_chat_threads
 WHERE user_id = sqlc.arg(user_id)
@@ -61,9 +61,8 @@ DELETE FROM new_chat_threads WHERE id = sqlc.arg(thread_id) AND user_id = sqlc.a
 -- name: ThreadMessages :many
 -- A thread's messages in the order the page shows them: (created_at, id).
 -- A turn writes its question and its empty answer in one transaction, so
--- the two share created_at exactly; ordered by created_at alone, which is
--- what the route this replaces did, the answer could come back above its
--- question.
+-- the two share created_at exactly; ordered by created_at alone, the answer
+-- could come back above its question.
 --
 -- token_usage has at most one row per message (uq_token_usage_message_id),
 -- so the join cannot multiply a message. The thread is joined under its
@@ -135,3 +134,20 @@ ORDER BY id;
 INSERT INTO new_chat_threads (title, user_id, notebook_id, created_at, updated_at)
 VALUES (sqlc.arg(title), sqlc.arg(user_id), sqlc.arg(notebook_id), sqlc.arg(made_at), sqlc.arg(made_at))
 RETURNING id, title, archived, created_at, updated_at;
+
+-- name: AnswerWithQuestion :one
+-- One answer of a thread, under its owner, with the question asked before
+-- it: the latest user message that comes before the answer in the page's
+-- order, (created_at, id). An id that is not an answer of this thread of
+-- this account, a question included, is no row. The question is read by
+-- ix_new_chat_messages_thread_created, one step back from the answer.
+SELECT a.content, a.created_at,
+       (SELECT q.content
+        FROM new_chat_messages q
+        WHERE q.thread_id = a.thread_id AND q.role = 'USER'
+          AND (q.created_at, q.id) < (a.created_at, a.id)
+        ORDER BY q.created_at DESC, q.id DESC
+        LIMIT 1)::jsonb AS question
+FROM new_chat_messages a
+JOIN new_chat_threads thread ON thread.id = a.thread_id AND thread.user_id = sqlc.arg(user_id)
+WHERE a.id = sqlc.arg(message_id) AND a.thread_id = sqlc.arg(thread_id) AND a.role = 'ASSISTANT';

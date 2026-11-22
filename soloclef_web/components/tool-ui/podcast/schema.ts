@@ -19,7 +19,6 @@ export type GeneratePodcastArgs = z.infer<typeof generatePodcastArgsSchema>;
 export const generatePodcastResultSchema = z.object({
 	status: z.string(),
 	podcast_id: z.number().nullish(),
-	task_id: z.string().nullish(), // legacy Celery id from old saved chats
 	title: z.string().nullish(),
 	message: z.string().nullish(),
 	error: z.string().nullish(),

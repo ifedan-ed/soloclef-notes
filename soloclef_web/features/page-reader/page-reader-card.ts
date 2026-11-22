@@ -1,7 +1,18 @@
 import { z } from "zod";
 
-/** The chat's page reader, as the model calls it (soloclef_api/internal/chat/pagereader). */
+/** The chat's page reader, as the model calls it (soloclef_assistant/pagereader). */
 export const PAGE_READER_TOOL = "web_crawl";
+
+/**
+ * The browser reader (soloclef_assistant/pagereader/browserbase): it writes
+ * the page reader's result form, so the same card shows what it read.
+ */
+export const BROWSER_READER_TOOL = "browse_page";
+
+/** Whether a tool's result is a page reader's card. */
+export function readsPages(toolName: string): boolean {
+	return toolName === PAGE_READER_TOOL || toolName === BROWSER_READER_TOOL;
+}
 
 /**
  * How one page fared. "empty" is a page that answered and had no readable

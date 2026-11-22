@@ -10,9 +10,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 const (
@@ -120,11 +120,11 @@ func (r SettingsRoutes) serveUpdate(ctx huma.Context) {
 
 func (r SettingsRoutes) send(ctx huma.Context, response http.ResponseWriter,
 	requestID string, settings Settings, unserved string) {
-	body, err := pythonjson.Marshal(BuildSettings(settings))
+	body, err := wirejson.Marshal(BuildSettings(settings))
 	if err != nil {
 		writeFailure(ctx, r.Errors, r.Logger, response, requestID,
 			"could not render the settings", err, unserved)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

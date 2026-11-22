@@ -3,15 +3,15 @@ package broker
 import "testing"
 
 func TestSlotsHoldAQueueToItsLimit(t *testing.T) {
-	slots := newSlots(map[string]int{"surfsense.heavy": 2}, nil)
-	if !slots.takeQueue("surfsense.heavy") || !slots.takeQueue("surfsense.heavy") {
+	slots := newSlots(map[string]int{"notes.heavy": 2}, nil)
+	if !slots.takeQueue("notes.heavy") || !slots.takeQueue("notes.heavy") {
 		t.Fatal("the first two should fit")
 	}
-	if slots.takeQueue("surfsense.heavy") {
+	if slots.takeQueue("notes.heavy") {
 		t.Fatal("the third exceeded the limit")
 	}
-	slots.release("surfsense.heavy", "")
-	if !slots.takeQueue("surfsense.heavy") {
+	slots.release("notes.heavy", "")
+	if !slots.takeQueue("notes.heavy") {
 		t.Fatal("a released slot should be reusable")
 	}
 }
@@ -25,10 +25,10 @@ func TestOpenQueuesLeavesOutTheFullOnes(t *testing.T) {
 	}
 }
 
-// A task class limit is the point of the tier: four heavy task names share one
-// queue, and one of them hogging it is what the Celery worker could not stop.
+// A task class limit is separate from its queue's: heavy task names share one
+// queue, and one of them must not be able to take all of it.
 func TestTaskClassLimitIsSeparateFromTheQueueLimit(t *testing.T) {
-	slots := newSlots(map[string]int{"surfsense.heavy": 8}, map[string]int{"podcast.render_audio": 1})
+	slots := newSlots(map[string]int{"notes.heavy": 8}, map[string]int{"podcast.render_audio": 1})
 	if !slots.takeTask("podcast.render_audio") {
 		t.Fatal("the first render should fit")
 	}
@@ -43,7 +43,7 @@ func TestTaskClassLimitIsSeparateFromTheQueueLimit(t *testing.T) {
 // A task with no limit of its own is bounded by its queue, which is a stated
 // rule rather than an unlimited default.
 func TestATaskWithNoLimitOfItsOwnIsAlwaysAdmitted(t *testing.T) {
-	slots := newSlots(map[string]int{"surfsense": 1}, map[string]int{"other": 1})
+	slots := newSlots(map[string]int{"notes": 1}, map[string]int{"other": 1})
 	for i := 0; i < 50; i++ {
 		if !slots.takeTask("index_document") {
 			t.Fatalf("admission %d refused", i)
@@ -52,14 +52,14 @@ func TestATaskWithNoLimitOfItsOwnIsAlwaysAdmitted(t *testing.T) {
 }
 
 func TestInFlightCountsAreReportedPerQueueAndPerTask(t *testing.T) {
-	slots := newSlots(map[string]int{"surfsense.heavy": 4}, nil)
-	slots.takeQueue("surfsense.heavy")
+	slots := newSlots(map[string]int{"notes.heavy": 4}, nil)
+	slots.takeQueue("notes.heavy")
 	slots.takeTask("podcast.render_audio")
 	byQueue, byTask := slots.inFlight()
-	if byQueue["surfsense.heavy"] != 1 || byTask["podcast.render_audio"] != 1 {
+	if byQueue["notes.heavy"] != 1 || byTask["podcast.render_audio"] != 1 {
 		t.Fatalf("inFlight = %v / %v", byQueue, byTask)
 	}
-	slots.release("surfsense.heavy", "podcast.render_audio")
+	slots.release("notes.heavy", "podcast.render_audio")
 	byQueue, byTask = slots.inFlight()
 	if len(byQueue) != 0 || len(byTask) != 0 {
 		t.Fatalf("after release: %v / %v", byQueue, byTask)

@@ -8,14 +8,14 @@ package knowledgebase
 // that was the only door there was; a note then looked like a web page that
 // had never existed.
 
-import "git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+import "git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 
 // noteBody is a note as the create route reads it. source_url is sent as
 // null when the caller gave none, never as an invented address.
-func noteBody(title, content, sourceURL string, sourceGiven bool) pythonjson.Value {
-	return pythonjson.NewObject(
-		pythonjson.Field("title", pythonjson.Str(title)),
-		pythonjson.Field("content", pythonjson.Str(content)),
-		pythonjson.Field("source_url", pythonjson.OptionalStr(sourceURL, sourceGiven && sourceURL != "")),
+func noteBody(title, content, sourceURL string, sourceGiven bool) orderedjson.Value {
+	return orderedjson.NewObject(
+		orderedjson.Field("title", orderedjson.Str(title)),
+		orderedjson.Field("content", orderedjson.Str(content)),
+		orderedjson.Field("source_url", orderedjson.OptionalStr(sourceURL, sourceGiven && sourceURL != "")),
 	)
 }

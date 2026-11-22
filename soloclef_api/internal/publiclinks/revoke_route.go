@@ -10,9 +10,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Revoker takes an account's link down.
@@ -33,7 +33,7 @@ type RevokeRoute struct {
 }
 
 // Register adds the operation. The id is declared as a string so that one
-// that is not a whole number is refused with this tier's own 422 envelope
+// that is not a whole number is refused with the API's own 422 envelope
 // (internal/requestnumber) rather than with Huma's.
 func (r RevokeRoute) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
@@ -84,10 +84,10 @@ func (r RevokeRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(Message())
+	body, err := wirejson.Marshal(Message())
 	if err != nil {
 		failed("the link is revoked and its answer could not be rendered", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

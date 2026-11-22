@@ -3,9 +3,9 @@
 //
 // The proxy in front of it (docker/proxy-go) sends it those three prefixes and
 // nothing else; a path no route here matches is this process's own 404. The
-// answers keep the shapes the Python version gave (the error envelope, the
-// order a request is refused in, the 422 fields), because the web app and the
-// phone app were written against them and still read them.
+// answers keep a fixed set of shapes (the error envelope, the order a request
+// is refused in, the 422 fields), because the web app and the phone app,
+// including builds already installed, read them.
 package main
 
 import (
@@ -61,6 +61,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/drivesync"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/e2eseed"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorrelay"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/eventstream"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/folders"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/gatedanalytics"
@@ -89,6 +90,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/notifications"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/oidcsignin"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/parserchoice"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pathguard"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/podcasts"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/posthogcapture"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/presencebeat"
@@ -107,7 +109,6 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signin"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signinoptions"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/sourceguides"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/starlettepath"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/studiogenerate"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/studiooutputs"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/studioviews"
@@ -118,15 +119,18 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/addsources"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildraftnotice"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mcptools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader/browserbase"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/voices"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/sealedsecret"
+	"git.danvics.com/danvics/soloclef/soloclef_errorreports/servererrors"
 	filestore "git.danvics.com/danvics/soloclef/soloclef_filestore"
 	"git.danvics.com/danvics/soloclef/soloclef_ingest/parserconfig"
 	"git.danvics.com/danvics/soloclef/soloclef_studio/sandbox"
@@ -221,7 +225,19 @@ func run() error {
 // process environment).
 func serve(ctx context.Context, settings config.Config, parserEnv func(string) string, listener net.Listener) error {
 	defer listener.Close()
-	logger := newLogger(settings.LogLevel)
+	// The API's own errors: with reporting on, every line it logs at ERROR
+	// (a request's panic too, panics.go) is also a report to the collector
+	// (soloclef_errorreports/servererrors). Off, the log is untouched.
+	reporter, err := servererrors.New(servererrors.Settings{
+		Enabled:     settings.ErrorReportsEnabled,
+		DSN:         settings.ErrorReportsServerDSN,
+		Environment: settings.ErrorReportsEnvironment,
+	}, "api")
+	if err != nil {
+		return err
+	}
+	defer reporter.Flush()
+	logger := slog.New(servererrors.LogHandler(newLogger(settings.LogLevel).Handler(), reporter))
 
 	startup, cancelStartup := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelStartup()
@@ -250,7 +266,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 
 	errors := errorenvelope.Writer{ReportURL: settings.ErrorReportURL}
 
-	// One queue for every product event this tier sends: the gated-request
+	// One queue for every product event the API sends: the gated-request
 	// middleware's and each write's own (internal/posthogcapture). It is built
 	// before the routes because a write holds a capture of its own, and not at
 	// all when this deployment has no project key.
@@ -265,8 +281,8 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	}
 
 	// The queue every write's background work goes on. It connects on first
-	// use, as Celery's own client does, so a broker that is down does not stop
-	// this process from serving the reads it owns (internal/celeryqueue).
+	// use, so a broker that is down does not stop this process from serving
+	// the reads it owns (internal/celeryqueue).
 	queue, err := celeryqueue.New(settings.CeleryBrokerURL, settings.CeleryDefaultQueue)
 	if err != nil {
 		return err
@@ -345,7 +361,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// it (internal/documentdeletion). It is built once, here, after the file
 	// stores are open, and every route that deletes a document is given this
 	// one: the document delete, the note delete, the artifact delete and the
-	// removal of a connection with its documents. Nothing in this tier hands
+	// removal of a connection with its documents. Nothing in the API hands
 	// one document's deletion to a queue.
 	//
 	// The points are in the collection the chat searches, so the address,
@@ -367,8 +383,8 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 
 	// The parsers, read from the same settings the indexer reads
 	// (soloclef_ingest/parserconfig: SOLOCLEF_PARSER_DEFAULT and each
-	// parser's own, none of them prefixed for this tier). They have to be
-	// the same in both processes: this tier accepts a parser for a file and
+	// parser's own, none of them with the API's prefix). They have to be
+	// the same in both processes: the API accepts a parser for a file and
 	// writes its name on the row, and the indexer is the one that runs it.
 	// A parser configured here and not there would accept uploads that then
 	// fail; Load refuses a half-configured parser in either.
@@ -407,7 +423,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	}
 
 	// An artifact is deleted by removing the document it stands on, before
-	// the route answers. It used to queue the Python tier's delete task.
+	// the route answers, so a deleted artifact is gone when the answer arrives.
 	artifacts.DeleteRoute{
 		Deletions: artifactRows,
 		Removal:   removal,
@@ -569,8 +585,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	notebookcopy.Route{Pool: pool, Errors: errors, Logger: logger}.Register(api)
 
 	// The account slices, each registered as a whole statement so a merge
-	// boundary cannot fall inside a struct literal
-	// (custom/docs/go-api-tier.md).
+	// boundary cannot fall inside a struct literal.
 	profileStore := accountprofile.Store{Pool: pool}
 	accountprofile.ReadRoute{
 		Profiles: profileStore,
@@ -723,9 +738,9 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// restore, and three reads the document browser makes about all of the
 	// caller's documents (status, counts by type, the title search).
 	//
-	// The citation route is `/api/v1/chunks/{chunk_id}/document`: the
-	// Python tier's `/documents/by-chunk/{chunk_id}` overlaps the chunk page
-	// on a ServeMux and could not be mounted (internal/documents).
+	// The citation route is `/api/v1/chunks/{chunk_id}/document`, not under
+	// `/documents/`, where `/documents/by-chunk/{chunk_id}` would overlap the
+	// chunk page on a ServeMux (internal/documents).
 	documentRows := documents.Store{Pool: pool}
 	documents.ByChunkRoute{
 		Chunks: documentRows,
@@ -889,8 +904,8 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// by the import routes further down and by the revocation here.
 	var nextcloudCredentials *nextcloud.Credentials
 	if settings.NextcloudBaseURL != "" {
-		// The session secret is the Python tier's SECRET_KEY, which is also
-		// the key it encrypts stored tokens with.
+		// The session secret is also the key stored Nextcloud tokens are
+		// encrypted with.
 		credentials, err := nextcloud.NewCredentials(settings.SessionSecret, settings.NextcloudBaseURL)
 		if err != nil {
 			return err
@@ -933,7 +948,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// (internal/nextcloudconnect). Mounted in every deployment: without a
 	// server named, the status route says so and the sign-in routes answer
 	// 503, which is what the page shows as "not set up". A started sign-in
-	// waits in Valkey, where the Python tier kept it under the same key.
+	// waits in Valkey, so any replica can finish it.
 	nextcloudLogin := nextcloudconnect.Routes{
 		Rows:   nextcloudconnect.Store{Pool: pool},
 		Now:    time.Now,
@@ -1015,22 +1030,17 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	}
 	mailboxes.Register(api)
 
-	// The account's JMAP mailboxes (internal/jmapconnect): connected by
-	// Stalwart's own sign-in or with an app password, both sealed with
-	// AES-256-GCM bound to the owner, listed, tested and removed (with the
-	// grant revoked at the server). Every request goes to the server the
-	// person named, at public addresses only. The same constructor the
-	// chat's tools use, so a token is refreshed one way in every tier.
+	// The account's JMAP mailboxes (internal/jmapconnect): connected with
+	// an app password, sealed with AES-256-GCM bound to the owner, listed,
+	// tested and removed. Every request goes to the server the person
+	// named, at public addresses only. The same constructor the chat's
+	// tools use, so a refused password marks a mailbox one way in every
+	// process.
 	jmapMail, err := assembly.NewJMAPMail(pool, settings.SessionSecret, logger)
 	if err != nil {
 		return err
 	}
-	jmapRoutes := jmapconnect.Routes{
-		Mailboxes: jmapMail, OAuth: jmapMail.SignIn.OAuth,
-		Settings: jmapconnect.Settings{ClientID: settings.JMAPMailClientID, RedirectURI: settings.JMAPMailRedirectURI,
-			Name: settings.BrandName, FrontendURL: settings.FrontendURL, SecretKey: settings.SessionSecret},
-		Now: time.Now, Errors: errors, Logger: logger,
-	}
+	jmapRoutes := jmapconnect.Routes{Mailboxes: jmapMail, Errors: errors, Logger: logger}
 	if err := jmapRoutes.Check(); err != nil {
 		return err
 	}
@@ -1196,8 +1206,9 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	}
 	serverSignIn.Register(api)
 
-	// Exa and Tavily, connected with the account's own key, checked with
-	// the provider first and stored sealed (internal/websearchconnect).
+	// Exa, Tavily and Browserbase, connected with the account's own key in
+	// user mode, checked with the provider first and stored sealed, and
+	// shown as the server's in server mode (internal/websearchconnect).
 	webSearchKeys, err := sealedsecret.New(settings.SessionSecret, sealedsecret.WebSearchKey)
 	if err != nil {
 		return err
@@ -1207,7 +1218,9 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		// The very request the tools make, on the providers' transport.
 		Verifier: websearch.Search{Keys: websearch.StoredKeys{Pool: pool, Seal: webSearchKeys},
 			HTTP: &http.Client{Transport: providers, Timeout: 20 * time.Second}},
-		Seal: webSearchKeys, Errors: errors, Logger: logger,
+		Browser: browserbase.Verifier{APIURL: browserbase.APIURL, HTTP: &http.Client{Transport: providers, Timeout: 20 * time.Second}},
+		Modes:   webSearchModes(settings),
+		Seal:    webSearchKeys, Errors: errors, Logger: logger,
 	}
 	if err := webSearch.Check(); err != nil {
 		return err
@@ -1315,7 +1328,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// And its Retry button: the job's next attempt, queued and published as
 	// the chat first published it, so the worker is told in one spelling.
 	retryJob := deliverablejobs.RetryRoute{
-		Database: pool, Publish: deliverablejobs.PublishVideo(queue, deliverablejobs.RetryPath),
+		Database: pool, Publish: deliverablejobs.PublishVideo(queue),
 		Errors: errors, Logger: logger,
 	}
 	if err := retryJob.Check(); err != nil {
@@ -1331,8 +1344,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	//
 	// The voice catalogue and the six routes that need it are further down,
 	// after these five. `/podcasts/voices` and `/podcasts/languages` are
-	// literal patterns, so ServeMux prefers them to `/podcasts/{podcast_id}`
-	// and nothing needs handing back to Python any more.
+	// literal patterns, so ServeMux prefers them to `/podcasts/{podcast_id}`.
 	podcastRows := podcasts.Store{Pool: pool}
 	podcasts.DetailRoute{
 		Podcasts: podcastRows,
@@ -1352,8 +1364,8 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// speak, the preview of one voice, creating a podcast, editing its brief,
 	// and cancelling it (soloclef_assistant/voices, internal/podcasts).
 	//
-	// The catalogue used to live inside the Python process. Here it is the
-	// fixed rosters as data plus one question to the LiteLLM proxy for an
+	// The catalogue is the fixed rosters as data plus one question to the
+	// LiteLLM proxy for an
 	// OpenAI-style service, cached per process. voices.New refuses to start on
 	// a setting it cannot make sense of, because the alternative -- quietly
 	// offering a different service's voices -- is the hidden fallback this
@@ -1460,12 +1472,18 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		return err
 	}
 	var researchReads *notebookresearch.Reads
-	addSources := func(pages *pagereader.Reader, papers *academic.Sources) (addsources.Adder, error) {
+	addSources := func(pages *pagereader.Reader, browser *browserbase.Reader, papers *academic.Sources) (addsources.Adder, error) {
 		reads, err := notebookresearch.NewReads(serving, researchConcurrentReads, pool, pages, papers,
 			indexqueue.Indexing{Queue: queue, Marker: indexqueue.PostgresMarker{Pool: pool}, Logger: logger},
 			notebookresearch.Originals{Files: researchFiles, MaxBytes: settings.UploadMaxFileBytes}, liveChanges, logger)
 		if err != nil {
 			return nil, err
+		}
+		// A page drawn by script is read again in the browser where
+		// Browserbase is switched on. Compared with nil here, not inside:
+		// a nil *Reader in the interface would not be nil there.
+		if browser != nil {
+			reads.RenderWith(browser)
 		}
 		researchReads = reads
 		adder := notebookresearch.ChatSources{Imports: notebookresearch.Imports{Pool: pool, Reads: reads}, Lookup: papers}
@@ -1502,6 +1520,11 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		// The Nextcloud the import reaches, which the chat's Nextcloud tools
 		// reach with the same stored app password; none means no tools.
 		NextcloudURL: settings.NextcloudBaseURL,
+		// Browserbase, for pages drawn by JavaScript, and Exa and Tavily:
+		// each on the server's key or on each account's own, as the
+		// deployment's key mode says (internal/config).
+		Browser: chatBrowser(settings),
+		Web:     settings.WebSearch,
 		// The model that looks at pictures, off when its name is empty;
 		// what an infographic's PNG is drawn with; and the sandbox
 		// documents are built in, which is read from the environment only
@@ -1541,7 +1564,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		Logger:   logger,
 		Lifetime: chatLifetime,
 		// The chat's own product events, through the capture every other
-		// write of this tier uses: nothing when the deployment has no
+		// write of the API uses: nothing when the deployment has no
 		// project key.
 		Events: writeAnalytics,
 		// The registry uploads are read with: a file a chat tool fetches
@@ -1629,7 +1652,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	}.Register(api)
 	// PubMed, arXiv and the preprint servers, each its own route and its
 	// own search, as the MCP server's tools call them. Google Scholar has
-	// no source in this tier and no route.
+	// no source and no route.
 	academicsearch.Routes{Sources: chatService.Parts.Academic, Errors: errors, Logger: logger}.Register(api)
 	// The search over the caller's own documents by meaning and by words,
 	// which is the MCP server's knowledge-base search: the chat's search,
@@ -1703,7 +1726,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		},
 		StartDraft: func(ctx context.Context, userID string, podcastID int64, requestID string) error {
 			return podcasts.StartDraft(ctx, podcastRows, queue, userID, podcastID,
-				celeryqueue.LogContextFor(studiogenerate.GeneratePath, requestID, userID))
+				celeryqueue.LogContextFor(requestID, userID))
 		},
 		Videos:         chatService.Parts.Deliverables.Videos,
 		SandboxEnabled: settings.SandboxEnabled,
@@ -1747,13 +1770,13 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	mediaLinks.Register(api)
 	// An account's automations: saved here, run by the worker. Run now
 	// creates the run's row and publishes its message through the queue
-	// every other job of this tier is published on; "can this account run
+	// every other job of the API is published on; "can this account run
 	// one" is asked of the chat's own model menu, because a run is answered
 	// by the model the account's chat is.
 	automationRoutes := automations.Routes{
 		Pool: pool, Queue: queue, Models: chatService.Parts.Models, Errors: errors, Logger: logger, Now: time.Now,
 		// An automation may ask for its result to be emailed only where
-		// this tier sends mail; the mail itself is automation_mail.go's.
+		// the API sends mail; the mail itself is automation_mail.go's.
 		SendsMail: settings.SMTPEnabled,
 	}
 	if err := automationRoutes.Check(); err != nil {
@@ -1767,13 +1790,13 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		return err
 	}
 	draftCards.Register(api)
-	// The results of runs whose automation asked for an email, sent by this
-	// tier because it holds the SMTP client (automation_mail.go).
+	// The results of runs whose automation asked for an email, sent by the
+	// API because it holds the SMTP client (automation_mail.go).
 	if err := startAutomationMail(serving, settings, pool, logger); err != nil {
 		return err
 	}
 
-	// The inbox, the agent's feature flags as this tier really has them,
+	// The inbox, the agent's feature flags as this deployment has them,
 	// and a thread's action log (empty until the chat's tools write it; the
 	// two undo routes wait for that and are not served).
 	notifications.Routes{Pool: pool, Errors: errors, Logger: logger}.Register(api)
@@ -1808,8 +1831,8 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// reader, to buffer only the requests that carry one.
 	served := servedRoutes()
 	// The routes that read a request body. Each is buffered and checked before
-	// the credential is looked at, because that is the order FastAPI decides in
-	// (internal/requestbody).
+	// the credential is looked at, so a malformed body is the 422 whoever
+	// sends it (internal/requestbody).
 	withBodies := []string{
 		http.MethodPost + " " + accesstokens.CreatePath,
 		http.MethodPost + " " + activitylogs.CreatePath,
@@ -1915,12 +1938,25 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		return err
 	}
 	crashReports.Register(api)
+	// The website's and the app's reports for the collector
+	// (internal/errorrelay), counted in the limiter's counter for the reason
+	// the crash reports above are. Off, both relays are nil: their routes
+	// answer 404 and GET /api/v1/errors tells the clients to send nothing.
+	errorRelays, err := newErrorRelays(settings, limiter.Counter, errors, logger)
+	if err != nil {
+		return err
+	}
+	errorRelays.Register(api)
+	// A report taken just before the stop is still forwarded: each is
+	// bounded by seconds.
+	defer errorRelays.Wait()
 
 	// The probe is the one path that answers without a credential; everything
-	// else is counted and then passes the gate. The order is the Python tier's:
-	// its limiter is outside its router, so a request is counted before anyone
-	// knows who sent it, and the probe is exempt there too (@limiter.exempt).
-	// Inside the gate, because the event is only recorded for a caller the
+	// else is counted and then passes the gate. The limiter is outside the
+	// router, so a request is counted before anyone knows who sent it, and a
+	// flood of unauthenticated requests is limited as well.
+	// The analytics are inside the gate, because the event is only recorded
+	// for a caller the
 	// gate resolved and found gated.
 	//
 	// Inside the gate too: each successful write tells the caller's open
@@ -1945,8 +1981,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		Errors: errors,
 	}.Wrap(answer)
 
-	// Between the CORS policy and the limiter, which is where
-	// CsrfOriginMiddleware sits in app.py's own stack: a cookie-authenticated
+	// Between the CORS policy and the limiter: a cookie-authenticated
 	// write from a foreign origin is refused before it is counted, and the
 	// refusal still gets its CORS headers. A sign-in, refresh or sign-out from
 	// a foreign page is refused with no cookie as well (forgery_policy.go).
@@ -2059,7 +2094,7 @@ func newLogger(level string) *slog.Logger {
 	}))
 }
 
-// How long this tier waits for Nextcloud, beside the stall limit (which is
+// How long the API waits for Nextcloud, beside the stall limit (which is
 // writeTimeout's figure). They are properties of the protocol and of what a
 // person will wait for, not of a deployment.
 const (
@@ -2129,30 +2164,26 @@ type frontDoor struct {
 func (d frontDoor) handler() (http.Handler, error) {
 	// Read first, because it is the one step that can refuse: a served route
 	// the path guard cannot reason about stops the server from starting.
-	paths, err := starlettepath.NewServed(d.Served...)
+	paths, err := pathguard.NewServed(d.Served...)
 	if err != nil {
 		return nil, err
 	}
 
 	routes := http.NewServeMux()
 	routes.Handle(health.Path, d.Ungated)
-	// The routes of this tier that answer a request with no credential
-	// (publicRoutes, which says of each why it has none). None of their
-	// Python counterparts takes `get_auth_context`, so there is no principal
-	// to resolve and the gate would 401 every request — which is why each
-	// pattern is mounted here rather than under "/".
+	// The routes that answer a request with no credential (publicRoutes,
+	// which says of each why it has none). There is no principal to resolve
+	// and the gate would 401 every request — which is why each pattern is
+	// mounted here rather than under "/".
 	//
 	// It is not the probe's wiring, though it sits beside it. The probe is
-	// `@limiter.exempt` in app.py and none of these is, so SlowAPI counts
-	// each against the client's minute there and the limiter counts it here
-	// — which is also why every one of them is in servedRoutes(). CSRF
-	// is in the chain for the order's sake and decides nothing: it checks
-	// unsafe methods and each of these is a GET. What is deliberately left
-	// out is the
-	// gate and, with it, the gated-request analytics inside it — the Python
-	// middleware reads `request.state.auth_context`, which only
-	// `get_auth_context` sets, so an uncredentialed request records nothing
-	// on either tier.
+	// exempt from the limiter and none of these is: the limiter counts each
+	// against the client's minute, which is also why every one of them is in
+	// servedRoutes(). CSRF is in the chain for the order's sake and decides
+	// nothing: it checks unsafe methods and each of these is a GET. What is
+	// deliberately left out is the gate and, with it, the gated-request
+	// analytics inside it, which record only a resolved caller, so an
+	// uncredentialed request records nothing.
 	//
 	// The method is named in each pattern so that any other method on the
 	// path falls through to "/" and so to the gate: a write under a public
@@ -2189,32 +2220,31 @@ func (d frontDoor) handler() (http.Handler, error) {
 
 	// In front of the mux, because both things it settles are decided by the
 	// mux before any handler runs: ServeMux answers a path with an empty
-	// segment by redirecting it, and it segments an escaped slash differently
-	// from Starlette's router, which matters before the gate's 401 can be
-	// allowed to speak (internal/starlettepath.Guard, which also says exactly
-	// which requests it changes: none whose path the two routers already
-	// agree on, so not the probe's and not an ordinary served or forwarded
+	// segment by redirecting it, and an escaped slash makes its segments
+	// differ from the decoded path's; both have to be settled before
+	// the gate's 401 can be allowed to speak (internal/pathguard.Guard,
+	// which also says exactly which requests it changes: none whose path is
+	// an ordinary one, so not the probe's and not an ordinary served
 	// request's).
 	//
-	// Where it sits among the middlewares is the Python tier's order for the
-	// router's own 404, read off app.py; router_test.go holds the server to
-	// each of the four:
+	// Where it sits among the middlewares decides how the router's own 404
+	// is answered; router_test.go holds the server to each of the four:
 	//
 	//   - **inside** the request id and the CORS policy: the bare 404 carries
-	//     both, because Starlette's router is inside CORSMiddleware.
-	//   - **behind** the CSRF check: CsrfOriginMiddleware is outside the
-	//     router, so a cookie-authenticated write from a foreign origin to a
-	//     path no route matches is the 403 there, not the 404.
-	//   - **not counted**: SlowAPI counts a request against the route it
+	//     both, so a browser can read it.
+	//   - **behind** the CSRF check: a cookie-authenticated write from a
+	//     foreign origin to a path no route matches is the 403, not the 404.
+	//   - **not counted**: the limiter counts a request against the route it
 	//     matched, and this is the answer for matching none.
-	//   - **before the gate**: the router runs before any dependency, so a
-	//     request with no credential is the 404 and not a 401.
-	guarded := starlettepath.Guard{
+	//   - **before the gate**: a request with no credential to a path no
+	//     route matches is the 404 and not a 401.
+	guarded := pathguard.Guard{
 		Served:   paths,
-		NotFound: d.Forgeries.Middleware(starlettepath.NotFound()),
+		NotFound: d.Forgeries.Middleware(pathguard.NotFound()),
 	}.Wrap(routes)
 
-	return requestcontext.Middleware(d.Logger, d.CORS.Middleware(guarded)), nil
+	// Inside the request id, so a panic's line carries it (panics.go).
+	return requestcontext.Middleware(d.Logger, panicRecovery{Logger: d.Logger}.Wrap(d.CORS.Middleware(guarded))), nil
 }
 
 // publicRoutes is the served routes that take no credential, as "METHOD /path"
@@ -2222,7 +2252,7 @@ func (d frontDoor) handler() (http.Handler, error) {
 // nothing else decides that a route is public: a pair missing from here is
 // behind the gate and answers 401 to a stranger, and a pair added here is
 // answered to anybody. Each is also in servedRoutes(), because the rate
-// limiter counts them as the Python tier's SlowAPI does.
+// limiter counts them like any other request.
 func publicRoutes() []string {
 	// The sign-in routes: nobody is signed in yet, or the access token has
 	// expired and the refresh token in the request is the proof
@@ -2237,6 +2267,9 @@ func publicRoutes() []string {
 	routes = append(routes, medialinks.Public()...)
 	// The support address, shown on pages that have no session.
 	routes = append(routes, supportcontact.Public()...)
+	// The error reports: a page can fail before anyone signs in, and a
+	// report names no one (internal/errorrelay).
+	routes = append(routes, errorrelay.Public()...)
 	// How people can sign in here: asked before anyone has
 	// (internal/signinoptions).
 	routes = append(routes, signinoptions.Public()...)
@@ -2246,9 +2279,6 @@ func publicRoutes() []string {
 	// Microsoft's callback of a mailbox connect, on the same terms
 	// (internal/microsoftmail).
 	routes = append(routes, microsoftmail.Public()...)
-	// A Stalwart server's sign-in callback (its proof is the attempt's
-	// sealed cookie) and the client document the server fetches.
-	routes = append(routes, jmapconnect.Public()...)
 	// An MCP server's OAuth callback, on the same terms
 	// (internal/searchconnectors, oauth_routes.go).
 	routes = append(routes, http.MethodGet+" "+searchconnectors.OAuthCallbackPath)
@@ -2367,18 +2397,14 @@ func servedRoutes() []string {
 		http.MethodGet + " " + microsoftmail.AvailabilityPath,
 		http.MethodPost + " " + microsoftmail.ConnectPath,
 		http.MethodGet + " " + microsoftmail.CallbackPath,
-		// A JMAP mailbox: its list and connects, Stalwart's sign-in and the
-		// client document (internal/jmapconnect), and the draft card's
+		// A JMAP mailbox: its list, connect, test and removal
+		// (internal/jmapconnect), and the draft card's
 		// confirmation, send and discard and the list of drafts still
 		// waiting (internal/mailconfirm).
 		http.MethodGet + " " + jmapconnect.AccountsPath,
 		http.MethodPost + " " + jmapconnect.AccountsPath,
 		http.MethodDelete + " " + jmapconnect.AccountPath,
 		http.MethodPost + " " + jmapconnect.AccountTestPath,
-		http.MethodGet + " " + jmapconnect.AvailabilityPath,
-		http.MethodPost + " " + jmapconnect.ConnectPath,
-		http.MethodGet + " " + jmapconnect.CallbackPath,
-		http.MethodGet + " " + jmapconnect.ClientDocumentPath,
 		http.MethodPost + " " + mailconfirm.ConfirmationPath,
 		http.MethodPost + " " + mailconfirm.SendPath,
 		http.MethodPost + " " + mailconfirm.DiscardPath,
@@ -2419,14 +2445,16 @@ func servedRoutes() []string {
 		http.MethodPatch + " " + podcasts.BriefPath,
 		http.MethodPost + " " + podcasts.CancelPath,
 		// The chat: the turn, its resume and a regenerated turn stream an
-		// answer, the stop ends a running turn, and the two reads are what
-		// a reloaded page asks.
+		// answer, the stop ends a running turn, the two reads are what a
+		// reloaded page asks, and the preview is what an approval card of a
+		// change asks.
 		http.MethodPost + " " + chat.TurnPath,
 		http.MethodPost + " " + chat.ResumePath,
 		http.MethodPost + " " + chat.RegeneratePath,
 		http.MethodPost + " " + chat.StopPath,
 		http.MethodGet + " " + chat.StatusPath,
 		http.MethodGet + " " + chat.PendingPath,
+		http.MethodGet + " " + chat.PreviewPath,
 		// The caller's chat model: one path, read and chosen.
 		http.MethodGet + " " + chat.ChatModelPath,
 		http.MethodPut + " " + chat.ChatModelPath,
@@ -2493,6 +2521,7 @@ func servedRoutes() []string {
 	routes = append(routes, publicshare.Served()...)
 	routes = append(routes, notebookcopy.Served()...)
 	routes = append(routes, clienterrors.Served()...)
+	routes = append(routes, errorrelay.Served()...)
 	routes = append(routes, supportcontact.Served()...)
 	// What an AI agent's sign-in form needs pasted.
 	// The phone app's browser hand-off (internal/apphandoff).
@@ -2501,4 +2530,24 @@ func servedRoutes() []string {
 	routes = append(routes, signin.Served()...)
 	// Single sign-on's two routes.
 	return append(routes, oidcsignin.Served()...)
+}
+
+// chatBrowser is the deployment's Browserbase key mode as the chat's tools
+// take it: the server's account in server mode, nothing else otherwise.
+func chatBrowser(settings config.Config) assembly.BrowserSettings {
+	browser := assembly.BrowserSettings{Mode: settings.BrowserbaseMode}
+	if settings.BrowserbaseMode == keymode.Server {
+		browser.Server = browserbase.Account{APIKey: settings.BrowserbaseAPIKey, ProjectID: settings.BrowserbaseProjectID}
+	}
+	return browser
+}
+
+// webSearchModes is each provider's key mode as the connections routes
+// show and enforce it.
+func webSearchModes(settings config.Config) map[string]keymode.Mode {
+	modes := map[string]keymode.Mode{websearchconnect.Browserbase: settings.BrowserbaseMode}
+	for provider, setting := range settings.WebSearch {
+		modes[string(provider)] = setting.Mode
+	}
+	return modes
 }

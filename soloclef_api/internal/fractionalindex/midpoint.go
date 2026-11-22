@@ -4,12 +4,12 @@ package fractionalindex
 // that sorts strictly between two of them. `highIsNone` stands for the
 // library's `b is None`, which is a different thing from an empty `b` in three
 // of the branches below — hence the flag rather than a nil slice, since a
-// Python slice of nothing is `""` and not None.
+// slice of nothing is an empty key and not "no key".
 //
 // Three details are mirrored rather than tidied, and each of them decides a
 // character of a key that ends up in a column:
 //
-//   - the trailing-zero refusal reads `(a and a[-1]) == zero` in Python, whose
+//   - the trailing-zero refusal reads `(a and a[-1]) == zero`, whose
 //     precedence makes an empty `a` compare the empty string against the zero
 //     digit and so pass. An empty `a` is the ordinary case — it is what
 //     `midpoint` is called with for a prepend — so reading that as "the empty
@@ -95,8 +95,8 @@ func midpoint(low, high []rune, highIsNone bool) ([]rune, error) {
 	return concat([]rune{rune(digits[lowDigit])}, rest), nil
 }
 
-// sliceFrom is Python's `a[n:]`, which is the empty string rather than a panic
-// when `n` is past the end.
+// sliceFrom is `a[n:]` that is the empty key rather than a panic when `n` is
+// past the end.
 func sliceFrom(key []rune, from int) []rune {
 	if from >= len(key) {
 		return nil

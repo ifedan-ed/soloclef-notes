@@ -2,9 +2,8 @@
 # The Go MCP server — remote (streamable-http) image.
 #
 # Serves /mcp with a per-request credential and no baked secret, plus a public
-# /health probe, exactly as surfsense_mcp's image does. Not wired into
-# docker/docker-compose.yml: the cutover is one image swap on the mcp service,
-# described in custom/docs/go-mcp.md.
+# /health probe. The stack's mcp service (docker/docker-compose.go.yml) builds
+# the production stage.
 
 FROM golang:1.25-alpine AS build
 
@@ -27,10 +26,10 @@ RUN apk add --no-cache curl ca-certificates
 
 COPY --from=build /out/soloclef-mcp /usr/local/bin/soloclef-mcp
 
-# The same variables the Python image sets, so one compose service serves either.
-ENV SURFSENSE_MCP_TRANSPORT=streamable-http \
-    SURFSENSE_MCP_HOST=0.0.0.0 \
-    SURFSENSE_MCP_PORT=8080
+# The image serves over HTTP on every interface; internal/settings reads these.
+ENV SOLOCLEF_MCP_TRANSPORT=streamable-http \
+    SOLOCLEF_MCP_HOST=0.0.0.0 \
+    SOLOCLEF_MCP_PORT=8080
 
 EXPOSE 8080
 

@@ -3,7 +3,7 @@
 // artifact's document.
 //
 // It publishes exactly the message the API tier's internal/indexqueue
-// publishes, through the one encoder both tiers share
+// publishes, through the one encoder both share
 // (soloclef_celery/produce): `index_document`, the document's id, on
 // `soloclef.index`, with no result row. The two names are the indexer's own
 // (internal/indextask). They are repeated here rather than imported, because

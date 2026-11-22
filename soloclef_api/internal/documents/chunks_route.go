@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // PagedChunks reads what the chunk page reads.
@@ -32,17 +32,15 @@ type ChunksRoute struct {
 }
 
 // Register adds the operation. No parameter is declared to Huma as anything
-// but a string, and the three query parameters not at all: every refusal has
-// to be the Python tier's 422 envelope, word for word.
+// but a string, and the three query parameters not at all: every refusal is
+// the API's own 422 envelope, which clients read, not Huma's.
 func (r ChunksRoute) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "read-document-chunks",
 		Method:      http.MethodGet,
 		Path:        ChunksPath,
 		Summary:     "A page of a document's chunks",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/documents/{document_id}/chunks, byte for byte.",
-		Tags: []string{"documents"},
+		Tags:        []string{"documents"},
 	}, func(ctx context.Context, _ *struct {
 		DocumentID string `path:"document_id" doc:"The document's id"`
 	}) (*huma.StreamResponse, error) {
@@ -121,11 +119,11 @@ func (r ChunksRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(buildChunkPage(passages, total,
+	body, err := wirejson.Marshal(buildChunkPage(passages, total,
 		paging.reportedPage(offset), paging.pageSize, hasMore(offset, len(passages), total)))
 	if err != nil {
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

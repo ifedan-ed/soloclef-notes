@@ -24,10 +24,9 @@ const ReadPath = "/api/v1/deliverable-jobs/{job_id}"
 // made.
 //
 // The web and the phone read the job card here, again each time the live
-// stream says an output changed (internal/livechanges). The Python tier
-// answered it under a workspace;
-// a job is the account's now, so the path has no workspace and the lookup
-// names the owner: another account's job is the same 404 as one never made.
+// stream says an output changed (internal/livechanges). A job is the
+// account's, so the lookup names the owner: another account's job is the
+// same 404 as one never made.
 type ReadRoute struct {
 	Database DBTX
 	Errors   errorenvelope.Writer

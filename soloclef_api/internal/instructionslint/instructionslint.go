@@ -24,7 +24,7 @@
 // `model_checked` is false. That is said in the answer rather than hidden:
 // the page shows "checked by rules only". The reason goes to the log.
 //
-// # What changed from the Python route
+// # Limits
 //
 // The text limit is the limit instructions are saved with
 // (accountprofile.InstructionsMaxLength), counted after the same clean-up,

@@ -15,7 +15,7 @@ import (
 )
 
 // The adapter decides the status, the headers and the framing of every
-// response this tier writes, so it is tested through a real Huma operation
+// response the API writes, so it is tested through a real Huma operation
 // rather than a stand-in context.
 func TestAHandlersStatusHeadersAndBodyReachTheClient(t *testing.T) {
 	mux := http.NewServeMux()

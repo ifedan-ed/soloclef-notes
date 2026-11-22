@@ -17,8 +17,7 @@ import (
 	"regexp"
 )
 
-// Task is the job's name on the queue. It is the name the Python task had,
-// so a log search for it finds both.
+// Task is the job's name on the queue, and so in every log line about it.
 const Task = "index_google_drive_files"
 
 // MaxFiles is the most files one job may name: the most one import takes.

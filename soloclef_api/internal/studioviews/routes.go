@@ -173,8 +173,9 @@ type source struct {
 }
 
 // sources is the documents the output was made from that the caller still
-// has. What the row holds is a JSON list the Python tier also wrote, so a
-// member that is not a whole number is passed over.
+// has. What the row holds is a JSON list written over the output's life, so
+// a member that is not a whole number is passed over rather than failing
+// the view.
 func (x *exchange) sources(stored []byte) ([]source, bool) {
 	listed := []source{}
 	ids := documentIDs(stored)

@@ -41,7 +41,6 @@ import {
 } from "@/features/chat-thread/server-turn/live-elapsed";
 import { TurnStoppingProvider } from "@/features/chat-thread/server-turn/turn-stopping-context";
 import { useServerTurn } from "@/features/chat-thread/server-turn/use-server-turn";
-import { preferredToolAtom } from "@/features/composer-tools/preferred-tool.atom";
 import { useAgentActionsQuery } from "@/hooks/use-agent-actions-query";
 import { useChatSessionStateSync } from "@/hooks/use-chat-session-state";
 import { useThreadDetail, useThreadMessages } from "@/hooks/use-thread-queries";
@@ -125,7 +124,6 @@ export function ChatThreadView({ chatId, onThreadNotFound }: ChatThreadViewProps
 
 	const setMessageDocumentsMap = useSetAtom(messageDocumentsMapAtom);
 	const setMentionedDocuments = useSetAtom(mentionedDocumentsAtom);
-	const setPreferredTool = useSetAtom(preferredToolAtom);
 
 	// Edit dialog state. Holds the message id being edited and the (already
 	// extracted) regenerate args so we can resume the edit after the user picks
@@ -218,11 +216,10 @@ export function ChatThreadView({ chatId, onThreadNotFound }: ChatThreadViewProps
 		setMessages([]);
 		setCurrentThread(null);
 		setMentionedDocuments([]);
-		setPreferredTool(null);
 		tokenUsageStore.clear();
 		setMessageDocumentsMap({});
 		chatStreamStore.clearInactive(nextThreadId);
-	}, [urlChatId, setMentionedDocuments, setPreferredTool, setMessageDocumentsMap]);
+	}, [urlChatId, setMentionedDocuments, setMessageDocumentsMap]);
 
 	useEffect(() => {
 		if (!activeThreadId) {

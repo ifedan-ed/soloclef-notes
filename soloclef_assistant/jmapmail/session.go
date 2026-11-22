@@ -21,17 +21,17 @@ type Session struct {
 	// UploadURL is the template a file is uploaded to (RFC 8620 6.1:
 	// {accountId}), "" when the server offers no upload.
 	UploadURL string
-	// Username is the name the server knows the sign-in by; for Stalwart
-	// the account's address.
+	// Username is the name the server knows the sign-in by, usually the
+	// account's address.
 	Username string
 	// AccountID is the primary account for mail.
 	AccountID string
 	// CanSend says the session offers JMAP submission for that account.
-	// Stalwart 1.0 offers it to an OAuth token with the mail scope and to
-	// an app password, even one whose emailSend permission is disabled:
-	// that permission governs SMTP submission only (found against a real
-	// server). What stands between a draft and a send here is the guard
-	// (soloclef_assistant/maildrafts), not the credential.
+	// A server may offer it even to an app password whose sending
+	// permission is off, when that permission governs SMTP submission only
+	// (found against a real server). What stands between a draft and a
+	// send here is the guard (soloclef_assistant/maildrafts), not the
+	// credential.
 	CanSend bool
 	// MaxObjectsInGet bounds how many ids one /get may name.
 	MaxObjectsInGet int
@@ -141,10 +141,11 @@ func (c Client) session(ctx context.Context, serverURL string, credential Creden
 	if session.APIURL, err = onOrigin(origin, address, resource.APIURL); err != nil {
 		// The usual cause is a person who typed another name for the
 		// server (an alias, its IP, an internal name) than the public
-		// address it builds its URLs from: say which one it gave, and hand
-		// it to the caller, which decides whether it may be used.
+		// address it builds its URLs from: say which one it gave, so the
+		// person can type it. It is never followed: the credential would
+		// go to a host nobody typed.
 		if named, parseErr := Origin(resource.APIURL); parseErr == nil {
-			return Session{}, &Failure{Message: "This server calls itself " + plainText(named, 120) + "; connect with that address", Elsewhere: named}
+			return Session{}, &Failure{Message: "This server calls itself " + plainText(named, 120) + "; connect with that address"}
 		}
 		return Session{}, err
 	}
@@ -171,7 +172,7 @@ func (c Client) session(ctx context.Context, serverURL string, credential Creden
 		session.MaxObjectsInGet = 50
 	}
 	// Required by RFC 8620 as well; RFC 8620 asks every server to allow at
-	// least 16 calls, which Stalwart gives, so a server silent on it is
+	// least 16 calls, so a server silent on it is
 	// sent no more than that.
 	session.MaxCallsInRequest = core.MaxCallsInRequest
 	if session.MaxCallsInRequest <= 0 {
@@ -191,7 +192,7 @@ func (c Client) session(ctx context.Context, serverURL string, credential Creden
 // an absolute template on origin. It is not resolved as a URL: that would
 // percent-encode the template's braces, and the placeholders would no
 // longer be found. A template that starts with one slash is a path on the
-// origin (Stalwart's are); an absolute one must name the origin itself.
+// origin (the usual form); an absolute one must name the origin itself.
 func templateOnOrigin(origin, template string) (string, error) {
 	if strings.HasPrefix(template, "/") && !strings.HasPrefix(template, "//") {
 		return origin + template, nil

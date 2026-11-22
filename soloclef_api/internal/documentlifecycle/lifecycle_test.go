@@ -298,7 +298,8 @@ func (s *stack) queued() []int64 {
 		}
 		ids = append(ids, int64(message.Args[0].(float64)))
 	}
-	// Nothing may have gone to the default queue, which Python workers read.
+	// Nothing may have gone to the default queue: indexing is the indexer's
+	// own queue.
 	if waiting, err := s.redis.Do(ctx, s.redis.B().Llen().Key("soloclef").Build()).AsInt64(); err != nil || waiting != 0 {
 		s.t.Fatalf("%d messages on the default queue, %v", waiting, err)
 	}

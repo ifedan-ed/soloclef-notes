@@ -10,17 +10,16 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // ProvidersRoute serves GET /api/v1/model-providers: the providers a
 // connection can be made to, and what each one needs.
 //
-// It reads no table and no setting; the whole answer is
-// app/services/provider_registry.py's REGISTRY (providers.go). It is behind
-// `require_session_context`, so an API key and an agent are refused in that
-// tier's own words, and it takes no parameter, so nothing in a query string
+// It reads no table and no setting; the whole answer is the fixed list in
+// providers.go. It needs an interactive session, so an API key and an agent
+// are refused, and it takes no parameter, so nothing in a query string
 // can change the answer or turn it into a 422.
 type ProvidersRoute struct {
 	Errors errorenvelope.Writer
@@ -33,9 +32,7 @@ func (r ProvidersRoute) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        ProvidersPath,
 		Summary:     "The providers a model connection can be made to",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/model-providers, byte for byte.",
-		Tags: []string{"model connections"},
+		Tags:        []string{"model connections"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
 	})
@@ -61,11 +58,11 @@ func (r ProvidersRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(BuildProviders())
+	body, err := wirejson.Marshal(BuildProviders())
 	if err != nil {
 		// Unreachable: the list is a constant of strings and booleans.
 		failed("could not render the provider list", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

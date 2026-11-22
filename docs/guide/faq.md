@@ -46,12 +46,12 @@ choose Request access, or ask through the server's contact page.
 
 On the website, use Settings, Security, Change password. In the phone app,
 use More, Profile, Change password. If you have forgotten it, use Forgot
-Password? on the sign-in page.
+password? on the sign-in page.
 
 ## Can it read or send my email?
 
 It can read it, and it never sends on its own. Add a mailbox under Settings,
-Connectors. From a Stalwart mailbox it can also write a draft, which is sent
+Connectors, Mail. From a JMAP mailbox it can also write a draft, which is sent
 only when you press Send. IMAP and Microsoft mailboxes are read-only. See
 [Email](email.md).
 

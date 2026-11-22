@@ -751,7 +751,7 @@ func (j *Job) turn(ctx context.Context, run Run, parsed definition.Definition, i
 		mu.Unlock()
 	}
 	output := &StepOutput{RetrievalScope: task.Scope(), Model: built.Model, Refused: []Refusal{}, Transcript: []Entry{}}
-	result, err := built.Agent.Start(ctx, thread, []model.Message{model.User(message(run, task, built.Preface+accounts))}, sink)
+	result, err := built.Agent.Start(ctx, thread, []model.Message{model.User(message(run, task, accounts))}, sink)
 	for pauses := 0; err == nil && result.Outcome == agent.Paused; pauses++ {
 		if pauses == j.Timing.MaxPauses {
 			err = errors.New("the run kept asking for approvals nobody is present to give")

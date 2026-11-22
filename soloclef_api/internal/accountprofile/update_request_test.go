@@ -2,15 +2,11 @@ package accountprofile
 
 import "testing"
 
-// The three answers a field can give on a partial-update model, and the one
-// that is new here: an undeclared key is refused rather than ignored, because
-// UserUpdate is the API's first model with `extra="forbid"`.
-//
-// The messages and the order came out of the model itself rather than off
-// pydantic's documentation (internal/requestbody.RefuseExtras has the
-// vectors): the declared fields' failures first in declaration order, then the
+// The three answers a field can give on a partial update, and the fourth
+// this body adds: an undeclared key is refused rather than ignored. The
+// declared fields' failures come first in declaration order, then the
 // extras in the order the request wrote them.
-func TestReadChangesIsUserUpdate(t *testing.T) {
+func TestReadChangesReadsTheProfileUpdate(t *testing.T) {
 	const json = "application/json"
 
 	t.Run("a mention and an omission are different writes", func(t *testing.T) {

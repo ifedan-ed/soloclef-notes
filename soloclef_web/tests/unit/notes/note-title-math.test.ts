@@ -149,8 +149,7 @@ test("only the opening of a long note is read", () => {
 });
 
 // A link or image longer than the cap at the top of a note: the cut fell
-// inside it and the title was the markup. The backend's test_readable_text.py
-// has the same cases.
+// inside it and the title was the markup.
 const DATA_IMAGE = `data:image/png;base64,${"iVBORw0KGgo".repeat(400)}`;
 
 test("a note opening with a long image or link is titled by its words", () => {

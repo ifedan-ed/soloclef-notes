@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// The order is the whole point: a tier that read a different header would count
-// a different client, and then neither tier's cap would mean anything.
-func TestTheClientIsChosenInGetRealClientIpsOrder(t *testing.T) {
+// The order is the whole point: reading a different header first would count
+// a different client, and the cap would mean nothing.
+func TestTheClientIsChosenInHeaderOrder(t *testing.T) {
 	cases := map[string]struct {
 		headers map[string]string
 		peer    string
@@ -39,10 +39,8 @@ func TestTheClientIsChosenInGetRealClientIpsOrder(t *testing.T) {
 		},
 		"the socket peer is last":       {nil, "10.1.2.3:4567", "10.1.2.3"},
 		"a request with no peer at all": {nil, "", "127.0.0.1"},
-		// A header that is present but holds only spaces is chosen there and
-		// stripped to nothing, and the limiter then skips the request. This
-		// tier must skip it too, or it would refuse requests the Python tier
-		// lets through.
+		// A header that is present but holds only spaces is chosen and
+		// stripped to nothing, and the limiter then skips the request.
 		"a whitespace-only header names nobody": {
 			map[string]string{"CF-Connecting-IP": "   "}, "10.1.2.3:4567", "",
 		},

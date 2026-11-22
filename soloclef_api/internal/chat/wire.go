@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/academic"
@@ -10,6 +11,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/automationdrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailattachments"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/nextcloudtools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -36,6 +38,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader/browserbase"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_ingest/fileread"
 	"git.danvics.com/danvics/soloclef/soloclef_studio/sandbox"
 
@@ -52,7 +56,7 @@ import (
 // a request sent somewhere nobody meant.
 type Settings struct {
 	// ModelURL is the model proxy's OpenAI-compatible root, ending in /v1.
-	// It is the only way this tier reaches a model: chat, titles and query
+	// It is the only way the API reaches a model: chat, titles and query
 	// embeddings all go through it, and it alone holds provider credentials.
 	ModelURL string
 	// ModelKey is the proxy key.
@@ -124,6 +128,12 @@ type Settings struct {
 	// app password is sent to. Optional: without it no chat is offered the
 	// Nextcloud tools.
 	NextcloudURL string
+	// Browser is the deployment's Browserbase key mode, for the browser
+	// reader (browse_page). Off, no chat is offered it.
+	Browser assembly.BrowserSettings
+	// Web is Exa's and Tavily's key mode and, in server mode, the server's
+	// key: whose key each chat's web search uses.
+	Web map[websearch.Provider]websearch.ProviderSetting
 	// SendsMail says this deployment sends mail (SMTP_ENABLED), the value
 	// the automations routes are given: an automation the chat drafts may
 	// email its result only where saving one that does is accepted.
@@ -193,7 +203,7 @@ type Deps struct {
 	// "a draft is waiting for your confirmation" is raised from.
 	// maildrafts.NoNotifications raises none.
 	DraftNotifier maildrafts.Notifier
-	// FileStore is the tier's file store, which a mail draft's attached
+	// FileStore is the API's file store, which a mail draft's attached
 	// documents and Studio outputs are read from (assembly.ToolDeps).
 	FileStore mailattachments.Stores
 	// Changes is the live-change bus a turn tells the owner's other
@@ -202,9 +212,10 @@ type Deps struct {
 	// Sources makes the import a notebook's chat adds papers and pages to
 	// its sources with (add_sources): the research box's import, built over
 	// the page reader and the scholarly sources this chat builds, so the two
-	// fetch, pace and guard in one way. It is a constructor and not a value
-	// because those are made here (assembly.NewTools).
-	Sources func(pages *pagereader.Reader, papers *academic.Sources) (addsources.Adder, error)
+	// fetch, pace and guard in one way. browser is the browser reader, or
+	// nil where Browserbase is switched off. It is a constructor and not a
+	// value because those are made here (assembly.NewTools).
+	Sources func(pages *pagereader.Reader, browser *browserbase.Reader, papers *academic.Sources) (addsources.Adder, error)
 }
 
 // The choices below are the chat's own, not a deployment's: they are how
@@ -326,7 +337,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 	catalogue := &Catalogue{
 		URL: settings.ModelURL, Key: settings.ModelKey, HTTP: deps.HTTP,
 		Timeout: modelListTimeout, Fresh: modelListFresh, Now: time.Now,
-		// The one name on the proxy this tier knows is not a chat model.
+		// The one name on the proxy the API knows is not a chat model.
 		NotChat: notChat(settings),
 	}
 	if err := catalogue.Check(); err != nil {
@@ -348,7 +359,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		return nil, nil, err
 	}
 
-	// The tools every tier that runs a turn builds the same way
+	// The tools every process that runs a turn builds the same way
 	// (assembly.NewTools): the document search, the academic sources, the
 	// page reader, the web searches and the account's connected apps.
 	tools, closeTools, err := assembly.NewTools(assembly.ToolSettings{
@@ -361,11 +372,13 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		ValkeyURL: settings.ValkeyURL, Brand: settings.Brand,
 		SecretKey: settings.SecretKey, MicrosoftMail: settings.MicrosoftMail, GoogleDrive: settings.GoogleDrive,
 		NextcloudURL: settings.NextcloudURL,
+		Browser:      settings.Browser,
+		Web:          settings.Web,
 		// What a file a tool fetches is read with: the parsers uploads are
 		// read with, and the vision model a picture is described by for an
 		// account that chose none.
 		Parsers: deps.Parsers, VisionModel: settings.VisionModel,
-		// The names this tier offers beyond the assembly's own, so that a
+		// The names the API offers beyond the assembly's own, so that a
 		// connected app's tool of the same name is given another.
 		ReservedNames: []string{deliverables.DelegateName, memory.ToolName},
 	}, assembly.ToolDeps{Pool: deps.Pool, HTTP: deps.HTTP, Logger: deps.Logger, Own: own,
@@ -374,7 +387,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		return nil, nil, err
 	}
 	searcher, sources, pages, pageTool := tools.Documents, tools.Academic, tools.Pages, tools.PageTool
-	adding, err := deps.Sources(pages, sources)
+	adding, err := deps.Sources(pages, tools.Browser, sources)
 	if err != nil {
 		closeTools()
 		return nil, nil, err
@@ -395,7 +408,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		SandboxEnabled: settings.SandboxEnabled, Sandbox: settings.Sandbox,
 	}, deliverables.Parts{
 		Pool: deps.Pool, Store: checkpoints, Files: deps.Files, HTTP: deps.HTTP, Voices: deps.Voices, Logger: deps.Logger,
-		PublishVideo: deliverablejobs.PublishVideo(deps.Queue, TurnPath),
+		PublishVideo: deliverablejobs.PublishVideo(deps.Queue),
 		// The Go indexer's own job, the one a restored version's text is
 		// indexed with. It runs once the artifact's rows have committed,
 		// which is also when a notebook's Studio lists what its chat just
@@ -404,7 +417,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		Index: func(ctx context.Context, documentID int64, userID string) error {
 			deps.Changes.Publish(ctx, userID, livechange.Change{Kind: livechange.Outputs},
 				livechange.Change{Kind: livechange.Documents, ID: documentID})
-			_, err := deps.Queue.Enqueue(ctx, storeddocuments.ReindexOf(documentID, celeryqueue.LogContextFor(TurnPath, "", userID)))
+			_, err := deps.Queue.Enqueue(ctx, storeddocuments.ReindexOf(documentID, celeryqueue.LogContextFor("", userID)))
 			return err
 		},
 	})
@@ -442,6 +455,11 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		Limits:  Limits{MaxSteps: settings.MaxSteps, MaxParallelTools: maxParallelTools, Continuations: continuations},
 		Now:     time.Now,
 		Brand:   settings.Brand,
+	}
+	// Set only for a reader that exists: a nil *Reader in the interface
+	// would not be nil there, and every turn would ask it.
+	if tools.Browser != nil {
+		assembly.Browser = tools.Browser
 	}
 	if err := assembly.Check(); err != nil {
 		closeTools()
@@ -492,6 +510,13 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		closeAll()
 		return nil, nil, err
 	}
+	// The Nextcloud tools that change a contact, an event or a note show
+	// the change on their card before it is approved.
+	if cloud, has := tools.Nextcloud.(*nextcloudtools.Tools); has && cloud != nil {
+		service.Previews = func(ctx context.Context, userID, tool string, args json.RawMessage) (any, bool, error) {
+			return cloud.Preview(ctx, userID, tool, args)
+		}
+	}
 	service.Parts = Parts{
 		Models: models, Documents: searcher, Academic: sources, Pages: pages,
 		Web: assembly.Web, Deliverables: specialist, Checkpoints: checkpoints,
@@ -513,6 +538,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 			return forgetSandbox(ctx, threadID)
 		},
 		Tools:    pickerTools(assembly),
+		Print:    answerPrinter(specialist.Workshop),
 		Events:   deps.Events,
 		StopWait: threadStopWait,
 		Logger:   deps.Logger,

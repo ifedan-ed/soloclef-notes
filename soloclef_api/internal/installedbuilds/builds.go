@@ -241,7 +241,7 @@ func (b Build) CheckAnswer(call Call, status int, body []byte) (problems []strin
 			}
 		}
 	}
-	// No schema, or the empty one FastAPI gives a route it could not
+	// No schema, or the empty one a snapshot gives a route it could not
 	// describe (a stream, a file): there is nothing the build was compiled
 	// to read in it.
 	if len(node) == 0 {

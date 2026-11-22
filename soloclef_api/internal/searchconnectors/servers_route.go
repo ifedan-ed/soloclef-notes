@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // ServersRoute serves GET /api/v1/connectors/mcp: the caller's own MCP
@@ -52,7 +52,7 @@ func (r ServersRoute) serve(ctx huma.Context) {
 		failed.caught("could not read the account's MCP servers", err)
 		return
 	}
-	shown := make([]*pythonjson.Object, 0, len(servers))
+	shown := make([]*wirejson.Object, 0, len(servers))
 	for _, server := range servers {
 		masked, err := publicServer(server)
 		if err != nil {

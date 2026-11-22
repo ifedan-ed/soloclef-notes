@@ -12,8 +12,8 @@ use it yet.
 
 ## Why it is a module and not a package
 
-Both Go tiers may send mail, and `internal` cannot be shared across modules,
-so this is a module, required with a relative `replace` for the reason
+More than one module may send mail, and `internal` cannot be shared across
+modules, so this is a module, required with a relative `replace` for the reason
 `soloclef_celery` is one. It has no dependency outside the standard library.
 
 ## Layout
@@ -24,15 +24,15 @@ so this is a module, required with a relative `replace` for the reason
 | `mailer/mime` | The message's bytes: headers, encoded words, folding, parts, boundaries |
 | `mailer/smtp` | SMTP with STARTTLS, implicit TLS or none, and AUTH |
 | `mailer/smtp2go` | The smtp2go HTTP API |
-| `pythonjson` | The one JSON spelling the smtp2go request body is pinned to |
+| `jsontext` | The one JSON string spelling the smtp2go request body is pinned to |
 
 ## Do not
 
 - Do not "tidy" the MIME bytes. The fold points, the boundary length, the
   encoded word that absorbs the plain words behind it, the 8-bit body that is
   not encoded at all: each looks like a mistake and each is what has been
-  going out. They were recorded from the sender this replaced
-  (`mailer/mime/testdata/python_mime_bytes.json`) and are held there. A
+  going out. The reference bytes are recorded in
+  `mailer/mime/testdata/mime_bytes.json` and held there. A
   different fold point is a different message, and what it changes is which
   folder it lands in.
 - Do not encode a line ending in a header. `mime.Build` refuses one, and that

@@ -175,7 +175,7 @@ type NotebookOfOwnerRow struct {
 	FeaturedAt       *time.Time
 }
 
-// The statements of the notebooks slice. A notebook is its owner's, and so
+// The statements of the notebooks routes. A notebook is its owner's, and so
 // is everything in it: every statement names `user_id`, and that predicate
 // is the whole of the access check. Every list has a total order, a list of
 // ids is `= ANY($n::bigint[])`, and each statement selects only the columns

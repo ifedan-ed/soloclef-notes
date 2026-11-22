@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-/** Files the stand-in Picker offers; the ids match tests/e2e/fakes/google_server.py. */
+/** Files the stand-in Picker offers; the ids match docker/e2e-web-go/google-stub/google_server.py. */
 export const PICKER_FILES = [
 	{ id: "e2eDriveNotes0001", name: "Drive field notes.md", mimeType: "text/markdown" },
 	{ id: "e2eDrivePlan00002", name: "Research plan.txt", mimeType: "text/plain" },

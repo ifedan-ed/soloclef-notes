@@ -15,7 +15,7 @@ import (
 // The secrets one sign-in carries from its start to its callback.
 //
 // `state` goes to the provider and comes back in the callback's address;
-// `nonce` goes into the ID token; the PKCE verifier never leaves this tier
+// `nonce` goes into the ID token; the PKCE verifier never leaves the API
 // until the code is exchanged. All three ride in one short-lived, signed,
 // HttpOnly cookie on the browser that started the sign-in, so a callback
 // opened in any other browser (a forged or replayed link) has no cookie to
@@ -132,8 +132,8 @@ func reopenAttempt(sealed, returnedState, secret string, now time.Time) (attempt
 		found.app = &appRequest{redirect: redirect, challenge: text("ac"), device: text("dv"), chooseAccount: chooseAccount}
 	}
 	if subtle.ConstantTimeCompare([]byte(found.state), []byte(returnedState)) != 1 {
-		// The app's return address is known from this cookie, which this
-		// tier sealed: a refusal can still go back to the app that asked.
+		// The app's return address is known from this cookie, which the
+		// API sealed: a refusal can still go back to the app that asked.
 		return attempt{app: found.app}, refused(codeInvalidState, "the state is not this browser's")
 	}
 	return found, nil

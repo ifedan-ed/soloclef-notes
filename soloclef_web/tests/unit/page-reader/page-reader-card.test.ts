@@ -150,3 +150,20 @@ test("a finished page read is a card in the answer; an unfinished one stays in t
 	assert.deepEqual(kinds(undefined), ["segment", "text"]);
 	assert.deepEqual(kinds({ status: "completed", result_length: 900 }), ["segment", "text"]);
 });
+
+test("the browser reader's pages have the same card", () => {
+	const names = new Set(["web_crawl", "browse_page"]);
+	const kinds = (result: unknown) =>
+		buildTurnRenderItems({
+			parts: [
+				{ type: "tool-call", toolName: "browse_page", toolCallId: "call-1", result },
+				{ type: "text", text: "The page, as a browser shows it." },
+			],
+			bodyToolNames: names,
+			showReasoning: true,
+			threadRunning: false,
+			timingStatus: "completed",
+		}).map((item) => item.kind);
+	assert.deepEqual(kinds(payload), ["segment", "body-tool", "text"]);
+	assert.deepEqual(kinds(undefined), ["segment", "text"]);
+});

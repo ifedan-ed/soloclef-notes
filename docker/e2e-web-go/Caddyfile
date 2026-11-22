@@ -1,11 +1,11 @@
-# Caddy for the web e2e stack on the Go services
+# Caddy for the web e2e stack
 # (docker-compose.e2e-web-go.yml). Never used live.
 #
 # The deployment's own routes (proxy-go/routes.caddy, mounted beside this
 # file by docker-compose.go.yml), plus the three test-only prefixes: the
 # API's seed routes and the two stand-ins' own pages. A service is named by
 # its container ({$SOLOCLEF_STACK} is the compose project), as everywhere in
-# the Go stack. No trusted proxies: the browser talks to Caddy directly.
+# the stack. No trusted proxies: the browser talks to Caddy directly.
 {
 	auto_https off
 }

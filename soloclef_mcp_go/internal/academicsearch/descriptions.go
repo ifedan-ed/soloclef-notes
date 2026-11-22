@@ -1,8 +1,8 @@
 package academicsearch
 
-// The published descriptions of this slice's tools, taken from the Python
-// server's docstrings unchanged. A client shows them to a model, so a reworded
-// one is a different tool surface even where the behaviour is the same.
+// The published descriptions of this slice's tools. A client shows them to a
+// model, so a reworded one is a different tool surface even where the
+// behaviour is the same; they change only with testdata/tools_list.json.
 
 const PubmedSearchDescription = `Search PubMed (biomedical literature) by keyword.
 

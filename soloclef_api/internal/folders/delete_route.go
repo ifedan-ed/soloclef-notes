@@ -67,7 +67,7 @@ func (r DeleteRoute) serve(ctx huma.Context) {
 
 	documentIDs := marked.DocumentIDs()
 	if _, err := r.Queue.Enqueue(ctx.Context(), DeletionOf(caller.UserID, documentIDs, marked.SubtreeIDs,
-		celeryqueue.LogContextFor(ctx.URL().Path, requestID, caller.UserID))); err != nil {
+		celeryqueue.LogContextFor(requestID, caller.UserID))); err != nil {
 		r.Logger.LogAttrs(ctx.Context(), slog.LevelError,
 			"could not queue a folder's deletion",
 			slog.String("request_id", requestID),

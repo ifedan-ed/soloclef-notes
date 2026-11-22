@@ -9,22 +9,21 @@ import (
 	"time"
 )
 
-// leeway is access_token.LEEWAY_SECONDS: the clock difference tolerated between
-// this server and the provider.
+// leeway is the clock difference tolerated between this server and the
+// provider.
 const leeway = 60 * time.Second
 
-// requiredClaims is the `options={"require": [...]}` the Python tier passes. A
-// claim that is absent *or* null fails, as _validate_required_claims does.
+// requiredClaims are the claims every ID token must carry. A claim that is
+// absent *or* null fails.
 var requiredClaims = []string{"exp", "iat", "iss", "aud", "sub"}
 
-// checkClaims is PyJWT's _validate_claims for the options the Python tier
-// passes, in its order and with its coercions.
+// checkClaims checks the time, issuer, audience, subject and id claims, in
+// that order.
 //
 // It is written out here rather than left to the JWT library's own validator
-// because the two libraries disagree on the edges that matter to a token this
-// tier must accept or refuse identically: PyJWT requires iat and reads it as
-// Python's int() does, it treats exp at exactly the leeway boundary as expired,
-// and it insists that sub and jti be strings.
+// because the library is lenient on edges this check is strict on: iat is
+// required and read as a whole number of seconds (wholeSeconds), exp at
+// exactly the leeway boundary is expired, and sub and jti must be strings.
 func checkClaims(claims rawClaims, audience, issuer string, now time.Time) error {
 	for _, name := range requiredClaims {
 		if raw, present := claims[name]; !present || isNull(raw) {
@@ -36,7 +35,7 @@ func checkClaims(claims rawClaims, audience, issuer string, now time.Time) error
 	margin := leeway.Seconds()
 
 	if raw, present := claims["iat"]; present {
-		issuedAt, err := pythonInt(raw)
+		issuedAt, err := wholeSeconds(raw)
 		if err != nil {
 			return fmt.Errorf("%w: issued-at claim (iat) must be an integer", ErrRefused)
 		}
@@ -45,7 +44,7 @@ func checkClaims(claims rawClaims, audience, issuer string, now time.Time) error
 		}
 	}
 	if raw, present := claims["nbf"]; present {
-		notBefore, err := pythonInt(raw)
+		notBefore, err := wholeSeconds(raw)
 		if err != nil {
 			return fmt.Errorf("%w: not-before claim (nbf) must be an integer", ErrRefused)
 		}
@@ -54,7 +53,7 @@ func checkClaims(claims rawClaims, audience, issuer string, now time.Time) error
 		}
 	}
 	if raw, present := claims["exp"]; present {
-		expiresAt, err := pythonInt(raw)
+		expiresAt, err := wholeSeconds(raw)
 		if err != nil {
 			return fmt.Errorf("%w: expiry claim (exp) must be an integer", ErrRefused)
 		}
@@ -82,7 +81,7 @@ func checkClaims(claims rawClaims, audience, issuer string, now time.Time) error
 	return nil
 }
 
-// checkIssuer compares the issuer exactly, as PyJWT does, against the issuer
+// checkIssuer compares the issuer exactly against the issuer
 // the provider itself publishes, not the configured address: ParseMetadata
 // already tolerated a trailing-slash difference there, and a token must name
 // the provider exactly as the provider names itself.
@@ -97,8 +96,8 @@ func checkIssuer(raw json.RawMessage, issuer string) error {
 	return nil
 }
 
-// checkAudience is _validate_aud with strict mode off: one audience or a list
-// of them, and the client must be among them.
+// checkAudience accepts one audience or a list of them, and the client must
+// be among them.
 func checkAudience(raw json.RawMessage, audience string) error {
 	if !truthy(raw) {
 		return fmt.Errorf("%w: token is missing the aud claim", ErrRefused)
@@ -134,10 +133,10 @@ func audienceList(raw json.RawMessage) ([]string, error) {
 	return audiences, nil
 }
 
-// pythonInt is what `int(value)` accepts for a claim PyJWT reads as a time: a
-// JSON number, truncated towards zero, a boolean, or a string holding a whole
-// number.
-func pythonInt(raw json.RawMessage) (int64, error) {
+// wholeSeconds reads a time claim as whole seconds: a JSON number, truncated
+// towards zero, a boolean (1 or 0), or a string holding a whole number.
+// Anything else refuses the token.
+func wholeSeconds(raw json.RawMessage) (int64, error) {
 	var number float64
 	if err := json.Unmarshal(raw, &number); err == nil {
 		if math.IsNaN(number) || math.IsInf(number, 0) {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-const PREFIX = "surfsense:notebook-panel-collapsed:";
+const PREFIX = "soloclef:notebook-panel-collapsed:";
 
 /** Whether a notebook side panel is collapsed; remembered per browser, best effort. */
 export function usePanelPreference(panel: "sources" | "studio") {

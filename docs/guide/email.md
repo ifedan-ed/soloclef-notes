@@ -1,34 +1,58 @@
 # Email
 
 You can connect your mailboxes so the assistant can search and read your
-mail. From a Stalwart mailbox it can also write drafts, which are sent only
-when you press Send.
+mail. From a JMAP mailbox it can also write drafts, which are sent only when
+you press Send.
 
-There are three kinds of mailbox, all added under Settings, Connectors:
+Mailboxes are added under Settings, Connectors, Mail. There are three ways
+to connect one:
 
 | Mailbox | How it connects | Read | Draft and send |
 | --- | --- | --- | --- |
-| Any IMAP mailbox | Server, username and password or app password, on the Email (IMAP) card | Yes | No |
-| Outlook.com and Microsoft 365 | Microsoft's own sign-in, on the Email (IMAP) card | Yes | No |
-| Stalwart | Stalwart's own sign-in or an app password, on the Stalwart (JMAP) card | Yes, and whole conversations | Yes, when you press Send |
+| A JMAP mailbox, on any JMAP server | Email address, server address and app password | Yes, and whole conversations | Yes, when you press Send |
+| Any IMAP mailbox | Host, port, username and password or app password | Yes | No |
+| Outlook.com and Microsoft 365 | Microsoft's own sign-in | Yes | No |
 
 Soloclef also sends you a few emails of its own. See
 [Emails the app sends you](#emails-the-app-sends-you).
 
-## Connecting an IMAP mailbox
+## Adding a mailbox
 
-1. Open Settings, Connectors, and choose Connect on the Email (IMAP) card.
-2. Choose Add account and fill in:
-    - Label: a name for the mailbox, such as Work inbox. Empty uses the
-      username.
-    - IMAP host and Port: your provider's IMAP server. The port is 993
+Open Settings, Connectors, choose Mail, then Add mailbox. Pick JMAP or IMAP
+at the top of the dialog. If the server has Microsoft sign-in set up, a
+Microsoft button is offered there too.
+
+### JMAP
+
+JMAP is a modern mail protocol. Many mail servers offer it next to IMAP.
+
+1. Enter your email address, the server's address and an app password.
+   Any https address on the server works: its base address, such as
+   `https://mail.example.com`, or its JMAP session URL. Make the app
+   password in your mail server's account settings.
+2. Choose Add. Soloclef signs in first and saves the mailbox only if that
+   works. It finds the server's JMAP session at `/.well-known/jmap` on that
+   address's host.
+
+If the server says it is reached under another address, the dialog shows
+that address; enter it instead.
+
+The server must be reachable from the internet over https on port 443.
+Whether a mailbox can send depends on the app password's permissions on the
+server. The mailbox's row says Read only when it cannot send.
+
+### IMAP
+
+1. Enter:
+    - Email address: the name you sign in with.
+    - IMAP server and port: your provider's IMAP server. The port is 993
       unless you change it.
-    - Use TLS: on by default. With it off, the connection uses STARTTLS
+    - App password.
+    - Name, if you want one, such as Work. Empty uses the address.
+    - TLS: on by default. With it off, the connection uses STARTTLS
       instead, usually on port 143. Mail is never sent in plain text.
-    - Username and Password.
-3. Choose Test connection. It says how many folders it found, and saves
-   nothing.
-4. Choose Save.
+2. Choose Add. Soloclef signs in first and saves the mailbox only if that
+   works.
 
 If your account uses two-step sign-in, use an app password. For Gmail, make
 one under Google Account, Security, App passwords.
@@ -40,7 +64,7 @@ The mail server must be reachable from the internet.
 Microsoft no longer lets IMAP sign in with a password, so Outlook.com,
 Hotmail and Microsoft 365 mailboxes connect through Microsoft:
 
-1. On the Email (IMAP) card, choose Connect a Microsoft account.
+1. In the Add mailbox dialog, choose Microsoft.
 2. Sign in on Microsoft's page and accept. Microsoft's page says the app may
    read and write your mail, because Microsoft has no read-only permission
    for IMAP. Soloclef only reads.
@@ -56,49 +80,21 @@ Some things to know:
   approve the app first. The page says so.
 - The sign-in renews itself while the mailbox is used. Changing your
   Microsoft password does not end it. Microsoft ends it after 90 days without
-  use, or when you or your administrator revoke it. The row then says
-  "Microsoft needs you to sign in again." with a Reconnect button.
+  use, or when you or your administrator revoke it. The mailbox then offers
+  Reconnect.
 - Only the mailbox of the account you sign in with can be added. Shared
   mailboxes can't.
 - Removing the mailbox deletes the sign-in from Soloclef. To remove the app
   from your Microsoft account too, go to account.live.com/consent/Manage for
   a personal account, or ask your administrator.
 
-## Connecting a Stalwart mailbox
+## Your mailboxes
 
-Stalwart is a mail server that speaks JMAP. Choose Connect on the Stalwart
-(JMAP) card, then one of two ways:
+Each connected mailbox shows its address, whether it is JMAP or IMAP, and
+the result of its last test. Test signs in again and counts the folders.
 
-- Sign in with Stalwart. Enter the server's address, such as
-  `mail.example.com`, and choose Continue to Stalwart. You sign in on
-  Stalwart's own page, so Soloclef never sees your password. This is offered
-  when both this site and your Stalwart server allow it.
-- Use an app password. Make one in Stalwart's Account Manager, under
-  Credentials. Enter the server's address, an optional label, your username
-  and the app password, and choose Save.
-
-Any of the server's addresses works. If Stalwart calls itself by another
-name than the one you enter, for example `stalwart.example.com` when you enter
-`mail.example.com`, Soloclef connects with the server's own address and shows
-it on the mailbox's row.
-
-Each mailbox in the list says whether it can send: "Can send drafts, each
-only after you confirm it." or "Read-only: this sign-in can't send mail.",
-depending on what Stalwart allows. Test connection signs in again and counts
-the folders.
-
-The Stalwart server must be reachable from the internet over https on port
-443.
-
-## Removing a mailbox
-
-Remove takes a mailbox off Soloclef. Nothing in the mailbox changes. For a
-Stalwart sign-in, Soloclef also asks Stalwart to end it. For an app password,
-delete the password in your mail provider too.
-
-To pause all your IMAP and Microsoft mailboxes without removing them, pick
-Email (IMAP) under Your connectors and switch off Enabled. A Stalwart mailbox
-has no such switch: remove it to stop the assistant using it.
+Remove takes a mailbox off Soloclef. Nothing in the mailbox changes. Delete
+the app password in your mail server's settings too.
 
 Passwords and sign-ins are stored encrypted and are never shown again.
 
@@ -112,12 +108,12 @@ never becomes a source and is never added to search. The assistant can:
   It searches the inbox unless you name a folder, and every mailbox unless
   you name one;
 - read a message, with its list of attachments;
-- read a whole conversation, in a Stalwart mailbox;
+- read a whole conversation, in a JMAP mailbox;
 - read an attachment: PDF, Word, PowerPoint and EPUB files with your
   parser, text files as they are, and pictures with your vision model. The
   text is used for that answer only. To keep an attachment, save it and
   upload it as a source;
-- draft a message, from a Stalwart mailbox that can send.
+- draft a message, from a JMAP mailbox that can send.
 
 It never deletes, moves or flags mail, and never marks a message as read.
 
@@ -139,7 +135,7 @@ Limits:
 ## Drafts: nothing is sent until you press Send
 
 The assistant cannot send mail. When you ask it to write or answer a message
-from a Stalwart mailbox that can send, it makes a draft and shows it on a
+from a JMAP mailbox that can send, it makes a draft and shows it on a
 card:
 
 - the mailbox it is from, To, Cc and Bcc, the subject and the text;
@@ -171,7 +167,7 @@ A draft can carry:
 
 - your documents, as the original file you uploaded;
 - Studio outputs, such as a slide deck, report or audio overview;
-- an attachment of a message in a Stalwart mailbox, to forward it.
+- an attachment of a message in a JMAP mailbox, to forward it.
 
 The files are part of what you confirm. If one changes or is removed after
 the draft was made, the draft can't be sent as it is. A different file is

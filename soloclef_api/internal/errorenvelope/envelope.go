@@ -1,29 +1,27 @@
 // Package errorenvelope writes the error body every Soloclef API error has.
 //
-// The shape is a contract with the web app and the mobile app, not a detail of
-// the Python tier: app.py's _build_error_response wraps every refusal in
-// {"error": {...}, "detail": message} and echoes the request id. A route served
-// from Go has to refuse requests in the same words.
+// The shape is a contract with the web app and the mobile app, installed
+// builds included: every refusal is {"error": {...}, "detail": message},
+// echoing the request id, and every route refuses in that shape.
 package errorenvelope
 
 import (
 	"net/http"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Writer holds what the envelope needs that is deployment-specific.
 type Writer struct {
-	// ReportURL is app.exceptions.ISSUES_URL, the contact page of this
-	// deployment's own address.
+	// ReportURL is where a person reports a problem: the contact page of
+	// this deployment's own address.
 	ReportURL string
 	// Now is overridable for tests only.
 	Now func() time.Time
 }
 
-// Write sends the refusal. The message is the text the Python route would have
-// put in HTTPException(detail=...), word for word.
+// Write sends the refusal, with the route's own message as `detail`.
 func (w Writer) Write(response http.ResponseWriter, status int, message, requestID string) {
 	w.WriteCoded(response, status, CodeForStatus(status), message, requestID)
 }
@@ -38,29 +36,29 @@ func (w Writer) WriteCoded(response http.ResponseWriter, status int, code, messa
 		now = time.Now
 	}
 
-	details := pythonjson.NewObject()
+	details := wirejson.NewObject()
 	details.Set("code", code)
 	details.Set("message", message)
 	details.Set("status", status)
 	details.Set("request_id", requestID)
-	details.Set("timestamp", pythonjson.ISOFormat(now()))
+	details.Set("timestamp", wirejson.DateTimeOffset(now()))
 	details.Set("report_url", w.ReportURL)
 
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("error", details)
 	body.Set("detail", message)
 
-	encoded, err := pythonjson.Marshal(body)
+	encoded, err := wirejson.Marshal(body)
 	if err != nil {
 		http.Error(response, "internal error", http.StatusInternalServerError)
 		return
 	}
 
 	response.Header().Set("X-Request-ID", requestID)
-	pythonjson.Send(response, status, encoded)
+	wirejson.Send(response, status, encoded)
 }
 
-// CodeForStatus is app.py's _status_to_code.
+// CodeForStatus is the envelope's error code for an HTTP status.
 func CodeForStatus(status int) string {
 	switch status {
 	case http.StatusBadRequest:

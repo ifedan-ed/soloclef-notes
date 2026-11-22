@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/mcpserver"
 )
 
@@ -31,7 +31,7 @@ import (
 // publicServer is that answer for one row's server_config. A server_config
 // that is not the sealed form is errRowRefused: a row that cannot be shown
 // truthfully is not shown.
-func publicServer(connection Connection) (*pythonjson.Object, error) {
+func publicServer(connection Connection) (*wirejson.Object, error) {
 	if _, err := validated(connection); err != nil {
 		return nil, err
 	}
@@ -43,12 +43,12 @@ func publicServer(connection Connection) (*pythonjson.Object, error) {
 }
 
 // publicStored is the answer for settings as stored.
-func publicStored(stored mcpserver.Stored) *pythonjson.Object {
-	shown := pythonjson.NewObject()
+func publicStored(stored mcpserver.Stored) *wirejson.Object {
+	shown := wirejson.NewObject()
 	shown.Set("url", stored.URL)
 	shown.Set("transport", stored.Transport)
 
-	auth := pythonjson.NewObject()
+	auth := wirejson.NewObject()
 	auth.Set("type", string(stored.Auth.Type))
 	switch stored.Auth.Type {
 	case mcpserver.AuthHeader:
@@ -70,7 +70,7 @@ func publicStored(stored mcpserver.Stored) *pythonjson.Object {
 	}
 	shown.Set("auth", auth)
 
-	headers := pythonjson.NewObject()
+	headers := wirejson.NewObject()
 	for _, name := range sortedNames(stored.Headers) {
 		headers.Set(name, stored.Headers[name].Mask)
 	}
@@ -94,8 +94,8 @@ func sortedNames(headers map[string]mcpserver.Secret) []string {
 // publicConnectorConfig is the public part of an MCP row's whole config, as
 // the generic connection reads show it: its server, shown as above, beside
 // the keys public_config.go lets through.
-func publicConnectorConfig(connection Connection, config *pythonjson.Object) (*pythonjson.Object, error) {
-	shown := pythonjson.NewObject()
+func publicConnectorConfig(connection Connection, config *wirejson.Object) (*wirejson.Object, error) {
+	shown := wirejson.NewObject()
 	for _, key := range config.Keys() {
 		value, _ := config.Get(key)
 		if key != "server_config" {

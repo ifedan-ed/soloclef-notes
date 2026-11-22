@@ -13,10 +13,11 @@ const HealthPath = "/health"
 const MCPPath = "/mcp"
 
 // Build returns the handler this server serves: the MCP endpoint wrapped with
-// identity and CORS, plus the health probe. Every other path, the OAuth
+// identity (the key, checked with the API by keys) and CORS, plus the health
+// probe. Every other path, the OAuth
 // discovery documents some clients probe included, is the mux's plain 404:
 // an agent connects with an API key, so there is no sign-in to point it at.
-func Build(server *mcp.Server) http.Handler {
+func Build(server *mcp.Server, keys KeyChecker) http.Handler {
 	endpoint := mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
 		// Stateless: no session state is kept between requests, so any replica
@@ -36,6 +37,7 @@ func Build(server *mcp.Server) http.Handler {
 	return crossOrigin(&identityMiddleware{
 		next:        routes,
 		publicPaths: map[string]bool{HealthPath: true},
+		keys:        keys,
 	})
 }
 

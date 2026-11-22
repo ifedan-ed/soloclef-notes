@@ -1,7 +1,10 @@
 // Package nextcloud is an account's files in the deployment's Nextcloud,
 // over WebDAV: reading a stored connection's credentials (Credentials),
 // listing, searching and downloading (Client), and the two writes the
-// chat may make with a person's approval (Writer).
+// chat may make with a person's approval (Writer); and the same account's
+// contacts and calendars over CardDAV and CalDAV and its notes over the
+// Notes app's API (PIM), for the chat's tools that read and, with a
+// person's approval each time, change them.
 //
 // It is shared because two tiers reach the same files the same way: the
 // API imports a picked file into the library (soloclef_api/internal/

@@ -32,7 +32,10 @@ type entry struct{ name, group string }
 // make the file asked for. And the tools whose card is itself the question
 // (create_automation, draft_email): they only prepare something the person
 // creates or sends, or discards, on the card, so no mark applies to them
-// (soloclef_assistant/assembly, cardIsTheQuestion).
+// (soloclef_assistant/assembly, cardIsTheQuestion). The Nextcloud tools that
+// change a contact, an event or a note are left out for the same reason the
+// other way round: each asks every time, whatever is marked
+// (nextcloudtools.ChangingNames), so a mark would promise nothing.
 var catalogue = func() []entry {
 	// Adding papers and pages to a notebook's sources is listed with the
 	// documents it adds to: a person who wants to approve each paper too
@@ -48,6 +51,7 @@ var catalogue = func() []entry {
 		entry{websearch.Exa.ToolName(), "The web"},
 		entry{websearch.Tavily.ToolName(), "The web"},
 		entry{pagereader.ToolName, "The web"},
+		entry{pagereader.BrowserToolName, "The web"},
 		entry{academic.PubMedTool, "Research papers"},
 		entry{academic.ArxivTool, "Research papers"},
 		entry{academic.PreprintTool, "Research papers"},
@@ -64,6 +68,14 @@ var catalogue = func() []entry {
 		entry{nextcloudtools.ReadTool, "Nextcloud"},
 		entry{nextcloudtools.CreateTool, "Nextcloud"},
 		entry{nextcloudtools.TrashTool, "Nextcloud"},
+		entry{nextcloudtools.SearchContactTool, "Nextcloud"},
+		entry{nextcloudtools.ReadContactTool, "Nextcloud"},
+		entry{nextcloudtools.CalendarsTool, "Nextcloud"},
+		entry{nextcloudtools.EventsTool, "Nextcloud"},
+		entry{nextcloudtools.SearchEventTool, "Nextcloud"},
+		entry{nextcloudtools.ReadEventTool, "Nextcloud"},
+		entry{nextcloudtools.SearchNoteTool, "Nextcloud"},
+		entry{nextcloudtools.ReadNoteTool, "Nextcloud"},
 	)
 	return list
 }()

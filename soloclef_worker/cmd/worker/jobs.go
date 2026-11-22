@@ -92,11 +92,11 @@ const (
 	reconcileBatch      = 100
 )
 
-// The longest each job may run. A podcast's is the Celery limit the Python
-// task ran under: an hour-long episode is hundreds of lines, and each of
-// its calls is bounded on its own as well.
+// The longest each job may run. A podcast's is the broker's hard limit,
+// eight hours: an hour-long episode is hundreds of lines, and each of its
+// calls is bounded on its own as well.
 const (
-	podcastDeadline = broker.CeleryHardTimeLimit
+	podcastDeadline = broker.HardTimeLimit
 	namingDeadline  = 5 * time.Minute
 	folderDeadline  = time.Hour
 	erasureDeadline = 2 * time.Hour
@@ -106,7 +106,7 @@ const (
 	// A ten-minute video is one model call or three, its narration, and a
 	// few minutes of drawing and joining (SOLOCLEF_WORKER_VIDEO_RENDER_TIMEOUT
 	// bounds those); half an hour leaves room for a slow model and a busy
-	// speech service. The Remotion render it replaced was given two hours.
+	// speech service.
 	videoDeadline = 30 * time.Minute
 )
 

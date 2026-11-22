@@ -1,7 +1,7 @@
 # soloclef_parse_service
 
-pymupdf4llm behind one HTTP endpoint. It is the one Python process the Go
-indexing pipeline keeps: MuPDF's layout model (headings, reading order across
+pymupdf4llm behind one HTTP endpoint. It is the one Python process in the Go
+indexing pipeline: MuPDF's layout model (headings, reading order across
 columns, real pipe tables) has no Go equivalent. It imports nothing from the
 application.
 

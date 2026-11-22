@@ -1,13 +1,15 @@
 /**
  * Send browser crashes to the backend log (POST /api/v1/client-errors), so a
  * "Something went wrong" page or an uncaught error leaves a line an operator
- * can find, with the page path and the build that crashed.
+ * can find, with the page path and the build that crashed; and, when the
+ * server takes error reports, to the collector too (lib/error-reports).
  *
  * Deliberately small: pathname only (no query string or hash, which can carry
  * tokens), capped message/stack sizes, one report per distinct error, at most
  * a handful per page load, and it can never throw into the caller.
  */
 import { APP_VERSION, buildBackendUrl } from "@/lib/env-config";
+import { sendErrorReport } from "@/lib/error-reports/send";
 
 export type ClientErrorKind =
 	| "error-boundary"
@@ -104,6 +106,10 @@ export function reportClientError(
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(payload),
 		}).catch(() => {});
+		// The same error to the collector, when this server takes reports
+		// (lib/error-reports). A page that reloaded itself to recover is a
+		// line in the log, not a crash anyone saw.
+		if (!options.recoveredByReload) void sendErrorReport(kind, error);
 		return payload;
 	} catch {
 		return null;

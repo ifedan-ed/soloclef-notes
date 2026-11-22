@@ -11,7 +11,7 @@
 // cannot put its session into the phone's browser sheet, and no token may
 // travel in a URL, where providers, proxies and browser history keep it.
 // So the app asks for a code with its bearer token, opens the code's page
-// in the sheet, and this tier, holding what the code stands for, starts the
+// in the sheet, and the API, holding what the code stands for, starts the
 // flow inside that browser.
 //
 // # The purposes
@@ -47,18 +47,18 @@
 // with the deployment's secret key before it is held, so no provider token
 // is ever in Valkey in the clear.
 //
-// # What changed from the Python
+// # Guarantees
 //
-//   - No workspace: a hand-off, its notebook and its connection are the
-//     account's, and every row is read with its owner named (driveconnect,
-//     drivesync), so another account's notebook or connection is the same
-//     404 as one that was never made.
-//   - A Valkey that cannot be reached fails the request (503). The Python
-//     fell back to the worker's memory, where a code issued by one replica
-//     was a dead link on the next.
+//   - A hand-off, its notebook and its connection are the account's, and
+//     every row is read with its owner named (driveconnect, drivesync), so
+//     another account's notebook or connection is the same 404 as one that
+//     was never made.
+//   - A Valkey that cannot be reached fails the request (503). There is no
+//     fallback to a process's memory, where a code issued by one replica
+//     would be a dead link on the next.
 //   - Valkey's own expiry ends a secret; there is no issued-at to compare
 //     with a clock that may differ between replicas.
-//   - No rate limits of the package's own beside the tier's general one:
+//   - No rate limits of the package's own beside the API's general one:
 //     every secret is 32 random bytes and single use, so guessing gains
 //     nothing the general limit does not already count.
 //   - The Picker's import is the website's own import (drivesync.ImportFor),

@@ -1,4 +1,5 @@
 import { GENERIC_CHAT_ERROR_MESSAGE } from "@/lib/chat/chat-error-classifier";
+import { retryAfterMs as retryAfterMsOf } from "@/lib/http/retry-after";
 
 export async function toHttpResponseError(
 	response: Response
@@ -66,16 +67,10 @@ export async function toHttpResponseError(
 			: typeof parsedBody?.retryAfterMs === "number"
 				? parsedBody.retryAfterMs
 				: undefined;
-	const headerRetryAfterMsRaw = response.headers.get("retry-after-ms");
-	const headerRetryAfterMs = headerRetryAfterMsRaw ? Number.parseFloat(headerRetryAfterMsRaw) : NaN;
-	const retryAfterHeader = response.headers.get("retry-after");
-	const retryAfterSeconds = retryAfterHeader ? Number.parseFloat(retryAfterHeader) : NaN;
-	const retryAfterMsFromHeader = Number.isFinite(headerRetryAfterMs)
-		? Math.max(0, Math.round(headerRetryAfterMs))
-		: Number.isFinite(retryAfterSeconds)
-			? Math.max(0, Math.round(retryAfterSeconds * 1000))
-			: undefined;
-	const retryAfterMs = detailRetryAfterMs ?? topRetryAfterMs ?? retryAfterMsFromHeader ?? undefined;
+	// The body's retry_after_ms (a cancelling turn's) is the exact wait; the
+	// standard header (the rate limiter's 429) is the fallback.
+	const retryAfterMs =
+		detailRetryAfterMs ?? topRetryAfterMs ?? retryAfterMsOf(response.headers.get("retry-after"));
 	const message = detailNestedMessage ?? topLevelMessage ?? GENERIC_CHAT_ERROR_MESSAGE;
 
 	return Object.assign(new Error(message), { errorCode, retryAfterMs });

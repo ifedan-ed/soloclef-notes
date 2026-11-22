@@ -396,7 +396,7 @@ test.describe("Studio output list", () => {
 /**
  * The report reading view (ui/report/report-viewer.tsx): contents list with
  * scroll-spy, section suggestions from the fake quick model
- * (tests/e2e/fakes/quick_llm.py: flashcards under section 1, a quiz under 2,
+ * (docker/e2e-web-go/model-stub/stub.py: flashcards under section 1, a quiz under 2,
  * a mind map under 3), Add → progress card → the finished output embedded,
  * dismiss and sources. The e2e stack cannot generate, so the queued
  * output is finished by POST /__e2e__/seed/complete-output.

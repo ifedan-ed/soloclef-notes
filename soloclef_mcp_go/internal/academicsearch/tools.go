@@ -18,15 +18,15 @@ import (
 	"fmt"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/rendering"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/restclient"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/tooldefinition"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/toolschema"
 )
 
-// queryParameter and resultsParameter are shared by all three tools, as the
-// Python annotations are.
+// queryParameter and resultsParameter are shared by all three tools, so the
+// three schemas describe them in the same words.
 func queryParameter() toolschema.Parameter {
 	return toolschema.Parameter{
 		Name:        "query",
@@ -100,12 +100,12 @@ func pubmed(client *restclient.Client) tooldefinition.Definition {
 		Handle: func(ctx context.Context, arguments toolschema.Arguments) (string, error) {
 			since, sinceGiven := arguments.OptionalNumber("since")
 			until, untilGiven := arguments.OptionalNumber("until")
-			return search(ctx, client, arguments, "pubmed", pythonjson.NewObject(
-				pythonjson.Field("query", pythonjson.Str(arguments.Text("query"))),
-				pythonjson.Field("max_results", pythonjson.Num(arguments.Number("max_results"))),
-				pythonjson.Field("since", pythonjson.OptionalNum(since, sinceGiven)),
-				pythonjson.Field("until", pythonjson.OptionalNum(until, untilGiven)),
-				pythonjson.Field("full_text", pythonjson.Flag(arguments.Flag("full_text"))),
+			return search(ctx, client, arguments, "pubmed", orderedjson.NewObject(
+				orderedjson.Field("query", orderedjson.Str(arguments.Text("query"))),
+				orderedjson.Field("max_results", orderedjson.Num(arguments.Number("max_results"))),
+				orderedjson.Field("since", orderedjson.OptionalNum(since, sinceGiven)),
+				orderedjson.Field("until", orderedjson.OptionalNum(until, untilGiven)),
+				orderedjson.Field("full_text", orderedjson.Flag(arguments.Flag("full_text"))),
 			))
 		},
 	}
@@ -156,27 +156,27 @@ func preprint(client *restclient.Client) tooldefinition.Definition {
 		// The source in the path is always medrxiv: the backend's medRxiv source
 		// serves both servers and picks between them from the body's "server".
 		Handle: func(ctx context.Context, arguments toolschema.Arguments) (string, error) {
-			return search(ctx, client, arguments, "medrxiv", pythonjson.NewObject(
-				pythonjson.Field("query", pythonjson.Str(arguments.Text("query"))),
-				pythonjson.Field("max_results", pythonjson.Num(arguments.Number("max_results"))),
-				pythonjson.Field("server", pythonjson.Str(arguments.Text("server"))),
+			return search(ctx, client, arguments, "medrxiv", orderedjson.NewObject(
+				orderedjson.Field("query", orderedjson.Str(arguments.Text("query"))),
+				orderedjson.Field("max_results", orderedjson.Num(arguments.Number("max_results"))),
+				orderedjson.Field("server", orderedjson.Str(arguments.Text("server"))),
 			))
 		},
 	}
 }
 
-func queryAndCount(arguments toolschema.Arguments) pythonjson.Value {
-	return pythonjson.NewObject(
-		pythonjson.Field("query", pythonjson.Str(arguments.Text("query"))),
-		pythonjson.Field("max_results", pythonjson.Num(arguments.Number("max_results"))),
+func queryAndCount(arguments toolschema.Arguments) orderedjson.Value {
+	return orderedjson.NewObject(
+		orderedjson.Field("query", orderedjson.Str(arguments.Text("query"))),
+		orderedjson.Field("max_results", orderedjson.Num(arguments.Number("max_results"))),
 	)
 }
 
 // search runs one source and renders its rows. The body is sent as written,
-// nulls included, because the backend's academic door reads an absent year and
-// a null year the same way and the Python original does not strip them.
+// nulls included: the backend's academic route reads an absent year and a null
+// year the same way, so there is nothing to gain by stripping them.
 func search(ctx context.Context, client *restclient.Client, arguments toolschema.Arguments,
-	source string, body pythonjson.Value) (string, error) {
+	source string, body orderedjson.Value) (string, error) {
 	reply, err := client.Do(ctx, restclient.Call{
 		Method:   "POST",
 		Path:     "/academic-search/" + source,
@@ -185,17 +185,17 @@ func search(ctx context.Context, client *restclient.Client, arguments toolschema
 	if err != nil {
 		return "", err
 	}
-	rows := []pythonjson.Value{}
-	if reply.Kind == pythonjson.Array {
+	rows := []orderedjson.Value{}
+	if reply.Kind == orderedjson.Array {
 		rows = reply.Array
 	}
 	if rendering.Chosen(arguments) == rendering.JSON {
-		return rendering.ToJSON(pythonjson.Value{Kind: pythonjson.Array, Array: rows}), nil
+		return rendering.ToJSON(orderedjson.Value{Kind: orderedjson.Array, Array: rows}), nil
 	}
 	return render(arguments.Text("query"), rows), nil
 }
 
-func render(query string, rows []pythonjson.Value) string {
+func render(query string, rows []orderedjson.Value) string {
 	if len(rows) == 0 {
 		return fmt.Sprintf("No results for \"%s\".", query)
 	}
@@ -204,17 +204,17 @@ func render(query string, rows []pythonjson.Value) string {
 	text.Raw("")
 	for _, row := range rows {
 		paper, _ := row.Lookup("paper")
-		text.Line("## %s", pythonjson.Text(row, "title", "Untitled"))
-		if meta := pythonjson.TruthyText(row, "meta"); meta != "" {
+		text.Line("## %s", orderedjson.Text(row, "title", "Untitled"))
+		if meta := orderedjson.TruthyText(row, "meta"); meta != "" {
 			text.Raw(meta)
 		}
 		if ids := identifiers(paper); ids != "" {
 			text.Raw(ids)
 		}
-		if url := pythonjson.TruthyText(row, "url"); url != "" {
+		if url := orderedjson.TruthyText(row, "url"); url != "" {
 			text.Raw(url)
 		}
-		if snippet := strings.TrimSpace(pythonjson.TruthyText(row, "snippet")); snippet != "" {
+		if snippet := strings.TrimSpace(orderedjson.TruthyText(row, "snippet")); snippet != "" {
 			text.Line("> %s", snippet)
 		}
 		text.Raw("")
@@ -222,8 +222,8 @@ func render(query string, rows []pythonjson.Value) string {
 	return text.Trimmed()
 }
 
-// identifierLabels are printed in this order, which is the order the Python
-// renderer walks them in.
+// identifierLabels are printed in this order, the most widely resolvable
+// identifier first; the order is part of the pinned tool results.
 var identifierLabels = []struct{ key, label string }{
 	{"doi", "DOI"},
 	{"pmid", "PMID"},
@@ -231,10 +231,10 @@ var identifierLabels = []struct{ key, label string }{
 	{"arxiv_id", "arXiv"},
 }
 
-func identifiers(paper pythonjson.Value) string {
+func identifiers(paper orderedjson.Value) string {
 	var parts []string
 	for _, pair := range identifierLabels {
-		if value := pythonjson.TruthyText(paper, pair.key); value != "" {
+		if value := orderedjson.TruthyText(paper, pair.key); value != "" {
 			parts = append(parts, fmt.Sprintf("%s: %s", pair.label, value))
 		}
 	}

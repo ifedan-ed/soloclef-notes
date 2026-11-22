@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/chat/turns"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/answerpdf"
 )
 
 // These tests need no database: they are the package's own rules, asked
@@ -116,6 +117,7 @@ func TestTheServiceRefusesToStartIncomplete(t *testing.T) {
 			Store: Store{Pool: &pgxpool.Pool{}}, Turns: registry,
 			Forget:   func(context.Context, int64) error { return nil },
 			Tools:    func(context.Context, string) ([]Tool, error) { return nil, nil },
+			Print:    func(context.Context, string, int64, answerpdf.Document) ([]byte, error) { return nil, nil },
 			StopWait: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now,
 		}
 	}
@@ -127,6 +129,7 @@ func TestTheServiceRefusesToStartIncomplete(t *testing.T) {
 		"no registry":  func(s *Service) { s.Turns = nil },
 		"no Forget":    func(s *Service) { s.Forget = nil },
 		"no tool list": func(s *Service) { s.Tools = nil },
+		"no printer":   func(s *Service) { s.Print = nil },
 		"no wait":      func(s *Service) { s.StopWait = 0 },
 		"no logger":    func(s *Service) { s.Logger = nil },
 		"no clock":     func(s *Service) { s.Now = nil },
@@ -155,8 +158,8 @@ func TestTheRouteTableNamesEachRouteOnceAndItsBodyRoutes(t *testing.T) {
 	if got := strings.Join(BodyRoutes(), "\n"); got != strings.Join(want, "\n") {
 		t.Errorf("routes that read a body:\n%s\nwant:\n%s", got, strings.Join(want, "\n"))
 	}
-	if len(seen) != 13 {
-		t.Errorf("%d routes, want 13", len(seen))
+	if len(seen) != 14 {
+		t.Errorf("%d routes, want 14", len(seen))
 	}
 }
 

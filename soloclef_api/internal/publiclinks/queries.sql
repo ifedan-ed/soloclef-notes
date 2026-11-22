@@ -8,8 +8,8 @@
 -- `snapshot_data` is the output's frozen copy and the list reads one key of
 -- it, so only that key is selected. `->` on something that is not an object
 -- is NULL, and a title that is not a string is treated as none, so no stored
--- value can fail the list. "None" is the empty string: an empty title is no
--- title either, and one spelling of that is enough.
+-- value can fail the list. An empty title is no title either, and one
+-- spelling of that (null) is enough.
 --
 -- The join is on the owner as well as the id. A link is only ever made to
 -- the maker's own output, and saying so in the statement means a row that

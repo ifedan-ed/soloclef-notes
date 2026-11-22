@@ -2,11 +2,9 @@ import type { RunStatus } from "@/contracts/types/automation.types";
 
 /**
  * How a run (or one of its steps) ended, in words for the run page. Mirrors
- * the ``error.type`` values a run row holds, the Python tier's and the Go
- * worker's:
- * - ``app/automations/runtime/time_limit.py`` (``TimedOut``)
- * - ``app/automations/runtime/step.py`` (``StepTimedOut``)
- * - ``app/automations/runtime/cancellation.py`` (``Cancelled``)
+ * the ``error.type`` values run rows hold: the worker's own words
+ * (soloclef_worker/internal/automationrun), and the CamelCase names that runs
+ * stored before them still carry.
  */
 export type RunErrorTone = "destructive" | "warning" | "muted";
 

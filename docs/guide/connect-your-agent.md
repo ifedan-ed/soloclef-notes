@@ -8,26 +8,47 @@ Every agent connects with an API key: coding agents such as Claude Code,
 Codex and Cursor, Claude Desktop, and other MCP clients such as Open WebUI.
 The agent acts as you and can do with your documents whatever you can.
 
-## First, turn on API access
-
-In Settings, API access, switch on API and agent access. It is off for a new
-account, and until it is on every agent is refused.
-
 ## Connect an agent
 
-1. In Settings, API access, choose Create API key. Give it a name and, if
-   you like, an expiry. Copy the key: it is shown only once.
-2. Open your avatar menu, choose Connect your agent, and keep Remote
-   selected.
-3. Pick your agent's tab: Claude Code, Codex, OpenCode, Cursor, Claude
-   Desktop, VS Code, Windsurf or Gemini CLI.
-4. Follow its steps, pasting your key in place of `ss_pat_your_key_here`.
+1. Open your avatar menu and choose Connect your agent, or choose Connect
+   your agent in Settings, API access.
+2. Choose Create key. API access is off for a new account, and a key is
+   refused until it is on, so while it is off the button reads Turn on and
+   create key and does both. The key is shown only once.
+3. Keep Remote selected and pick your agent's tab: Claude Code, Codex,
+   OpenCode, Cursor, Claude Desktop, VS Code, Windsurf or Gemini CLI. Its
+   setup already holds your new key; copy it and follow the steps.
+
+You can also make a key in Settings, API access with Create API key, which
+lets you name it and set an expiry, and then choose Set up an agent.
 
 The key is sent as an `Authorization: Bearer` header. A client that can't
 set that header can send it as `X-API-Key` instead.
 
-In Claude Code, for example, run the command shown, then `/mcp` should list
-soloclef as connected.
+In Claude Code, for example, the setup is one command:
+
+```bash
+claude mcp add --transport http soloclef https://notes.example.org/mcp \
+  --header "Authorization: Bearer sc_pat_your_key_here"
+```
+
+Then `/mcp` in Claude Code lists soloclef as connected. In Cursor, add this
+to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "soloclef": {
+      "url": "https://notes.example.org/mcp",
+      "headers": { "Authorization": "Bearer sc_pat_your_key_here" }
+    }
+  }
+}
+```
+
+The key is checked when the agent connects. A mistyped, revoked or expired
+key is refused at once, and so is every key while API access is off, so an
+agent never shows as connected with a key that does not work.
 
 For Open WebUI, add a tool server of type MCP with your server's address
 followed by `/mcp`, bearer authentication, and the key. To give it only the

@@ -8,17 +8,15 @@
 // The third is the address the manifest hands out as `content_url`: the PDF
 // viewer fetches the pages it shows from it by byte range.
 //
-// # What it does better than the Python
+// # Guarantees
 //
 //   - **The manifest is one statement**, the document and its newest original
-//     together, where the Python checked a membership, read the document and
-//     then read the file.
+//     together.
 //   - **The download honours Range and validators**, sends its length,
 //     and decides everything that can fail before the status line, through
 //     the code the artifact routes stream with (artifacts.Gate.StreamStored,
-//     over objecthttp). The Python download handed a generator to
-//     StreamingResponse: no length, no resume, and a missing file was a 200
-//     that broke off.
+//     over objecthttp), so a missing file is a 404, never a 200 that breaks
+//     off.
 //   - **A long download is not cut at the server's write timeout**: the body
 //     is paced by a deadline that moves while the client keeps reading
 //     (internal/rollingdeadline).

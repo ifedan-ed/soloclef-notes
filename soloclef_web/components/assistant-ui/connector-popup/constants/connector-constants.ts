@@ -9,7 +9,7 @@ import type { SearchSourceConnector } from "@/contracts/types/connector.types";
 export const DEPRECATED_CONNECTOR_TYPES = new Set<string>([EnumConnectorName.WEBCRAWLER_CONNECTOR]);
 
 // Native connectors with their own connect flow (Nextcloud's Login Flow,
-// Email's own add-account form, Exa's and Tavily's key field): rendered by
+// Mail's own add-mailbox dialog, Exa's and Tavily's key field): rendered by
 // their feature's card, listed here for titles and search.
 export const NATIVE_CONNECTORS = [
 	{
@@ -20,8 +20,8 @@ export const NATIVE_CONNECTORS = [
 	},
 	{
 		id: "email-imap-connector",
-		title: "Email (IMAP)",
-		description: "Search and read your own mailboxes, read-only",
+		title: "Mail",
+		description: "Search and read your own mailboxes",
 		connectorType: EnumConnectorName.EMAIL_IMAP_CONNECTOR,
 	},
 	// Web search with the person's own key: one key each, no connector row
@@ -37,6 +37,12 @@ export const NATIVE_CONNECTORS = [
 		title: "Tavily",
 		description: "Search the web with your own Tavily key",
 		connectorType: "TAVILY_WEB_SEARCH",
+	},
+	{
+		id: "browserbase",
+		title: "Browserbase",
+		description: "Open pages drawn by JavaScript in the chat",
+		connectorType: "BROWSERBASE",
 	},
 ] as const;
 
@@ -66,8 +72,8 @@ export const CRAWLERS = [
 export const OTHER_CONNECTORS = [
 	{
 		id: "mcp-connector",
-		title: "MCPs",
-		description: "Connect to MCP servers for AI tools",
+		title: "MCP servers",
+		description: "Bring any MCP server; its tools join the chat",
 		connectorType: EnumConnectorName.MCP_CONNECTOR,
 	},
 ] as const;
@@ -130,7 +136,7 @@ export function connectsNothing(connector: SearchSourceConnector): boolean {
 
 /**
  * Collapse a flat connector list into one row per `connector_type`, titled for
- * display (MCP collapses to "MCP Servers") and sorted alphabetically. Shared by
+ * display (MCP collapses to "MCP servers") and sorted alphabetically. Shared by
  * the connectors panel's "Your connectors" rail and the composer add-menu so the
  * two lists never drift; callers layer their own extras (e.g. health) on top.
  */
@@ -145,7 +151,7 @@ export function groupConnectorsByType(connectors: SearchSourceConnector[]): Conn
 	return [...byType.entries()]
 		.map(([type, list]) => ({
 			type,
-			title: type === EnumConnectorName.MCP_CONNECTOR ? "MCP Servers" : getConnectorTitle(type),
+			title: type === EnumConnectorName.MCP_CONNECTOR ? "MCP servers" : getConnectorTitle(type),
 			connectors: list,
 			accountCount: list.length,
 			enabledCount: list.filter((c) => c.enabled).length,

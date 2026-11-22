@@ -1,10 +1,11 @@
-// Package corsmirror answers a cross-origin request with the same headers
-// Starlette's CORSMiddleware puts on the Python tier's responses.
+// Package corsmirror puts the CORS headers on the API's answers to a
+// cross-origin request from an allowed origin.
 //
-// Only a simple request needs this: the proxy hands Go one GET route, so a
-// preflight (OPTIONS) is still answered by the Python tier, which owns the
-// whole CORS policy. What a browser or the mobile app needs back from a GET is
-// the echoed origin, the credentials flag, the exposed header and Vary.
+// Only simple requests are covered: the web app is served from the same
+// origin as the API behind the proxy, and the phone app is not a browser, so
+// nothing here answers a preflight (OPTIONS). What a browser on an allowed
+// origin needs back is the echoed origin, the credentials flag, the exposed
+// header and Vary.
 package corsmirror
 
 import (
@@ -13,26 +14,26 @@ import (
 	"strings"
 )
 
-// loopbackOrigins is app.py's allow_origin_regex, which lets a self-hosted
-// deployment be reached on localhost without configuring anything.
+// loopbackOrigins lets a self-hosted deployment be reached on localhost
+// without configuring anything.
 var loopbackOrigins = regexp.MustCompile(`^https?://(localhost|127\.0\.0\.1)(:\d+)?$`)
 
-// alwaysAllowed are the two origins app.py appends for local development.
+// alwaysAllowed are the two origins of a local web development server.
 // They name no server.
 var alwaysAllowed = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
 
-// exposedHeaders is app.py's expose_headers.
+// exposedHeaders are the response headers a cross-origin script may read:
+// a download's filename.
 const exposedHeaders = "Content-Disposition"
 
-// Policy is the allowlist. Origins come from configuration, because every
-// entry the Python tier computes comes from NEXT_FRONTEND_URL.
+// Policy is the allowlist. Origins come from configuration
+// (SOLOCLEF_API_ALLOWED_ORIGINS), because each names a deployment's server.
 type Policy struct {
 	allowed map[string]bool
 }
 
-// NewPolicy takes the origins this deployment allows, in the form the Python
-// tier builds: the frontend URL, with and without a trailing slash, and its
-// www variant.
+// NewPolicy takes the origins this deployment allows, each exactly as a
+// browser sends it (the frontend URL, and its www variant if it has one).
 func NewPolicy(origins []string) Policy {
 	allowed := map[string]bool{}
 	for _, origin := range append(origins, alwaysAllowed...) {
@@ -50,13 +51,12 @@ func (p Policy) Allows(origin string) bool {
 
 // Middleware adds the headers to an allowed cross-origin request's response. A
 // request with no Origin, or one from an origin that is not allowed, is served
-// without them, exactly as Starlette serves it.
+// without them.
 //
 // The headers are written when the response **starts**, not before the handler
-// runs, because whether they belong on it is not settled until then: a response
-// the Python tier would have written from outside its own CORS middleware
-// carries none, and the handler is what knows that (suppress.go). It also keeps
-// a forwarded response's headers the upstream's rather than doubling them.
+// runs, because whether they belong on it is not settled until then: an
+// uncaught 500 carries none, and the handler is what knows that
+// (suppress.go).
 func (p Policy) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		origin := request.Header.Get("Origin")
@@ -67,9 +67,8 @@ func (p Policy) Middleware(next http.Handler) http.Handler {
 			if origin == "" || suppressed(ctx) {
 				return
 			}
-			// Starlette's simple_headers go on every request that carries an
-			// Origin, allowed or not; only the echoed origin and Vary are
-			// conditional (CORSMiddleware.send, allow_explicit_origin).
+			// These two go on every request that carries an Origin, allowed
+			// or not; only the echoed origin and Vary are conditional.
 			header.Set("Access-Control-Allow-Credentials", "true")
 			header.Set("Access-Control-Expose-Headers", exposedHeaders)
 			if p.Allows(origin) {

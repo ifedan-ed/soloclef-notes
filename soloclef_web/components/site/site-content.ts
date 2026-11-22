@@ -318,7 +318,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
 			},
 			{
 				title: "Your mail, in the chat and in automations",
-				body: "Connect an IMAP, Microsoft or Stalwart mailbox. A notebook's chat and your automations search and read mail and its PDF, Word and PowerPoint attachments live, and cite each email they use; nothing is copied in.",
+				body: "Connect a JMAP, IMAP or Microsoft mailbox. A notebook's chat and your automations search and read mail and its PDF, Word and PowerPoint attachments live, and cite each email they use; nothing is copied in.",
 			},
 			{
 				title: "Drafts you send yourself",

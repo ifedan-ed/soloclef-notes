@@ -10,6 +10,43 @@ import (
 	"time"
 )
 
+const answerWithQuestion = `-- name: AnswerWithQuestion :one
+SELECT a.content, a.created_at,
+       (SELECT q.content
+        FROM new_chat_messages q
+        WHERE q.thread_id = a.thread_id AND q.role = 'USER'
+          AND (q.created_at, q.id) < (a.created_at, a.id)
+        ORDER BY q.created_at DESC, q.id DESC
+        LIMIT 1)::jsonb AS question
+FROM new_chat_messages a
+JOIN new_chat_threads thread ON thread.id = a.thread_id AND thread.user_id = $1
+WHERE a.id = $2 AND a.thread_id = $3 AND a.role = 'ASSISTANT'
+`
+
+type AnswerWithQuestionParams struct {
+	UserID    string
+	MessageID int64
+	ThreadID  int64
+}
+
+type AnswerWithQuestionRow struct {
+	Content   []byte
+	CreatedAt time.Time
+	Question  []byte
+}
+
+// One answer of a thread, under its owner, with the question asked before
+// it: the latest user message that comes before the answer in the page's
+// order, (created_at, id). An id that is not an answer of this thread of
+// this account, a question included, is no row. The question is read by
+// ix_new_chat_messages_thread_created, one step back from the answer.
+func (q *Queries) AnswerWithQuestion(ctx context.Context, arg AnswerWithQuestionParams) (AnswerWithQuestionRow, error) {
+	row := q.db.QueryRow(ctx, answerWithQuestion, arg.UserID, arg.MessageID, arg.ThreadID)
+	var i AnswerWithQuestionRow
+	err := row.Scan(&i.Content, &i.CreatedAt, &i.Question)
+	return i, err
+}
+
 const deleteThread = `-- name: DeleteThread :execrows
 DELETE FROM new_chat_threads WHERE id = $1 AND user_id = $2
 `
@@ -183,9 +220,9 @@ type ListedThreadsRow struct {
 // An account's threads, newest activity first. Threads the artifact API
 // made for itself are not conversations and are left out.
 //
-// The limit is applied here: the route this replaces read every thread and
-// cut the list in memory. `id` breaks ties so that two requests give one
-// order. The index ix_new_chat_threads_owner_updated answers it.
+// The limit is applied here, not by reading every thread and cutting the
+// list in memory. `id` breaks ties so that two requests give one order.
+// The index ix_new_chat_threads_owner_updated answers it.
 func (q *Queries) ListedThreads(ctx context.Context, arg ListedThreadsParams) ([]ListedThreadsRow, error) {
 	rows, err := q.db.Query(ctx, listedThreads, arg.UserID, arg.Archived, arg.MaxRows)
 	if err != nil {
@@ -488,9 +525,8 @@ type ThreadMessagesRow struct {
 
 // A thread's messages in the order the page shows them: (created_at, id).
 // A turn writes its question and its empty answer in one transaction, so
-// the two share created_at exactly; ordered by created_at alone, which is
-// what the route this replaces did, the answer could come back above its
-// question.
+// the two share created_at exactly; ordered by created_at alone, the answer
+// could come back above its question.
 //
 // token_usage has at most one row per message (uq_token_usage_message_id),
 // so the join cannot multiply a message. The thread is joined under its

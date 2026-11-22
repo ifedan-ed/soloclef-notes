@@ -15,8 +15,7 @@ var ErrTargetMissing = errors.New("markdownmemory: the memory's owner is not the
 
 // Store reads and writes the account's memory column. The read takes the pool and
 // the write takes a transaction, which is the seam: a write reads the stored
-// document and replaces it on one pgx.Tx, as the Python service does on one
-// session.
+// document and replaces it on one pgx.Tx, so two saves cannot interleave.
 type Store struct {
 	Pool *pgxpool.Pool
 }

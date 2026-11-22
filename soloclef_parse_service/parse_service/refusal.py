@@ -1,7 +1,7 @@
 """Why a file was not turned into Markdown, as a value the caller can branch on.
 
 A refusal is a result, not a crash: the service worked and the answer is no.
-The caller (the Go ingest tier) maps each kind to its own typed error, so the
+The caller (soloclef_ingest, in Go) maps each kind to its own typed error, so the
 kinds are a wire contract. Add one here and there together.
 """
 

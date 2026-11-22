@@ -22,8 +22,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/microsoftmail"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Drive is what the hand-off needs of internal/driveconnect.
@@ -161,7 +161,7 @@ func (r Routes) send(c call, body any) {
 	}
 	// A code or a completion is a credential: never kept by a cache.
 	c.response.Header().Set("Cache-Control", "no-store")
-	pythonjson.Send(c.response, http.StatusOK, rendered)
+	wirejson.Send(c.response, http.StatusOK, rendered)
 }
 
 // smallBody bounds the two JSON bodies a session sends here; each is a few

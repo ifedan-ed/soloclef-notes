@@ -2,10 +2,9 @@
 // which pages of the source file.
 //
 // Both answers are arithmetic on the byte span the chunker cut the chunk
-// from. Nothing here searches the document for the chunk's text. The Python
-// tier's page stamper re-read the PDF's text layer and searched for each
-// chunk; a search cannot find a table chunk (it begins with a header that is
-// somewhere else) and can find a repeated sentence in the wrong place.
+// from. Nothing here searches the document for the chunk's text: a search
+// cannot find a table chunk (it begins with a header that is somewhere else)
+// and can find a repeated sentence in the wrong place.
 package locate
 
 import (

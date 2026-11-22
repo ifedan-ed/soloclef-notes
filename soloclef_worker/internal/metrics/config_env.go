@@ -3,13 +3,11 @@ package metrics
 import "strings"
 
 // EnvAddr is where the scrape is served. Unset it is DefaultAddr, because a
-// tier nobody can see is the thing phase 5 exists to end; the one value that
-// turns it off is spelled "off".
+// worker nobody can see is a queue whose stalls go unnoticed; the one value
+// that turns it off is spelled "off".
 const EnvAddr = "SOLOCLEF_WORKER_METRICS_ADDR"
 
-// DefaultAddr matches this host's convention: its other exporters serve
-// /metrics, and its Go services serve it on 9464 (quiz-go-api-1,
-// tools-search-1 in monitoring/prometheus/prometheus.yml).
+// DefaultAddr is the port Go services conventionally serve /metrics on.
 const DefaultAddr = ":9464"
 
 // Off is the one value that stops the server being started.

@@ -23,6 +23,10 @@ type Rows interface {
 	Add(ctx context.Context, ownerID string, record []byte) error
 	// Remove takes a mailbox out and reports whether there was one.
 	Remove(ctx context.Context, ownerID, accountID string) (bool, error)
+	// RecordTest merges a test's result (a JSON object of last_tested_at
+	// and, for a failure, last_test_error) into one record, and reports
+	// whether there was one.
+	RecordTest(ctx context.Context, ownerID, accountID string, result []byte) (bool, error)
 }
 
 // Store is Rows over the pool.
@@ -74,4 +78,9 @@ func (s Store) Add(ctx context.Context, ownerID string, record []byte) error {
 func (s Store) Remove(ctx context.Context, ownerID, accountID string) (bool, error) {
 	removed, err := New(s.Pool).RemoveMailbox(ctx, RemoveMailboxParams{AccountID: accountID, UserID: ownerID})
 	return removed > 0, err
+}
+
+func (s Store) RecordTest(ctx context.Context, ownerID, accountID string, result []byte) (bool, error) {
+	recorded, err := New(s.Pool).RecordMailboxTest(ctx, RecordMailboxTestParams{AccountID: accountID, Result: result, UserID: ownerID})
+	return recorded > 0, err
 }

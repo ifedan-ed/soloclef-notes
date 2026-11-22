@@ -1,18 +1,26 @@
-// Package sandboxes is the life of a sandbox: one container per chat thread
-// or per render attempt, found by its key, counted against its account,
-// kept alive while used and removed once idle for its time to live.
+// Package sandboxes is the life of a sandbox: one container per chat thread,
+// found by its key, counted against its account, kept alive while used and
+// removed once idle for its time to live.
 //
 // # One service per stack
 //
 // The service is the stack's only maker of sandboxes and there is one of it,
 // so the registry here is the truth and needs no lock across processes: the
 // per-account count and "find or create" are decided under one mutex, not
-// asked of the daemon and raced between replicas as they were with
-// OpenSandbox. Every container also carries the stack's label and the
-// service looks at no other container: two stacks on one Docker never see
-// each other's sandboxes. (OpenSandbox restored timers for every sandbox on
-// the host at start, any server's, and would expire another stack's renewed
-// sandbox early.)
+// asked of the daemon. Every container also carries the stack's label and
+// the service looks at no other container: two stacks on one Docker never
+// see each other's sandboxes, and a restart adopts, expires and removes this
+// stack's alone.
+//
+// # The warm spare
+//
+// Besides the threads' sandboxes the service keeps one spare: a started,
+// idle container of the sandbox image, confined exactly as a thread's is,
+// that has never run anything (spare.go). A new thread whose limits are the
+// spare's is given it instead of waiting for a container to be made, and
+// another spare is started at once. So the sandbox image always has a
+// running container (an image clean-up never takes it for unused), and a
+// first command does not wait for a create.
 //
 // An account at its limit can be waited on: a request that says how long it
 // will wait is parked until one of the account's sandboxes is removed, in
@@ -33,6 +41,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +53,8 @@ type Engine interface {
 	Create(ctx context.Context, name string, spec docker.ContainerSpec) (string, error)
 	Start(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
+	Rename(ctx context.Context, id, name string) error
+	ImageID(ctx context.Context, reference string) (string, error)
 	List(ctx context.Context, labels ...string) ([]docker.Container, error)
 	Exec(ctx context.Context, container string, options docker.ExecOptions) (int, error)
 }
@@ -55,13 +66,23 @@ const (
 	// Thread is a chat thread's sandbox: it keeps its files between turns
 	// and counts against its account's limit.
 	//
-	// It is the one kind. A queued video once had a "job" kind of its own,
-	// a sandbox per render attempt outside the account's limit; videos are
-	// drawn by the worker now, with no sandbox, and the kind went with them.
-	// The kind stays in the protocol and the container's name so that a
-	// sandbox is still found by what it belongs to, not by a bare number.
+	// It is the one kind a request may name. The kind is in the protocol
+	// and the container's name so that a sandbox is found by what it
+	// belongs to, not by a bare number.
 	Thread Kind = "thread"
+
+	// spareKind is the warm spare's label until it is given to a thread
+	// (spare.go). No request may ask for it.
+	spareKind Kind = "spare"
 )
+
+// Limits are a sandbox's hard CPU and memory limits.
+type Limits struct {
+	// NanoCPUs is billionths of a CPU (ParseCPU).
+	NanoCPUs int64
+	// MemoryBytes covers processes and the tmpfs files together (ParseMemory).
+	MemoryBytes int64
+}
 
 // ErrGone is a sandbox that no longer exists: removed, expired, or its
 // container died.
@@ -106,6 +127,10 @@ type Request struct {
 // MinimumIdleTTL is the shortest time to live a request may ask for. Below
 // it a sandbox could expire between two tool calls of one turn.
 const MinimumIdleTTL = time.Minute
+
+func (r Request) limits() Limits {
+	return Limits{NanoCPUs: r.NanoCPUs, MemoryBytes: r.MemoryBytes}
+}
 
 func (r Request) check() error {
 	switch r.Kind {
@@ -158,6 +183,18 @@ type Manager struct {
 	image  Image
 	log    *slog.Logger
 	now    func() time.Time
+	claims *claims
+	// spareLimits are the warm spare's limits: a request with others is
+	// given a container made for it.
+	spareLimits Limits
+	// spareWanted asks KeepSpare for a spare; one pending ask is enough.
+	spareWanted chan struct{}
+	// retryFirst and retryMost bound the wait between failed attempts to
+	// make a spare (KeepSpare); fields so the tests need not wait seconds.
+	retryFirst, retryMost time.Duration
+	// spareTried, when set, is told the outcome of each attempt to make a
+	// spare: the tests' way to wait for one without polling.
+	spareTried func(error)
 
 	mu    sync.Mutex
 	byKey map[string]*sandbox // kind + "/" + key
@@ -165,6 +202,14 @@ type Manager struct {
 	// places is the accounts with requests waiting for a place in their
 	// limit (waiting.go).
 	places map[string]*places
+	// spare is the ready spare, or nil while none is (spare.go). It is in
+	// neither map: no account counts it, the sweep never sees it, and no
+	// command or file can reach it by its id.
+	spare *spare
+	// retiring are spares an earlier start of the service made, removed
+	// once this one's own spare is running, so the image is never left
+	// without a container in between.
+	retiring []string
 }
 
 // sandbox is one sandbox in the registry.
@@ -184,6 +229,9 @@ type sandbox struct {
 	// creating another.
 	ready  chan struct{}
 	failed error
+	// claimed says the container was a spare: its labels say "spare" and
+	// its thread is in a claim (claims.go), removed with it.
+	claimed bool
 }
 
 func registryKey(kind Kind, key string) string { return string(kind) + "/" + key }
@@ -192,8 +240,10 @@ func registryKey(kind Kind, key string) string { return string(kind) + "/" + key
 var stackPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // New returns the manager of one stack's sandboxes. It knows of none until
-// Adopt is called.
-func New(engine Engine, stack string, image Image, log *slog.Logger) (*Manager, error) {
+// Adopt is called, and keeps no spare until KeepSpare runs. claimsDir is the
+// service's own directory for the claims of spares given to threads
+// (claims.go); spare is the spare's limits.
+func New(engine Engine, stack string, image Image, spare Limits, claimsDir string, log *slog.Logger) (*Manager, error) {
 	if !stackPattern.MatchString(stack) {
 		return nil, fmt.Errorf("stack %q is not a Compose project's name", stack)
 	}
@@ -206,8 +256,17 @@ func New(engine Engine, stack string, image Image, log *slog.Logger) (*Manager, 
 	}
 	image.uid, _ = strconv.Atoi(ids[1])
 	image.gid, _ = strconv.Atoi(ids[2])
+	if spare.NanoCPUs <= 0 || spare.MemoryBytes <= 0 {
+		return nil, errors.New("the spare's CPU and memory limits are required")
+	}
+	records, err := openClaims(claimsDir)
+	if err != nil {
+		return nil, err
+	}
 	return &Manager{
-		engine: engine, stack: stack, image: image, log: log, now: time.Now,
+		engine: engine, stack: stack, image: image, log: log, now: time.Now, claims: records,
+		spareLimits: spare, spareWanted: make(chan struct{}, 1),
+		retryFirst: spareRetryFirst, retryMost: spareRetryMost,
 		byKey: map[string]*sandbox{}, byID: map[string]*sandbox{}, places: map[string]*places{},
 	}, nil
 }
@@ -272,9 +331,29 @@ func (m *Manager) Acquire(ctx context.Context, request Request) (id string, crea
 		lastUsed: m.now(), ready: make(chan struct{}),
 	}
 	m.byKey[key] = entry
+	// Taken under the same lock as the reservation, so one spare goes to
+	// one request.
+	taken := m.takeSpare(request)
 	m.mu.Unlock()
 
-	id, err = m.start(ctx, request)
+	claimed := false
+	if taken != nil {
+		id, err = m.claim(ctx, taken, request)
+		claimed = err == nil
+		if err != nil {
+			// The spare is not given out: a container is made for the
+			// thread, as for any request when no spare is ready.
+			m.removeQuietly(taken.id)
+			if errors.Is(err, errStaleSpare) {
+				m.log.Info("sandbox: the spare is of an earlier build of the image; a new sandbox is made", "spare", taken.id)
+			} else {
+				m.log.Error("sandbox: the spare could not be given to a thread; a new sandbox is made", "spare", taken.id, "error", err)
+			}
+		}
+	}
+	if !claimed {
+		id, err = m.start(ctx, request)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err != nil {
@@ -284,6 +363,7 @@ func (m *Manager) Acquire(ctx context.Context, request Request) (id string, crea
 		m.handOut(entry.account)
 	} else {
 		entry.id = id
+		entry.claimed = claimed
 		entry.lastUsed = m.now()
 		m.byID[id] = entry
 	}
@@ -306,7 +386,7 @@ func (m *Manager) threadsOf(account string) int {
 // start creates and starts the container. A container that was created but
 // would not start is removed again, so it cannot hold the name.
 func (m *Manager) start(ctx context.Context, request Request) (string, error) {
-	id, err := m.engine.Create(ctx, m.containerName(request.Kind, request.Key), m.spec(request))
+	id, err := m.engine.Create(ctx, m.containerName(request.Kind, request.Key), m.spec(request.limits(), m.threadLabels(request)))
 	if err != nil {
 		return "", fmt.Errorf("creating the sandbox: %w", err)
 	}
@@ -348,8 +428,22 @@ func (m *Manager) remove(ctx context.Context, entry *sandbox) error {
 	return nil
 }
 
-// forget drops a sandbox from the registry, if it is still there.
+// forgetClaim removes a claimed spare's record once its container is gone. A
+// record left by a failure here names no container, and the next start
+// removes it.
+func (m *Manager) forgetClaim(entry *sandbox) {
+	if !entry.claimed {
+		return
+	}
+	if err := m.claims.remove(entry.id); err != nil {
+		m.log.Warn("sandbox: removing a claim failed; the next start removes it", "container", entry.id, "error", err)
+	}
+}
+
+// forget drops a sandbox from the registry, if it is still there, and its
+// claim if it was a spare. The container is gone by then.
 func (m *Manager) forget(entry *sandbox) {
+	m.forgetClaim(entry)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.byID[entry.id] == entry {
@@ -404,8 +498,8 @@ func (m *Manager) lost(entry *sandbox, err error) error {
 	return err
 }
 
-// Sweep removes every sandbox idle for longer than its time to live. It is
-// called on a timer (SweepUntil).
+// Sweep removes every sandbox idle for longer than its time to live, and
+// replaces a spare that has died. It is called on a timer (SweepUntil).
 func (m *Manager) Sweep(ctx context.Context) {
 	now := m.now()
 	var expired []*sandbox
@@ -421,6 +515,7 @@ func (m *Manager) Sweep(ctx context.Context) {
 			m.log.Warn("sandbox: removing an idle sandbox failed; it is tried again next sweep", "container", entry.id, "error", err)
 		}
 	}
+	m.checkSpare(ctx)
 }
 
 // sweepEvery is how often idle sandboxes are looked for. A sandbox may
@@ -446,24 +541,61 @@ func (m *Manager) SweepUntil(ctx context.Context) {
 // this stack is taken back with a full time to live from now (its last use
 // before this service restarted is not known, and ending a sandbox early
 // would lose a chat's files), and every one that is not running, or whose
-// labels are not this service's, is removed.
+// labels are not this service's, is removed. A spare given to a thread is
+// that thread's by its claim (claims.go). A spare given to nobody is not
+// handed out again: it is retired, and removed once this start's own spare
+// is running (KeepSpare), so only a spare this process made, and has kept
+// out of every thread's reach, is ever given out.
 func (m *Manager) Adopt(ctx context.Context) error {
 	found, err := m.engine.List(ctx, labelStack+"="+m.stack)
 	if err != nil {
 		return fmt.Errorf("listing this stack's sandboxes: %w", err)
 	}
+	records, err := m.claims.load()
+	if err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, container := range found {
-		entry, ok := m.fromLabels(container)
+		var entry *sandbox
+		ok := false
+		if container.Labels[labelKind] == string(spareKind) {
+			record, claimed := records[container.ID]
+			delete(records, container.ID)
+			if !claimed {
+				if container.State == "running" {
+					m.retiring = append(m.retiring, container.ID)
+					continue
+				}
+			} else {
+				entry, ok = m.fromClaim(ctx, container, record)
+			}
+		} else {
+			entry, ok = m.fromLabels(container)
+		}
 		if !ok || container.State != "running" || m.byKey[registryKey(entry.kind, entry.key)] != nil {
 			if err := m.engine.Remove(ctx, container.ID); err != nil {
 				return fmt.Errorf("removing a stopped sandbox: %w", err)
+			}
+			if entry != nil && entry.claimed {
+				if err := m.claims.remove(container.ID); err != nil {
+					return fmt.Errorf("removing a stopped sandbox's claim: %w", err)
+				}
 			}
 			continue
 		}
 		m.byKey[registryKey(entry.kind, entry.key)] = entry
 		m.byID[entry.id] = entry
+	}
+	// Claims whose container is gone.
+	for id := range records {
+		if err := m.claims.remove(id); err != nil {
+			return fmt.Errorf("removing a claim without a sandbox: %w", err)
+		}
+	}
+	if m.spare == nil {
+		m.wantSpare()
 	}
 	return nil
 }
@@ -472,14 +604,47 @@ func (m *Manager) Adopt(ctx context.Context) error {
 func (m *Manager) fromLabels(container docker.Container) (*sandbox, bool) {
 	labels := container.Labels
 	seconds, err := strconv.ParseInt(labels[labelIdleTTL], 10, 64)
+	entry := m.adopted(container.ID, Kind(labels[labelKind]), labels[labelKey], labels[labelAccount], time.Duration(seconds)*time.Second)
+	return entry, err == nil && entry.valid()
+}
+
+// fromClaim reads a registry entry back from a claimed spare's record. Its
+// name is made its thread's if a crash came between the claim and the
+// rename (claim writes the record first), so the daemon's guard of one
+// container per thread name holds for it too. m.mu is held.
+func (m *Manager) fromClaim(ctx context.Context, container docker.Container, record claim) (*sandbox, bool) {
+	entry := m.adopted(container.ID, record.Kind, record.Key, record.Account, record.idleTTL())
+	entry.claimed = true
+	if !entry.valid() || container.State != "running" {
+		return entry, false
+	}
+	name := m.containerName(entry.kind, entry.key)
+	for _, have := range container.Names {
+		if strings.TrimPrefix(have, "/") == name {
+			return entry, true
+		}
+	}
+	if err := m.engine.Rename(ctx, container.ID, name); err != nil {
+		m.log.Warn("sandbox: a claimed spare could not be given its thread's name; it is removed", "container", container.ID, "error", err)
+		return entry, false
+	}
+	return entry, true
+}
+
+// adopted is a registry entry for a running container found at start.
+func (m *Manager) adopted(id string, kind Kind, key, account string, idleTTL time.Duration) *sandbox {
 	entry := &sandbox{
-		id: container.ID, kind: Kind(labels[labelKind]), key: labels[labelKey], account: labels[labelAccount],
-		idleTTL: time.Duration(seconds) * time.Second, lastUsed: m.now(), ready: make(chan struct{}),
+		id: id, kind: kind, key: key, account: account, idleTTL: idleTTL,
+		lastUsed: m.now(), ready: make(chan struct{}),
 	}
 	close(entry.ready)
-	valid := err == nil && entry.idleTTL >= MinimumIdleTTL && entry.kind == Thread &&
+	return entry
+}
+
+// valid says an adopted entry is one a request could have made.
+func (entry *sandbox) valid() bool {
+	return entry.idleTTL >= MinimumIdleTTL && entry.kind == Thread &&
 		keyPattern.MatchString(entry.key) && accountPattern.MatchString(entry.account)
-	return entry, valid
 }
 
 // Count is how many sandboxes the registry holds, for the health answer and

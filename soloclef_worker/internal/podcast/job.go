@@ -11,9 +11,8 @@
 //
 // # One job, two phases
 //
-// The Python tier drafted in one task and queued a second to render. Here
-// the job renders as soon as the transcript is stored, in the same run: a
-// second message would be one more thing to lose between the two, and the
+// The job renders as soon as the transcript is stored, in the same run,
+// rather than queueing a second task to render: a second message would be one more thing to lose between the two, and the
 // render reads its lines from the cache the draft has just filled. The
 // phase is decided by the row, not the message: a job delivered again
 // after a restart finds `rendering` and renders, starting from the lines
@@ -24,7 +23,7 @@
 // A podcast can be cancelled (or sent back to its brief) while the job
 // runs. The row is checked between drafting calls and before each line is
 // voiced, so the work stops within moments instead of running to the end
-// (the Python tasks checked once, at the end, after paying for all of it).
+// and paying for all of it.
 // And the two writes that matter, the transcript and the finished episode,
 // re-read the status under a row lock held to the commit (store.go,
 // lockStatus), so a cancel is never written over.
@@ -159,8 +158,8 @@ func failed(reason string, err error) error {
 }
 
 // What a person is told when a podcast fails. The technical error goes to
-// the log; the Python tasks stored it on the row, and the page showed a
-// stack's worth of provider text.
+// the log, not the row, so the page never shows a stack's worth of provider
+// text.
 const (
 	draftFailed   = "The transcript could not be written. Try again; if it keeps failing, try another chat model."
 	voiceFailed   = "The audio could not be made because the speech service did not answer. Try again in a few minutes."

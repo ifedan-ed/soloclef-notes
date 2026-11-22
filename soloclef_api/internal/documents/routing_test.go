@@ -13,8 +13,8 @@ import (
 // routes of the other packages. A pair net/http refuses is a process that
 // does not start (it panics while the routes are mounted), so the pairs are
 // registered here, where a refusal is a failed test instead. The citation
-// route is among them: it moved to /chunks/{chunk_id}/document because its
-// Python path could not be (documents.go).
+// route is among them: it is /chunks/{chunk_id}/document because a path
+// under /documents could not be (documents.go).
 func TestTheDocumentRoutesShareOneMux(t *testing.T) {
 	mux := http.NewServeMux()
 	nothing := func(http.ResponseWriter, *http.Request) {}
@@ -38,7 +38,7 @@ func TestTheDocumentRoutesShareOneMux(t *testing.T) {
 		"GET /api/v1/documents/61/versions":            http.MethodGet + " " + VersionsPath,
 		"GET /api/v1/documents/61/versions/2":          http.MethodGet + " " + VersionPath,
 		"POST /api/v1/documents/61/versions/2/restore": http.MethodPost + " " + RestorePath,
-		// The old citation path is nobody's: the clients ask the new one.
+		// A citation path under /documents is nobody's.
 		"GET /api/v1/documents/by-chunk/704":  "",
 		"GET /api/v1/documents/61":            "",
 		"GET /api/v1/documents/search/titles": "",

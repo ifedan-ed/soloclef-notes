@@ -2,8 +2,8 @@ package activitylogs
 
 import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Requested is a validated new entry.
@@ -12,7 +12,7 @@ type Requested struct {
 	Status   string
 	Message  string
 	Source   *string
-	Metadata *pythonjson.Object
+	Metadata *wirejson.Object
 }
 
 // ReadRequest validates the body of a create. The fields are read in

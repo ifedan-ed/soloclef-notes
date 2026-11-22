@@ -5,32 +5,35 @@ import (
 	"strings"
 )
 
-// pydanticVersion appears in every refusal's "for further information" line, so
-// it is written once here and named for what it is: the version of the library
-// whose messages these mirror.
+// Refusals are written in pydantic's ValidationError format: a count line, then
+// per fault the field path, the sentence, the bracketed type, value and value
+// type, and a documentation link. Models have read a great many of these and
+// correct a call from one reliably, and the sentences are pinned surface
+// (internal/toolmanifest/testdata/argument_refusals.json).
+//
+// pydanticVersion is the version in every refusal's documentation link, so the
+// link leads to the page that explains that fault type.
 const pydanticVersion = "2.13"
 
-// Fault is one rejected parameter, in pydantic's terms.
+// Fault is one rejected parameter, in the terms of that format.
 type Fault struct {
 	// Location is the field path, e.g. "start_urls" or "start_urls.0".
 	Location string
-	// Message is the sentence pydantic puts first, e.g. "Field required".
+	// Message is the sentence put first, e.g. "Field required".
 	Message string
-	// Type is pydantic's machine name for the fault, e.g. "int_parsing"; it is
+	// Type is the machine name for the fault, e.g. "int_parsing"; it is
 	// printed twice, in the bracket and in the documentation link.
 	Type string
-	// InputValue is the offending value as Python's repr prints it, already
-	// truncated.
+	// InputValue is the offending value in literal notation
+	// (orderedjson.Truncated), already truncated.
 	InputValue string
-	// InputType is the Python type name of the offending value.
+	// InputType is the offending value's type name (orderedjson.TypeName).
 	InputType string
 }
 
 // ValidationReport is every fault found in one call's arguments.
 //
-// The Python server raises pydantic's ValidationError and the transport prints
-// it, so a port that refuses in different words tells the model something else.
-// Report() reproduces that printing.
+// Report() prints it in the format described at the top of this file.
 type ValidationReport struct {
 	ArgumentsTitle string
 	Faults         []Fault
@@ -38,7 +41,7 @@ type ValidationReport struct {
 
 func (r *ValidationReport) Error() string { return r.Report() }
 
-// Report renders the refusal exactly as pydantic prints a ValidationError.
+// Report renders the refusal in the ValidationError format.
 func (r *ValidationReport) Report() string {
 	noun := "validation errors"
 	if len(r.Faults) == 1 {
@@ -57,7 +60,7 @@ func (r *ValidationReport) Report() string {
 	return strings.Join(lines, "\n")
 }
 
-// choiceList renders a Literal's members as pydantic lists them: comma
+// choiceList renders a choice parameter's members as the format lists them: comma
 // separated, with "or" before the last.
 func choiceList(choices []string) string {
 	quoted := make([]string, 0, len(choices))
@@ -75,7 +78,7 @@ func choiceList(choices []string) string {
 }
 
 // plural returns the noun with an "s" unless the count is one, which is how
-// pydantic writes "1 character" and "2 characters".
+// The format writes "1 character" and "2 characters".
 func plural(noun string, count int) string {
 	if count == 1 {
 		return noun

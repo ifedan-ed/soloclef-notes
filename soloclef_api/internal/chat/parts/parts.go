@@ -426,7 +426,7 @@ func Fill(content []byte, results map[string]json.RawMessage) (filled []byte, ch
 }
 
 // timestamp is the time in the form the readers have always been sent:
-// Python's isoformat of a UTC time.
+// ISO 8601 with "+00:00", and microseconds only when there are any.
 func (b *Builder) timestamp() string {
 	now := b.now().UTC()
 	if now.Nanosecond()/1000 == 0 {

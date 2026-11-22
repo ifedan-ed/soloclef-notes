@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 )
 
@@ -19,9 +19,9 @@ type ListedConnection struct {
 	ID       int64
 	Provider string
 	BaseURL  *string
-	// HasAPIKey is whether a key is saved: Python's `bool(conn.api_key)`,
-	// asked of the database (queries.sql). There is no field for the key
-	// itself, because this tier never reads it. See the package comment,
+	// HasAPIKey is whether a non-empty key is saved, asked of the database
+	// (queries.sql). There is no field for the key
+	// itself, because the API never reads it. See the package comment,
 	// "The key".
 	HasAPIKey bool
 	// Extra is connections.extra as the column's text. It may hold
@@ -55,10 +55,9 @@ type ListedModel struct {
 	CreatedAt            time.Time
 }
 
-// errNotAnObject is a jsonb column holding something the response model types
-// `dict[str, Any]` and that is not an object. pydantic raises a
-// ValidationError while the route is still building its answer, nothing
-// catches it, and it is the sanitised 500.
+// errNotAnObject is a jsonb column that is answered as an object holding
+// something that is not one. The answer cannot be built, and it is the
+// sanitised 500.
 var errNotAnObject = errors.New("modelconnections: a jsonb column the model types as an object is not one")
 
 // AttachModels hands each connection its models, which is what
@@ -97,11 +96,9 @@ func BuildConnections(rows []ListedConnection) ([]any, error) {
 	return items, nil
 }
 
-// buildConnection is _connection_read for a stored connection, with
-// ConnectionRead's fields in the order the model declares them -- which is not
-// the order the route names them in, and it is the model's order that pydantic
-// writes.
-func buildConnection(row ListedConnection) (*pythonjson.Object, error) {
+// buildConnection renders a stored connection, with its fields in the order
+// clients have always been sent them.
+func buildConnection(row ListedConnection) (*wirejson.Object, error) {
 	// `models=[_model_read(model) for model in models]` is evaluated while the
 	// arguments are gathered, before the model looks at `extra`. Both
 	// failures are the same 500, so the order cannot be seen; it is kept
@@ -124,7 +121,7 @@ func buildConnection(row ListedConnection) (*pythonjson.Object, error) {
 		return nil, err
 	}
 	if !truthy(extra) {
-		extra = pythonjson.NewObject()
+		extra = wirejson.NewObject()
 	}
 	extraObject, err := objectForModel(extra)
 	if err != nil {
@@ -136,7 +133,7 @@ func buildConnection(row ListedConnection) (*pythonjson.Object, error) {
 	// answered here as a field of their own.
 	headerNames := ownmodels.HeaderNamesOf(row.Extra)
 
-	item := pythonjson.NewObject()
+	item := wirejson.NewObject()
 	item.Set("id", row.ID)
 	item.Set("provider", row.Provider)
 	item.Set("base_url", optionalText(row.BaseURL))
@@ -158,8 +155,8 @@ func buildConnection(row ListedConnection) (*pythonjson.Object, error) {
 	}
 	item.Set("header_names", names)
 	item.Set("models", models)
-	// A response model, so the datetime is pydantic's and ends in "Z".
-	item.Set("created_at", pythonjson.PydanticDateTime(row.CreatedAt))
+	// The datetime ends in "Z", as the connection answers have always written it.
+	item.Set("created_at", wirejson.DateTimeZ(row.CreatedAt))
 	return item, nil
 }
 
@@ -170,9 +167,9 @@ func buildConnection(row ListedConnection) (*pythonjson.Object, error) {
 // the names are answered as `header_names`, so neither key is answered
 // inside `extra`.
 //
-// litellm_params and kwargs are where the Python tier, and this one before
-// it offered only OpenAI-compatible connections, kept a credential that is
-// not a plain API key: Bedrock's access key, secret and bearer token,
+// litellm_params and kwargs are where connections to providers no longer
+// offered kept a credential that is not a plain API key: Bedrock's access
+// key, secret and bearer token,
 // Vertex AI's whole service-account file. A write can no longer put one
 // there (connection_body.go, namesRetiredBag), but a row made before may
 // still hold one, and such a row is still listed (write_routes.go, "A row
@@ -186,8 +183,8 @@ var credentialBags = map[string]bool{"litellm_params": true, "kwargs": true, "he
 // withoutCredentialBags is a copy of `extra` without credentialBags, every
 // other key kept in its place. Only the top level is looked at: a key of
 // the same name further down is not one of them.
-func withoutCredentialBags(extra *pythonjson.Object) *pythonjson.Object {
-	public := pythonjson.NewObject()
+func withoutCredentialBags(extra *wirejson.Object) *wirejson.Object {
+	public := wirejson.NewObject()
 	for _, key := range extra.Keys() {
 		if credentialBags[key] {
 			continue
@@ -198,7 +195,7 @@ func withoutCredentialBags(extra *pythonjson.Object) *pythonjson.Object {
 }
 
 // buildModel is `ModelRead.model_validate(model)`, in the model's field order.
-func buildModel(row ListedModel) (*pythonjson.Object, error) {
+func buildModel(row ListedModel) (*wirejson.Object, error) {
 	// No `or {}` here, unlike `extra`: the attribute is handed to the model
 	// as it is, so a column holding null, a list or a zero is refused.
 	override, err := decodeColumn(row.CapabilitiesOverride)
@@ -218,7 +215,7 @@ func buildModel(row ListedModel) (*pythonjson.Object, error) {
 		return nil, err
 	}
 
-	item := pythonjson.NewObject()
+	item := wirejson.NewObject()
 	item.Set("id", row.ID)
 	item.Set("connection_id", row.ConnectionID)
 	item.Set("model_id", row.ModelID)
@@ -232,51 +229,47 @@ func buildModel(row ListedModel) (*pythonjson.Object, error) {
 	item.Set("capabilities_override", overrideObject)
 	item.Set("enabled", row.Enabled)
 	item.Set("catalog", catalogObject)
-	item.Set("created_at", pythonjson.PydanticDateTime(row.CreatedAt))
+	item.Set("created_at", wirejson.DateTimeZ(row.CreatedAt))
 	return item, nil
 }
 
-// decodeColumn is what SQLAlchemy hands the route for a jsonb column:
-// json.loads of the text. The three columns read here are NOT NULL, so an
-// empty text is a row this package was handed wrongly; it is read as the
-// Python None, which each caller then treats as it treats the JSON null.
+// decodeColumn decodes a jsonb column. The three columns read here are NOT
+// NULL, so an empty text is a row this package was handed wrongly; it is
+// read as nil, which each caller then treats as it treats the JSON null.
 func decodeColumn(raw []byte) (any, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	return pythonjson.Decode(raw)
+	return wirejson.Decode(raw)
 }
 
-// objectForModel is a `dict[str, Any]` field given a value json.loads
-// produced: the object, with every number in it as pydantic-core writes one,
-// or errNotAnObject.
-func objectForModel(value any) (*pythonjson.Object, error) {
-	object, isObject := value.(*pythonjson.Object)
+// objectForModel is an object field of the answer given a decoded column:
+// the object, with every number in it as the answer writes one, or
+// errNotAnObject.
+func objectForModel(value any) (*wirejson.Object, error) {
+	object, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return nil, errNotAnObject
 	}
-	rendered, _ := pydanticAny(object).(*pythonjson.Object)
+	rendered, _ := freeFormValue(object).(*wirejson.Object)
 	return rendered, nil
 }
 
-// pydanticAny is a value typed `Any` as pydantic-core serialises it to JSON.
+// freeFormValue is a free-form value as the answer writes it:
 //
-// Two things differ from json.dumps, and both are in the recorded table:
+//   - a float is written in its shortest form, so `0.0000001` is `1e-7`
+//     and not `1e-07` (wirejson.DecimalFloat).
+//   - a float that is infinite is written `null`. It is reachable: jsonb
+//     holds a number as a decimal of any size, and one of four hundred
+//     digits and a ".5" decodes as an infinite float. One odd value in a
+//     free-form object must not fail the answer, and the float formatter
+//     refuses an infinity, so it is replaced here, before the formatter
+//     sees it. (A NaN cannot arrive: jsonb has none.)
 //
-//   - a float is written by pydantic-core's own formatter, so `0.0000001` is
-//     `1e-7` and not `1e-07` (pythonjson.PydanticFloat).
-//   - a float that is infinite is written `null`. That is pydantic's default
-//     `ser_json_inf_nan`, and it is reachable: jsonb holds a number as a
-//     decimal of any size, json.loads turns one with a fraction into a float,
-//     and Python's float of four hundred digits and a ".5" is `inf`.
-//     json.dumps would have raised on it; this route answers 200 with a null.
-//     pythonjson.PydanticFloat refuses an infinity, so it is replaced here,
-//     before that formatter sees it. (A NaN cannot arrive: jsonb has none.)
-//
-// An integer is not a float at any width: json.loads keeps it exact and
-// pydantic writes every digit, so it stays the text it came as.
-func pydanticAny(value any) any {
-	return pythonjson.PydanticValues(withoutInfinities(value))
+// An integer is not a float at any width: it is decoded exactly and every
+// digit is written, so it stays the text it came as.
+func freeFormValue(value any) any {
+	return wirejson.DecimalFloats(withoutInfinities(value))
 }
 
 // withoutInfinities copies a decoded value with every infinite float replaced
@@ -294,8 +287,8 @@ func withoutInfinities(value any) any {
 			copied = append(copied, withoutInfinities(item))
 		}
 		return copied
-	case *pythonjson.Object:
-		copied := pythonjson.NewObject()
+	case *wirejson.Object:
+		copied := wirejson.NewObject()
 		for _, key := range held.Keys() {
 			copied.Set(key, withoutInfinities(held.GetOrNil(key)))
 		}
@@ -304,14 +297,14 @@ func withoutInfinities(value any) any {
 	return value
 }
 
-// truthy is Python's bool() of a value json.loads produced, which is what
-// `conn.extra or {}` asks without asking the value's type first: None, False,
-// zero in either number form, and the empty string, list and object are
-// false, and everything else is true.
+// truthy says whether a decoded value counts as present, so that an empty
+// `extra` of any type is read as `{}`: null, false, zero in either number
+// form, and the empty string, list and object are false, and everything
+// else is true.
 //
 // internal/artifacts has the same function for the same reason. It is
 // unexported there and this package may not reach into it; the place for one
-// copy is internal/pythonjson, beside the value model it is a question about.
+// copy is internal/wirejson, beside the value model it is a question about.
 func truthy(value any) bool {
 	switch held := value.(type) {
 	case nil:
@@ -320,7 +313,7 @@ func truthy(value any) bool {
 		return held
 	case string:
 		return held != ""
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		// An integer kept as its text. It is zero when it has no digit other
 		// than 0, whatever its sign.
 		return strings.Trim(strings.TrimPrefix(string(held), "-"), "0") != ""
@@ -328,10 +321,10 @@ func truthy(value any) bool {
 		return held != 0
 	case []any:
 		return len(held) > 0
-	case *pythonjson.Object:
+	case *wirejson.Object:
 		return held.Len() > 0
 	}
-	// pythonjson.Decode produces nothing else. Reading an unknown value as
+	// wirejson.Decode produces nothing else. Reading an unknown value as
 	// true sends it on to objectForModel, which refuses it, rather than
 	// quietly answering an empty object for it.
 	return true

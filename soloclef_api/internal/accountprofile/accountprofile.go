@@ -11,37 +11,25 @@
 // routes cannot answer about anybody else. Five things about the first three
 // are worth reading before the routes.
 //
-// **The read is the one route of the three a gated credential may use.** It
-// depends on `get_auth_context`, so an API key reaches it, and is shown the
-// account's address, its `is_superuser` flag.
-// That is the account's own data, read with a credential
-// the account minted, and it is recorded here rather than changed — but it is
-// the reason the other two are behind `require_session_context`, and it is
-// worth knowing that a leaked key reads the owner's address.
+// **The read is the one route of the three a gated credential may use.** An
+// API key reaches it, and is shown the account's address and its
+// `is_superuser` flag. That is the account's own data, read with a
+// credential the account minted — but it is the reason the other two need
+// an interactive session, and it is worth knowing that a leaked key reads
+// the owner's address.
 //
 // **Nothing here renders another account's anything.** The field that would
-// have been a leak is the address, and it is the caller's own: UserRead is
-// built from one row, found by the caller's own id. The community prompt list's
-// defect — every publisher's address sent to every signed-in account — has no
-// equivalent here, which was checked field by field rather than assumed.
+// be a leak is the address, and it is the caller's own: the profile is built
+// from one row, found by the caller's own id.
 //
-// **`UserRead.email` was re-parsed on every read and is not any more.** That
-// model declared fastapi-users' `EmailStr`, and a response model is validated
-// on the way out, so every profile read ran `email_validator` over the stored
-// address and answered **500** for one it refused — a reserved domain, a label
-// too long. The address is already checked where it is written, so the refusal
-// could only fire for a row written outside the API and could only cost a
-// parse for one written through it. It is a plain `str` on both tiers as of
-// 2026-11-09; the alternative was a mirror of that library deciding a status,
-// which is a parser and not a mirror.
+// **The stored address is not re-validated on the way out.** It is checked
+// where it is written; re-parsing it on every read could only turn a row
+// written outside the API into a 500 for its own owner.
 //
-// **The update is fastapi-users' `UserManager.update(safe=True)` and almost
-// none of it is reachable.** That method's interesting branches are the email
-// change and the password hash; `UserUpdate` deliberately declares neither
-// (app/schemas/users.py says why), so what is left is
-// `model_dump(exclude_unset=True)` over two nullable text columns, an
-// `on_after_update` hook this deployment does not override, and a commit. The
-// model is also the API's first with `extra="forbid"`, which is how a client
+// **The update writes two nullable text columns and nothing else.** The
+// address and the password are not fields of the update at all (they have
+// routes of their own, with their own checks), and the body is the API's
+// strictest: a field it does not declare is refused, which is how a client
 // that sends `email` or `password` learns it was not changed
 // (internal/requestbody.RefuseExtras).
 //
@@ -60,34 +48,26 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 )
 
-// The three paths, as the Python router mounts them — which is **not** under
-// /api/v1.
-//
-// `app.include_router(users_router)` takes no prefix, so these three live at
-// the application root while `app/routes/__init__.py`'s router is mounted at
-// /api/v1. So `/users/me/memory` and `/users/me` are two different
-// prefixes for the same account, and this is the first route this tier serves
-// outside /api/v1 at all — which the proxy matchers have to say in their own
-// block, because the `/api/v1/*` directive they sit above does not cover
-// these (custom/docs/go-api-tier.md).
-//
-// Read off the running tier's own /openapi.json rather than off the router,
-// because the first version of this slice assumed the prefix and the
-// comparison answered 404 on the Python tier for all three.
+// The three paths, which are **not** under /api/v1: every client calls them
+// at the application root. So `/api/v1/users/me/memory` and `/users/me` are
+// two different prefixes for the same account, and the proxy's matchers
+// say /users in their own block, because the `/api/v1/*` directive does not
+// cover these (docker/proxy-go).
 const (
 	ReadPath   = "/users/me"
 	UpdatePath = "/users/me"
 	DeletePath = "/users/me"
 )
 
-// The two columns UserUpdate declares, which are also the two
+// The two columns the update may write, which are also the two
 // RefuseExtras allows.
 var updatableFields = []string{"display_name", "avatar_url"}
 
 // The refusals, word for word.
 const (
-	// sessionRequired is require_session_context's, shared with the key list
-	// and the account's own memory. The read is **not** behind it.
+	// sessionRequired is the refusal of a route that needs an interactive
+	// session, shared with the key list and the account's own memory. The
+	// read is **not** behind it.
 	sessionRequired = "This action requires an interactive session"
 	// queueFailed is the delete's 503, for an erasure that could not be
 	// queued.
@@ -96,8 +76,8 @@ const (
 
 // EraseTask is the job the delete enqueues, run by the Go worker
 // (soloclef_worker/internal/accounterasure). It is not a heavy task and
-// does not ignore its result, so it goes on the default queue with
-// Celery's own defaults for everything else (soloclef_celery/routing).
+// does not ignore its result, so it goes on the default queue with the
+// protocol's defaults for everything else (soloclef_celery/routing).
 const EraseTask = "erase_account"
 
 // The line each route writes to the log before its sanitised 500.
@@ -107,11 +87,11 @@ const (
 	deleteUnserved = "the account could not be deactivated"
 )
 
-// Profile is a `"user"` row as UserRead renders it.
+// Profile is a `"user"` row as the profile answer renders it.
 type Profile struct {
 	ID    string
 	Email string
-	// Active, Superuser and Verified are the three flags BaseUser declares.
+	// Active, Superuser and Verified are the account's three flags.
 	Active      bool
 	Superuser   bool
 	Verified    bool
@@ -119,20 +99,19 @@ type Profile struct {
 	AvatarURL   *string
 }
 
-// Changes is a validated UserUpdate: whether each field was mentioned, and
+// Changes is a validated update: whether each field was mentioned, and
 // what it carried.
 //
-// Both are requestbody.MaybeText rather than pointers, because this model is
-// read with `model_dump(exclude_unset=True)` and the two are different writes:
-// an omitted field is not written at all while a field mentioned as null
-// writes NULL, which both columns accept.
+// Both are requestbody.MaybeText rather than pointers, because the two are
+// different writes: an omitted field is not written at all while a field
+// mentioned as null writes NULL, which both columns accept.
 type Changes struct {
 	DisplayName requestbody.MaybeText
 	AvatarURL   requestbody.MaybeText
 }
 
 // Mentions reports whether the body asked for any column to be written. A body
-// that mentions nothing emits no UPDATE on either tier.
+// that mentions nothing emits no UPDATE.
 func (c Changes) Mentions() bool {
 	return c.DisplayName.Present || c.AvatarURL.Present
 }

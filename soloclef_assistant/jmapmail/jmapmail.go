@@ -3,9 +3,9 @@
 // message or a whole thread, fetch an attachment, list the identities a
 // mailbox may send as, and send one message the owner confirmed.
 //
-// It is written against Stalwart, whose JMAP is served on every HTTP
-// listener at /.well-known/jmap (a redirect to /jmap/session), and keeps to
-// the standard so another JMAP server works too.
+// It keeps to the standard, so any JMAP server works: the session is found
+// at /.well-known/jmap on the server's address (often a redirect to the
+// session's own path), and everything else is read from the session.
 //
 // # What it never does on its own
 //
@@ -48,20 +48,14 @@ const (
 	capabilitySubmission = "urn:ietf:params:jmap:submission"
 )
 
-// Credential is how a request signs in: an app password (HTTP Basic, the
-// account name and the password) or an OAuth access token (Bearer).
-// Exactly one of the two is set.
+// Credential is how a request signs in: an app password, sent as HTTP
+// Basic with the account name.
 type Credential struct {
 	Username, Password string
-	AccessToken        string
 }
 
 // authorize puts the credential on a request.
 func (c Credential) authorize(request *http.Request) {
-	if c.AccessToken != "" {
-		request.Header.Set("Authorization", "Bearer "+c.AccessToken)
-		return
-	}
 	request.SetBasicAuth(c.Username, c.Password)
 }
 
@@ -110,16 +104,10 @@ func (c Client) boundedForFiles(ctx context.Context) (context.Context, context.C
 // never carries a credential or a whole server reply.
 type Failure struct {
 	Message string
-	// SignIn says the server refused the credential itself: the password
-	// or token is wrong, expired or revoked. A caller marks the mailbox to
+	// SignIn says the server refused the credential itself: the app
+	// password is wrong or was deleted. A caller marks the mailbox to
 	// be reconnected.
 	SignIn bool
-	// Elsewhere is set when the session's API is on another origin than
-	// the one asked: it is that origin, the address the server calls
-	// itself. This package never follows it (see the package comment); a
-	// caller that can show it is the same server may connect with it
-	// (jmapaccounts.Mail.ConnectAppPassword).
-	Elsewhere string
 }
 
 func (f *Failure) Error() string { return f.Message }
@@ -129,7 +117,7 @@ func (f *Failure) Error() string { return f.Message }
 // what is listening where.
 const (
 	unreachable     = "Could not connect to this mail server"
-	notJMAP         = "This address does not offer JMAP mail. Check the server's address (for Stalwart, the address of its web interface)."
+	notJMAP         = "This address does not offer JMAP mail. Check the server's address: the one its /.well-known/jmap is served on."
 	signInRefused   = "The mail server refused the sign-in. Check the username and app password, or connect the mailbox again."
 	noMail          = "This sign-in has no mail account on the server."
 	brokenAnswer    = "The mail server's answer could not be read"

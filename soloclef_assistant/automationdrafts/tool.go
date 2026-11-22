@@ -7,8 +7,7 @@
 // presses Create, which sends it through the ordinary create route
 // (soloclef_api/internal/automations); or Discard.
 //
-// What it does better than the tool it replaces (the Python app's
-// create_automation): the draft is checked by the create route's own code
+// The draft is checked by the create route's own code
 // before it is shown, so a card never offers something Create will refuse,
 // and the model is told every problem at once and may fix them a bounded
 // number of times; the card is editable field by field instead of

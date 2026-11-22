@@ -304,7 +304,7 @@ func (h *harness) signIn(who person, next string) *httptest.ResponseRecorder {
 }
 
 // sessionUser is the account a finished sign-in's cookies belong to: the
-// access token must be this tier's, and the refresh token must be on file
+// access token must be the API's, and the refresh token must be on file
 // for the same account.
 func (h *harness) sessionUser(finished *httptest.ResponseRecorder) string {
 	h.t.Helper()

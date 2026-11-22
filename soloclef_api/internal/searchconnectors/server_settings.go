@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mcptools"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/mcpserver"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/sealedsecret"
@@ -75,7 +75,7 @@ const (
 // readServerSettings reads the settings out of a request, or says in a
 // sentence why they are refused. It is strict: a key it does not know is
 // refused by name, so a typo is not silently a server without its header.
-func readServerSettings(body *pythonjson.Object) (mcpserver.Settings, string) {
+func readServerSettings(body *wirejson.Object) (mcpserver.Settings, string) {
 	settings := mcpserver.Settings{Headers: map[string]string{}}
 	authSeen := false
 	for _, key := range body.Keys() {
@@ -106,7 +106,7 @@ func readServerSettings(body *pythonjson.Object) (mcpserver.Settings, string) {
 			if value == nil {
 				continue
 			}
-			headers, isObject := value.(*pythonjson.Object)
+			headers, isObject := value.(*wirejson.Object)
 			if !isObject {
 				return mcpserver.Settings{}, headersNotText
 			}
@@ -162,7 +162,7 @@ func readServerSettings(body *pythonjson.Object) (mcpserver.Settings, string) {
 
 // readAuth reads the `auth` object.
 func readAuth(value any) (mcpserver.Auth, string) {
-	object, isObject := value.(*pythonjson.Object)
+	object, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return mcpserver.Auth{}, authRequired
 	}
@@ -272,7 +272,7 @@ func printable(key string) string {
 // nothing. found is false for a row whose settings are not the sealed form
 // (a damaged row): no mask can stand for anything in it.
 func storedServerOf(connection Connection) (mcpserver.Stored, bool) {
-	config, isObject := connection.Config.(*pythonjson.Object)
+	config, isObject := connection.Config.(*wirejson.Object)
 	if !isObject {
 		return mcpserver.Stored{}, false
 	}
@@ -280,7 +280,7 @@ func storedServerOf(connection Connection) (mcpserver.Stored, bool) {
 	if !present {
 		return mcpserver.Stored{}, false
 	}
-	raw, err := pythonjson.Marshal(server)
+	raw, err := wirejson.Marshal(server)
 	if err != nil {
 		return mcpserver.Stored{}, false
 	}
@@ -341,7 +341,7 @@ type ServerPolicy struct {
 // Standing reads what the policy decides from.
 type Standing interface {
 	// IsAdministrator is whether the account administers the site: its
-	// own `is_superuser` flag, as everywhere else in this tier.
+	// own `is_superuser` flag, as everywhere else in the API.
 	IsAdministrator(ctx context.Context, userID string) (bool, error)
 	// SiteAllowedHosts is site_settings.mcp_allowed_hosts as stored, or nil
 	// when the operator has saved none.
@@ -425,7 +425,7 @@ func (p ServerPolicy) admit(ctx context.Context, origin, address string) (refusa
 // site server, as the chat reads it (mcptools): rows from before the two
 // kinds existed carry no marker and were all the site's.
 func originOf(connection Connection) string {
-	if config, isObject := connection.Config.(*pythonjson.Object); isObject {
+	if config, isObject := connection.Config.(*wirejson.Object); isObject {
 		if origin, _ := config.GetOrNil("server_origin").(string); origin == mcptools.OriginMember {
 			return mcptools.OriginMember
 		}

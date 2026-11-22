@@ -36,6 +36,9 @@ RUN apk add --no-cache git
 RUN corepack enable pnpm
 
 COPY --from=deps /app/node_modules ./node_modules
+# fumadocs-mdx's postinstall writes .source in the deps stage; it is
+# git-ignored, so a fresh checkout has none and `next build` fails without it.
+COPY --from=deps /app/.source ./.source
 COPY . .
 
 # Next.js collects completely anonymous telemetry data about general usage.

@@ -6,15 +6,7 @@ import { isPublicRoute } from "@/lib/public-routes";
 
 export { isPublicRoute };
 
-const REDIRECT_PATH_KEY = "surfsense_redirect_path";
-const LEGACY_BEARER_TOKEN_KEY = "surfsense_bearer_token";
-const LEGACY_REFRESH_TOKEN_KEY = "surfsense_refresh_token";
-
-function purgeLegacyStoredTokens(): void {
-	if (typeof window === "undefined") return;
-	localStorage.removeItem(LEGACY_BEARER_TOKEN_KEY);
-	localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
-}
+const REDIRECT_PATH_KEY = "soloclef_redirect_path";
 
 export function getLoginPath(): string {
 	return "/login";
@@ -29,8 +21,6 @@ export function handleUnauthorized(): void {
 	if (typeof window === "undefined") return;
 
 	const pathname = window.location.pathname;
-	purgeLegacyStoredTokens();
-
 	// Only redirect on protected routes; stay on public pages (e.g. /docs)
 	if (!isPublicRoute(pathname)) {
 		const currentPath = pathname + window.location.search + window.location.hash;
@@ -69,8 +59,8 @@ export function getPostLoginRedirectPath(defaultPath = "/dashboard"): string {
 }
 
 /**
- * Logout the current user by revoking the refresh token and clearing localStorage.
- * Returns true if logout was successful (or tokens were cleared), false otherwise.
+ * Logout the current user by revoking the refresh token (the session cookies).
+ * Returns true once the request has been made, whether or not the server answered.
  */
 export async function logout(): Promise<boolean> {
 	try {
@@ -87,10 +77,9 @@ export async function logout(): Promise<boolean> {
 		}
 	} catch (error) {
 		console.warn("Failed to revoke refresh token on server:", error);
-		// Continue to clear local state even if server revoke fails.
+		// Signing out goes ahead even if the server could not be reached.
 	}
 
-	purgeLegacyStoredTokens();
 	return true;
 }
 
@@ -142,7 +131,6 @@ async function doRefreshSession(): Promise<boolean> {
 		});
 
 		if (!response.ok) {
-			purgeLegacyStoredTokens();
 			return false;
 		}
 

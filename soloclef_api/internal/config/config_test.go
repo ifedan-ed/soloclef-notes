@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
 func fakeEnvironment(values map[string]string) func(string) string {
@@ -55,6 +58,13 @@ func completeEnvironment() map[string]string {
 		"SOLOCLEF_API_CHAT_MAX_TURN_SECONDS":      "600",
 		// Whether documents are built in a sandbox: said, never assumed.
 		"SOLOCLEF_API_SANDBOX_ENABLED": "false",
+		// Whose key the browser and the web searches use: said, never
+		// assumed.
+		"SOLOCLEF_API_BROWSERBASE_KEY_MODE": "off",
+		"SOLOCLEF_API_EXA_KEY_MODE":         "user",
+		"SOLOCLEF_API_TAVILY_KEY_MODE":      "user",
+		// Whether errors go to a collector: said, never assumed.
+		"SOLOCLEF_API_ERROR_REPORTS_ENABLED": "false",
 		// Who may make an account, and the two things that are switched on
 		// or off whole: each said, never assumed.
 		"SOLOCLEF_API_SIGNUP_ALLOWED": "false",
@@ -73,22 +83,22 @@ func completeEnvironment() map[string]string {
 		"SOLOCLEF_API_SESSION_SECRET":   "test-secret",
 		"SOLOCLEF_API_ERROR_REPORT_URL": "https://notes.example.com/contact",
 		"SOLOCLEF_API_REDIS_URL":        "redis://redis:6379/0",
-		// The broker is a setting of its own: the same server as the app Redis
-		// on this host, and two settings in app/config either way.
+		// The broker is a setting of its own: the same server as the app
+		// Valkey on this host, and a separate setting for the worker either way.
 		"SOLOCLEF_API_CELERY_BROKER_URL":       "redis://redis:6379/0",
-		"SOLOCLEF_API_CELERY_DEFAULT_QUEUE":    "surfsense",
+		"SOLOCLEF_API_CELERY_DEFAULT_QUEUE":    "notes",
 		"SOLOCLEF_API_FILE_STORAGE_BACKEND":    "local",
 		"SOLOCLEF_API_FILE_STORAGE_LOCAL_PATH": "/srv/objects",
 	}
 }
 
-func TestLoadMirrorsThePythonTiersDefaults(t *testing.T) {
+func TestLoadAppliesTheDocumentedDefaults(t *testing.T) {
 	config, err := Load(fakeEnvironment(completeEnvironment()))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if config.SessionCookieName != "surfsense_session" {
-		t.Errorf("cookie name: got %q", config.SessionCookieName)
+	if config.SessionCookieName != "soloclef_session" || config.RefreshCookieName != "soloclef_refresh" {
+		t.Errorf("cookie names: got %q, %q", config.SessionCookieName, config.RefreshCookieName)
 	}
 	if config.MinIssuedAt != 0 {
 		t.Errorf("min issued at: got %d", config.MinIssuedAt)
@@ -110,7 +120,7 @@ func TestLoadMirrorsThePythonTiersDefaults(t *testing.T) {
 	}
 }
 
-// A project key with nowhere to send to would make this tier guess a vendor's
+// A project key with nowhere to send to would make the API guess a vendor's
 // address, which is the one thing no setting here does.
 func TestLoadRefusesAProjectKeyWithNoHost(t *testing.T) {
 	values := completeEnvironment()
@@ -180,6 +190,10 @@ func TestLoadReportsEverySettingThatCouldNameAServer(t *testing.T) {
 		"SOLOCLEF_API_CHAT_MAX_STEPS",
 		"SOLOCLEF_API_CHAT_MAX_TURN_SECONDS",
 		"SOLOCLEF_API_SANDBOX_ENABLED",
+		"SOLOCLEF_API_BROWSERBASE_KEY_MODE",
+		"SOLOCLEF_API_EXA_KEY_MODE",
+		"SOLOCLEF_API_TAVILY_KEY_MODE",
+		"SOLOCLEF_API_ERROR_REPORTS_ENABLED",
 		// What an upload may carry is the operator's decision.
 		"SOLOCLEF_API_UPLOAD_MAX_FILE_BYTES",
 		"SOLOCLEF_API_UPLOAD_MAX_FILES",
@@ -236,7 +250,7 @@ func TestLoadReadsTheChatSettings(t *testing.T) {
 }
 
 // The three optional chat settings, given: the two keys come from files, as
-// every secret this tier is handed for the chat does.
+// every secret the API is handed for the chat does.
 func TestLoadReadsTheOptionalChatSettingsWhenGiven(t *testing.T) {
 	directory := t.TempDir()
 	qdrantKeyFile := filepath.Join(directory, "qdrant-key")
@@ -909,6 +923,68 @@ func TestLoadRequiresTheThreeSignInSwitchesAndReadsThemStrictly(t *testing.T) {
 // With single sign-on off, none of its settings is read: a secret file that
 // does not exist is not a problem. With it on, every one is required, the
 // secret comes from its file, and the web app's address is required with it.
+// Each key mode is read exactly, and decides what else is read: server
+// mode requires the server's key (and Browserbase's project), and the
+// other modes refuse them, since nothing would read them. Only Browserbase
+// may be off.
+func TestLoadReadsEachKeyModeAndOnlyWhatItNeeds(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "service-key")
+	if err := os.WriteFile(key, []byte("live_example_key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	values := completeEnvironment()
+	settings, err := Load(fakeEnvironment(values))
+	if err != nil || settings.BrowserbaseMode != keymode.Off || settings.BrowserbaseAPIKey != "" ||
+		settings.WebSearch[websearch.Exa] != (websearch.ProviderSetting{Mode: keymode.User}) ||
+		settings.WebSearch[websearch.Tavily] != (websearch.ProviderSetting{Mode: keymode.User}) {
+		t.Fatalf("user and off: %+v %+v %v", settings.BrowserbaseMode, settings.WebSearch, err)
+	}
+
+	// Server mode, without what it needs.
+	values["SOLOCLEF_API_BROWSERBASE_KEY_MODE"] = "server"
+	values["SOLOCLEF_API_EXA_KEY_MODE"] = "server"
+	_, err = Load(fakeEnvironment(values))
+	for _, name := range []string{"BROWSERBASE_API_KEY_FILE", "BROWSERBASE_PROJECT_ID", "EXA_API_KEY_FILE"} {
+		if err == nil || !strings.Contains(err.Error(), "SOLOCLEF_API_"+name+" is required") {
+			t.Errorf("server mode without %s: %v", name, err)
+		}
+	}
+
+	// Server mode, whole.
+	values["SOLOCLEF_API_BROWSERBASE_API_KEY_FILE"] = key
+	values["SOLOCLEF_API_BROWSERBASE_PROJECT_ID"] = " proj-123 "
+	values["SOLOCLEF_API_EXA_API_KEY_FILE"] = key
+	settings, err = Load(fakeEnvironment(values))
+	if err != nil || settings.BrowserbaseMode != keymode.Server || settings.BrowserbaseAPIKey != "live_example_key" ||
+		settings.BrowserbaseProjectID != "proj-123" ||
+		settings.WebSearch[websearch.Exa] != (websearch.ProviderSetting{Mode: keymode.Server, ServerKey: "live_example_key"}) {
+		t.Fatalf("server: %v %q %q %+v %v", settings.BrowserbaseMode, settings.BrowserbaseAPIKey,
+			settings.BrowserbaseProjectID, settings.WebSearch, err)
+	}
+
+	// A server's key given to a user mode is refused, not ignored.
+	values = completeEnvironment()
+	values["SOLOCLEF_API_TAVILY_API_KEY_FILE"] = key
+	values["SOLOCLEF_API_BROWSERBASE_PROJECT_ID"] = "proj-123"
+	_, err = Load(fakeEnvironment(values))
+	for _, want := range []string{"SOLOCLEF_API_TAVILY_API_KEY_FILE must be empty when SOLOCLEF_API_TAVILY_KEY_MODE is user",
+		"SOLOCLEF_API_BROWSERBASE_PROJECT_ID must be empty when SOLOCLEF_API_BROWSERBASE_KEY_MODE is off"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q, got %v", want, err)
+		}
+	}
+
+	// Only the exact values; and search cannot be off.
+	for name, value := range map[string]string{"SOLOCLEF_API_BROWSERBASE_KEY_MODE": "true", "SOLOCLEF_API_EXA_KEY_MODE": "off", "SOLOCLEF_API_TAVILY_KEY_MODE": "own"} {
+		values = completeEnvironment()
+		values[name] = value
+		if _, err := Load(fakeEnvironment(values)); err == nil || !strings.Contains(err.Error(), name+" must be") {
+			t.Errorf("%s=%q: %v", name, value, err)
+		}
+	}
+}
+
 func TestLoadReadsSingleSignOnWholeOrNotAtAll(t *testing.T) {
 	values := completeEnvironment()
 	values["SOLOCLEF_API_OIDC_CLIENT_SECRET_FILE"] = "/nonexistent/secret"
@@ -1055,5 +1131,88 @@ func TestLoadReadsTheSupportAddressOrNone(t *testing.T) {
 	loaded, err = Load(func(name string) string { return environment[name] })
 	if err != nil || loaded.SupportEmail != "help@notes.example.test" {
 		t.Errorf("set: %q, %v", loaded.SupportEmail, err)
+	}
+}
+
+// Error reports are switched on whole (three DSN files, the environment and
+// the website's address) and unread when off.
+func TestLoadReadsErrorReportsWholeOrNotAtAll(t *testing.T) {
+	directory := t.TempDir()
+	dsnFile := func(name, content string) string {
+		path := filepath.Join(directory, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	web := dsnFile("web", "https://webkey@errors.example.test/14\n")
+	app := dsnFile("app", "https://appkey@errors.example.test/15")
+	server := dsnFile("server", "https://serverkey@errors.example.test/16")
+	notADSN := dsnFile("bad", "webkey-errors.example.test")
+	on := func() map[string]string {
+		values := completeEnvironment()
+		values["SOLOCLEF_API_ERROR_REPORTS_ENABLED"] = "true"
+		values["SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT"] = "production"
+		values["SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE"] = web
+		values["SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE"] = app
+		values["SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE"] = server
+		values["SOLOCLEF_API_FRONTEND_URL"] = "https://notes.example.test"
+		return values
+	}
+
+	config, err := Load(fakeEnvironment(on()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !config.ErrorReportsEnabled || config.ErrorReportsEnvironment != "production" ||
+		config.ErrorReportsWebDSN != "https://webkey@errors.example.test/14" ||
+		config.ErrorReportsAppDSN != "https://appkey@errors.example.test/15" ||
+		config.ErrorReportsServerDSN != "https://serverkey@errors.example.test/16" {
+		t.Fatalf("read %+v", config)
+	}
+
+	// Off, nothing else is read, not even a file that is not there.
+	off := on()
+	off["SOLOCLEF_API_ERROR_REPORTS_ENABLED"] = "false"
+	off["SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE"] = filepath.Join(directory, "missing")
+	config, err = Load(fakeEnvironment(off))
+	if err != nil || config.ErrorReportsEnabled || config.ErrorReportsWebDSN != "" || config.ErrorReportsEnvironment != "" {
+		t.Fatalf("off: %+v %v", config, err)
+	}
+
+	for _, name := range []string{
+		"SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT", "SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE",
+		"SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE", "SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE",
+	} {
+		values := on()
+		delete(values, name)
+		if _, err := Load(fakeEnvironment(values)); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("without %s: %v", name, err)
+		}
+	}
+	values := on()
+	delete(values, "SOLOCLEF_API_FRONTEND_URL")
+	if _, err := Load(fakeEnvironment(values)); err == nil || !strings.Contains(err.Error(), "FRONTEND_URL is required when SOLOCLEF_API_ERROR_REPORTS_ENABLED") {
+		t.Errorf("without the website's address: %v", err)
+	}
+	values = on()
+	values["SOLOCLEF_API_FRONTEND_URL"] = "notes.example.test"
+	if _, err := Load(fakeEnvironment(values)); err == nil || !strings.Contains(err.Error(), "FRONTEND_URL must be an http(s) address") {
+		t.Errorf("a website address with no scheme: %v", err)
+	}
+	for file, problem := range map[string]string{notADSN: "does not hold a DSN", filepath.Join(directory, "missing"): "cannot be read"} {
+		values := on()
+		values["SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE"] = file
+		_, err := Load(fakeEnvironment(values))
+		if err == nil || !strings.Contains(err.Error(), "SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE names") || !strings.Contains(err.Error(), problem) {
+			t.Errorf("%s: %v", file, err)
+		} else if strings.Contains(err.Error(), "webkey") {
+			t.Errorf("the file's contents are quoted: %v", err)
+		}
+	}
+	values = on()
+	values["SOLOCLEF_API_ERROR_REPORTS_ENABLED"] = "on"
+	if _, err := Load(fakeEnvironment(values)); err == nil || !strings.Contains(err.Error(), "SOLOCLEF_API_ERROR_REPORTS_ENABLED must be true or false") {
+		t.Errorf("a loose switch: %v", err)
 	}
 }

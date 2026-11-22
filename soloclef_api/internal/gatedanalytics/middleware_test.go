@@ -15,7 +15,7 @@ type recordingSink struct{ events []Event }
 
 func (s *recordingSink) Record(event Event) { s.events = append(s.events, event) }
 
-// Only a caller this tier resolved and found gated is recorded, which is
+// Only a caller the API resolved and found gated is recorded, which is
 // AuthContext.is_gated: an API key, never a session.
 func TestOnlyAGatedCallerIsRecorded(t *testing.T) {
 	cases := map[string]struct {
@@ -63,8 +63,7 @@ func TestTheRouteRecordedIsTheTemplate(t *testing.T) {
 		"/api/v1/notebooks/1/notes":   "/api/v1/notebooks/{notebook_id}/notes",
 		"/api/v1/notebooks/987/notes": "/api/v1/notebooks/{notebook_id}/notes",
 		"/api/v1/artifacts/5/files":   "/api/v1/artifacts/{artifact_id}/files",
-		// A path no route of this tier answers keeps its own path, as the
-		// Python middleware's `or request.url.path` fallback does.
+		// A path no route of the API answers keeps its own path.
 		"/api/v1/documents": "/api/v1/documents",
 	} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -87,7 +86,7 @@ func TestTheStatusAndTheClientAreRecorded(t *testing.T) {
 	for header, want := range map[string]string{"mcp": "mcp", "": "pat_script", "something-else": "pat_script"} {
 		request := httptest.NewRequest(http.MethodGet, "/api/v1/notebooks/1/notes", nil)
 		if header != "" {
-			request.Header.Set(mcpClientHeader, header)
+			request.Header.Set(clientHeader, header)
 		}
 		request = request.WithContext(principal.WithPrincipal(context.Background(), caller))
 		handler.ServeHTTP(httptest.NewRecorder(), request)

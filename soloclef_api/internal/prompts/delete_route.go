@@ -12,17 +12,12 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// DeleteRoute serves DELETE /api/v1/prompts/{prompt_id} (delete_prompt).
-//
-// It is the one route of the six with no response_model, so its body is
-// rendered by jsonable_encoder and Starlette's own json.dumps rather than by
-// pydantic — which matters for nothing in `{"success":true}` and is recorded
-// because the five routes beside it are the other way
-// (internal/pythonjson).
+// DeleteRoute serves DELETE /api/v1/prompts/{prompt_id}, answering
+// `{"success":true}`.
 type DeleteRoute struct {
 	Pool   *pgxpool.Pool
 	Errors errorenvelope.Writer
@@ -35,9 +30,8 @@ func (r DeleteRoute) Register(api huma.API) {
 		Method:      http.MethodDelete,
 		Path:        DeletePath,
 		Summary:     "Remove one of the caller's own prompts",
-		Description: "The same response as the Python tier's " +
-			"DELETE /api/v1/prompts/{prompt_id}, byte for byte, and the same " +
-			"row gone.",
+		Description: "Removes one of the caller's own prompts and answers " +
+			`{"success":true}.`,
 		Tags: []string{"prompts"},
 	}, func(ctx context.Context, _ *struct {
 		PromptID string `path:"prompt_id" doc:"The prompt's id"`
@@ -88,12 +82,12 @@ func (r DeleteRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(deleted())
+	body, err := wirejson.Marshal(deleted())
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the answer", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r DeleteRoute) fail(ctx huma.Context, response http.ResponseWriter,

@@ -17,7 +17,7 @@ import (
 
 // Checker checks a new automation exactly as saving one does: its shape
 // (soloclef_automations/definition, which the worker runs it with) and
-// what it names that only this tier can vouch for (vouch).
+// what it names that only the API can vouch for (vouch).
 //
 // It is a type of its own, not a method of Routes, because two callers need
 // the same answer: the create route, and the chat's create_automation tool,
@@ -113,7 +113,7 @@ func (c Checker) Check(ctx context.Context, userID string, request []byte) ([]st
 // cannot be asked whether it is offered.
 var errModelsUnreachable = errors.New("automations: the model proxy could not be asked")
 
-// vouch checks what a definition names that only this tier can: that each
+// vouch checks what a definition names that only the API can: that each
 // notebook and connected account is the caller's own, that each model is
 // one the proxy offers, and that this server sends mail if the result is
 // to be emailed. The problems are in words for the person saving.

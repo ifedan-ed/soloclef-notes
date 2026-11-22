@@ -9,9 +9,10 @@
 // "is this token genuine" one small, separately tested decision.
 //
 // The rules (accepted algorithms, leeway, required claims, audience and
-// issuer checks, the key-rotation refresh and its cooldown) were carried over
-// from the Python tier exactly, because a difference in any of them either
-// locks people out or lets a token in that was refused before.
+// issuer checks, the key-rotation refresh and its cooldown) are written out
+// here rather than left to the JWT library's defaults, because a change in
+// any of them either locks people out or lets in a token that is refused
+// today. Each is tested on its edges.
 package oidc
 
 import "errors"

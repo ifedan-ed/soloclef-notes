@@ -9,7 +9,7 @@ import packageJson from "../package.json";
 
 // Backend API URL. An empty string is valid in proxy mode and means
 // same-origin relative requests (e.g. /api/v1/... and /auth/...).
-export const BACKEND_URL = process.env.NEXT_PUBLIC_FASTAPI_BACKEND_URL ?? "";
+export const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "";
 
 /**
  * The absolute URL an outside client (a coding agent's MCP server) should use
@@ -61,32 +61,9 @@ export function buildBackendUrl(path: string, params?: Record<string, BackendUrl
 	return `${backendPath}${backendPath.includes("?") ? "&" : "?"}${queryString}`;
 }
 
-// Server-side backend URL. Relative browser URLs do not work from RSC/API route
-// code, so server callers should use Docker DNS or an explicit public backend.
-export const SERVER_BACKEND_URL =
-	process.env.SOLOCLEF_BACKEND_INTERNAL_URL ||
-	// TODO: Remove FASTAPI_BACKEND_INTERNAL_URL after the post-Caddy env migration window.
-	process.env.FASTAPI_BACKEND_INTERNAL_URL ||
-	"http://backend:8000";
-
 // Build-time fallback for packaged clients. Docker runtime reads plain
 // DEPLOYMENT_MODE through the runtime config provider first, then falls back to this baked value.
 export const BUILD_TIME_DEPLOYMENT_MODE = process.env.NEXT_PUBLIC_DEPLOYMENT_MODE || "self-hosted";
-
-/**
- * Detect the environment for diagnostics (e.g. GitHub issue auto-fill).
- * Inferred from the hostname so it needs no configuration from the operator.
- *
- * - "Soloclef Cloud": served from the official Soloclef domain (root + subdomains)
- * - "self-hosted": everything else (covers self-hosted and community cloud deploys)
- */
-export function detectEnvironment(): "Soloclef Cloud" | "self-hosted" {
-	const hostname = typeof window !== "undefined" ? window.location.hostname : "";
-	if (hostname === "surfsense.com" || hostname.endsWith(".surfsense.com")) {
-		return "Soloclef Cloud";
-	}
-	return "self-hosted";
-}
 
 // App version - defaults to package.json version
 // Can be overridden at build time with NEXT_PUBLIC_APP_VERSION for full git tag version

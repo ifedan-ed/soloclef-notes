@@ -5,14 +5,14 @@ import (
 	"testing"
 )
 
-// `rows[:page_size]` for every kind of end a request can name, held to what
-// Python's own slice gives: the table below was printed by CPython
-// (`len(list(range(n))[:end])`), not written by hand.
+// `rows[:page_size]` for every kind of end a request can name: an end inside
+// the list stops there, one past it stops at the list's end, and a negative
+// end counts back from the end and never before the start.
 //
 // Only some of it is reachable through the route -- a negative page size
 // other than -1 is refused by Postgres before there are rows to slice -- so
-// the replayed tables cannot hold the function to all of it, and this does.
-func TestTheSliceEndIsPythons(t *testing.T) {
+// the route's tests cannot hold the function to all of it, and this does.
+func TestTheSliceEndFollowsSliceRules(t *testing.T) {
 	for _, c := range []struct {
 		length int
 		end    string
@@ -83,8 +83,8 @@ func TestTheSliceEndIsPythons(t *testing.T) {
 		if !readable {
 			t.Fatalf("%q is not an integer", c.end)
 		}
-		if got := pythonSliceEnd(c.length, end); got != c.want {
-			t.Errorf("a list of %d sliced to [:%s] ends at %d, and Python ends it at %d",
+		if got := sliceEnd(c.length, end); got != c.want {
+			t.Errorf("a list of %d sliced to [:%s] ends at %d, want %d",
 				c.length, c.end, got, c.want)
 		}
 	}

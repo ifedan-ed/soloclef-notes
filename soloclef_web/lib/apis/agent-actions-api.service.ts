@@ -14,8 +14,8 @@ const AgentActionReadSchema = z.object({
 	reverse_of: z.number().nullable(),
 	reverted_by_action_id: z.number().nullable(),
 	is_revert_action: z.boolean(),
-	// Correlation ids added in migration 135. The LangChain
-	// ``tool_call_id`` joins this row to the chat tool card via the
+	// Correlation ids. The model's ``tool_call_id`` joins this row to the
+	// chat tool card via the
 	// ``data-action-log.lc_tool_call_id`` SSE event, and
 	// ``chat_turn_id`` keys the per-turn revert endpoint.
 	tool_call_id: z.string().nullable().optional(),

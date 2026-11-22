@@ -6,11 +6,18 @@ import (
 	"strings"
 
 	"git.danvics.com/danvics/soloclef/soloclef_agent/tool"
+
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/addsources"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/automationdrafts"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/documents"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/figuretool"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
-// MenuTool is one entry of the composer's tool list (GET /agent/tools):
-// a tool a chat turn of the account can be offered, which the person may
-// switch off for their next messages (Turn.DisabledTools).
+// MenuTool is one entry of the composer's tools menu (GET /agent/tools):
+// a tool a chat turn of the account is offered, which the person may
+// switch off, and on again, for all their messages (Turn.DisabledTools).
 type MenuTool struct {
 	Name        string
 	Description string
@@ -35,19 +42,20 @@ const (
 // line, and an app's description is a remote server's text.
 const maxMenuDescription = 160
 
-// Menu is the composer's tool list for one account: the chat's own
-// switchable tools, then the tools of each thing the account connected and
-// switched on, in the order Build offers them. It is what makes the Tools
-// menu true to what a turn has: a mailbox, Drive, Nextcloud or an app is
-// listed exactly when Build would offer its tools, so a switch in the menu
-// always reaches a tool that exists.
+// Menu is the composer's tools menu for one account: the chat's own tools
+// this deployment and account have, then the tools of each thing the
+// account connected and switched on, in the order Build offers them. It is
+// what makes the menu true to what a turn has: a web search is listed when
+// its key is connected, the browser when the deployment has one, and a
+// mailbox, Drive, Nextcloud or an app exactly when Build would offer its
+// tools, so a switch in the menu always reaches a tool that exists.
 //
 // It reads what Build reads for those tools (a row per kind, and the
 // connected apps' definitions, cached across turns by mcptools), and calls
 // no app: an app whose tool list was never fetched is fetched as a turn
 // would fetch it.
 func (a Assembly) Menu(ctx context.Context, userID string) ([]MenuTool, error) {
-	menu := make([]MenuTool, 0, len(switchable))
+	menu := make([]MenuTool, 0, len(ownTools))
 	seen := map[string]bool{}
 	add := func(entry MenuTool) {
 		// Build offers one tool per name, the first it meets (an app's tool
@@ -59,8 +67,14 @@ func (a Assembly) Menu(ctx context.Context, userID string) ([]MenuTool, error) {
 		seen[entry.Name] = true
 		menu = append(menu, entry)
 	}
-	for _, own := range switchable {
-		add(MenuTool{Name: own.Name, Description: own.Description})
+	have, err := a.ownToolsOf(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, own := range ownTools {
+		if have[own.Name] {
+			add(MenuTool{Name: own.Name, Description: own.Description})
+		}
 	}
 	for _, kind := range []struct {
 		tools            AccountTools
@@ -96,6 +110,40 @@ func (a Assembly) Menu(ctx context.Context, userID string) ([]MenuTool, error) {
 		add(MenuTool{Name: t.Name, Description: menuDescription(t), Group: oneLine(app, 60), Connector: ConnectorApp})
 	}
 	return menu, nil
+}
+
+// ownToolsOf names the chat's own tools the account's chat turns can be
+// offered: those every deployment has, and those that depend on the
+// deployment (the browser, memory, automations, adding sources) or on the
+// account (a web search runs on its own key). It asks what Build asks.
+func (a Assembly) ownToolsOf(ctx context.Context, userID string) (map[string]bool, error) {
+	have := map[string]bool{
+		documents.ToolName:        true,
+		a.Pages.Name:              true,
+		figuretool.ToolName:       true,
+		MemoryToolName:            a.Memory != nil,
+		addsources.ToolName:       a.Sources != nil,
+		automationdrafts.ToolName: a.Automations != nil,
+	}
+	for _, source := range a.Academic.Tools() {
+		have[source.Name] = true
+	}
+	if a.Browser != nil {
+		available, err := a.Browser.Available(ctx, userID)
+		if err != nil {
+			return nil, fmt.Errorf("assembly: reading the account's browser account: %w", err)
+		}
+		have[pagereader.BrowserToolName] = available
+	}
+	for _, provider := range []websearch.Provider{websearch.Exa, websearch.Tavily} {
+		connected, err := a.Web.Connected(ctx, userID, provider)
+		if err != nil {
+			return nil, fmt.Errorf("assembly: reading the account's web search connections: %w", err)
+		}
+		have[provider.ToolName()] = connected
+	}
+	delete(have, "")
+	return have, nil
 }
 
 // menuDescription is a tool's description as one menu line: its first

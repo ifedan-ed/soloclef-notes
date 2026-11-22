@@ -5,8 +5,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pathguard"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/starlettepath"
 )
 
 // The three report-template routes. A template's edit is the account's, not
@@ -38,7 +38,7 @@ func (r Routes) sendTemplates(x *exchange) {
 // The 404 comes before anything is read or written, so a stored edit of a
 // key that used to be seeded cannot be written through here.
 func (x *exchange) seededTemplate() (*seedTemplate, bool) {
-	seed := seedFor(starlettepath.AsDecodedByTheServer(x.ctx.Param("template_key")))
+	seed := seedFor(pathguard.ValidUTF8Param(x.ctx.Param("template_key")))
 	if seed == nil {
 		x.notFound(templateAbsent)
 		return nil, false

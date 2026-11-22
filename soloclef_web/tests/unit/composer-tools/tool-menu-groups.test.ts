@@ -33,8 +33,8 @@ test("the chat's own tools are grouped by name, and one the menu does not name g
 		menu.own.map((g) => [g.label, g.tools.map((t) => t.name)]),
 		[
 			["Your sources", ["search_knowledge_base", "add_sources"]],
-			["Research", ["pubmed_search"]],
-			["Memory", ["update_memory"]],
+			["Research papers", ["pubmed_search"]],
+			["Assistant", ["update_memory"]],
 		]
 	);
 	assert.deepEqual(

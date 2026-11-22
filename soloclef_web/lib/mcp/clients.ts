@@ -1,10 +1,9 @@
 /**
- * MCP client setup catalog: one entry per popular agent, each with a hosted
- * (remote) snippet and a self-host (stdio) snippet, plus the exact config file
- * and steps. Shared by the marketing /mcp-server page and the in-app connect dialog so
- * the instructions can never drift apart.
+ * MCP client setup catalog: one entry per popular agent, each with a remote
+ * snippet and a self-host (stdio) snippet, plus the exact config file and
+ * steps, for the in-app connect dialog.
  *
- * Remote snippets point at the hosted server and pass the key as a Bearer token;
+ * Remote snippets point at this server's /mcp and pass the key as a Bearer token;
  * every client's exact remote field is verified against its own docs (Windsurf
  * uses `serverUrl`, Gemini CLI `httpUrl`, VS Code needs `type: "http"`, OpenCode
  * `type: "remote"` + `oauth: false`, Codex needs the rmcp flag, and Claude
@@ -14,7 +13,7 @@
 export type McpTransport = "remote" | "stdio";
 
 export interface McpSnippetOptions {
-	/** Hosted MCP endpoint (Bearer-authenticated). */
+	/** This server's MCP endpoint (Bearer-authenticated). */
 	remoteUrl: string;
 	/** API key value or placeholder to show in the snippet. */
 	apiKey: string;
@@ -42,11 +41,13 @@ export interface McpClient {
 // Shown only until the caller passes this server's own `/mcp` (the dialog
 // uses the page's origin): a placeholder, never some other server's address.
 export const REMOTE_URL = "https://your-server.example/mcp";
+// The same placeholder for the API address a self-hosted MCP server calls.
+export const BASE_URL_PLACEHOLDER = "https://your-server.example";
 // The Go MCP server, built from soloclef_mcp_go
 // (`go build -o soloclef-mcp ./cmd/mcp`). One static binary, so a client
 // launches it directly: no interpreter or package manager in between.
 export const DEFAULT_SERVER_COMMAND = "/path/to/soloclef-mcp";
-export const API_KEY_PLACEHOLDER = "ss_pat_your_key_here";
+export const API_KEY_PLACEHOLDER = "sc_pat_your_key_here";
 
 function json(value: unknown): string {
 	return JSON.stringify(value, null, 2);
@@ -61,7 +62,7 @@ function bearer(apiKey: string): string {
  * starts on stdio when no transport is named, so the two are all it needs.
  */
 function serverEnv(baseUrl: string, apiKey: string): Record<string, string> {
-	return { SURFSENSE_BASE_URL: baseUrl, SURFSENSE_API_KEY: apiKey };
+	return { SOLOCLEF_MCP_BASE_URL: baseUrl, SOLOCLEF_MCP_API_KEY: apiKey };
 }
 
 /** The `mcpServers` remote shape shared by Cursor, Windsurf, and Gemini CLI. */
@@ -116,8 +117,8 @@ export const MCP_CLIENTS: McpClient[] = [
 			build: ({ baseUrl, apiKey, serverCommand }) =>
 				[
 					"claude mcp add soloclef \\",
-					`  -e SURFSENSE_BASE_URL=${baseUrl} \\`,
-					`  -e SURFSENSE_API_KEY=${apiKey} \\`,
+					`  -e SOLOCLEF_MCP_BASE_URL=${baseUrl} \\`,
+					`  -e SOLOCLEF_MCP_API_KEY=${apiKey} \\`,
 					`  -- ${serverCommand}`,
 				].join("\n"),
 		},
@@ -156,8 +157,8 @@ export const MCP_CLIENTS: McpClient[] = [
 					`command = ${JSON.stringify(serverCommand)}`,
 					"",
 					"[mcp_servers.soloclef.env]",
-					`SURFSENSE_BASE_URL = "${baseUrl}"`,
-					`SURFSENSE_API_KEY = "${apiKey}"`,
+					`SOLOCLEF_MCP_BASE_URL = "${baseUrl}"`,
+					`SOLOCLEF_MCP_API_KEY = "${apiKey}"`,
 				].join("\n"),
 		},
 	},
@@ -266,7 +267,7 @@ export const MCP_CLIENTS: McpClient[] = [
 			language: "json",
 			steps: [
 				"Add this to .vscode/mcp.json in your workspace (or run the MCP: Add Server command).",
-				"VS Code requires an explicit `type` field — `http` for the hosted server.",
+				"VS Code requires an explicit `type` field — `http` for the remote server.",
 			],
 			build: ({ remoteUrl, apiKey }) =>
 				json({

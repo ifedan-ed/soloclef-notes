@@ -181,7 +181,7 @@ func TestCommandsAndFiles(t *testing.T) {
 		t.Errorf("release: %d, released %q", got.Code, manager.released)
 	}
 	if got := call(t, handler, http.MethodDelete, "/v1/sandboxes/job/deliverable-job-1-attempt-1", "", true); got.Code != http.StatusBadRequest {
-		t.Errorf("release of the retired job kind: %d", got.Code)
+		t.Errorf("release of a kind that is not thread: %d", got.Code)
 	}
 	if got := call(t, handler, http.MethodDelete, "/v1/sandboxes/box/1", "", true); got.Code != http.StatusBadRequest {
 		t.Errorf("release of an unknown kind: %d", got.Code)

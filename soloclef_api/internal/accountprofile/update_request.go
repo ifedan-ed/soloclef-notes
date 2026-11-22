@@ -5,24 +5,19 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 )
 
-// ReadChanges validates the body as UserUpdate (app/schemas/users.py).
+// ReadChanges validates the profile update's body.
 //
-// Two declared fields, both `str | None = None` with no length constraint —
-// the columns are unconstrained `varchar` — and `extra="forbid"`, which is the
-// API's first model that refuses an undeclared key. That refusal is the point
-// of the model: it declares neither `email` nor `password` deliberately, so a
-// client that sends either is told 422 rather than quietly having nothing
-// changed.
+// Two declared fields, both optional text or null with no length constraint
+// — the columns are unconstrained `varchar` — and every undeclared key
+// refused. That refusal is the point: the body declares neither `email` nor
+// `password` deliberately, so a client that sends either is told 422 rather
+// than quietly having nothing changed. The same holds for `id`,
+// `is_superuser`, `is_active` and `is_verified`.
 //
-// The order is the order pydantic reports it in, asked of the model itself:
-// the **declared** fields first in declaration order, then every extra in the
-// order the request wrote them (internal/requestbody.RefuseExtras). So
-// `{"nope": 1, "display_name": 5}` names display_name first.
-//
-// There is no `safe=True` to mirror. `create_update_dict()` also excludes
-// `id`, `is_superuser`, `is_active`, `is_verified` and `oauth_accounts`, and
-// this model declares none of them — with extras forbidden, naming one is a
-// 422 before the exclusion could matter.
+// The failures are reported with the **declared** fields first in
+// declaration order, then every extra in the order the request wrote them
+// (internal/requestbody.RefuseExtras). So `{"nope": 1, "display_name": 5}`
+// names display_name first.
 func ReadChanges(contentType string, body []byte) (Changes, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(contentType, body)
 	if err != nil {

@@ -3,21 +3,21 @@ package notebooks
 import (
 	"context"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // A datetime is written RFC 3339 in UTC with a "Z", the microseconds only
 // when there are some, and the keys are in the order the apps' schemas
-// declare them (internal/pythonjson).
+// declare them (internal/wirejson).
 
 // notebookRead is a notebook as the apps read one.
-func notebookRead(notebook Notebook, counts sourceTotals, titlePending bool) *pythonjson.Object {
-	read := pythonjson.NewObject()
+func notebookRead(notebook Notebook, counts sourceTotals, titlePending bool) *wirejson.Object {
+	read := wirejson.NewObject()
 	read.Set("id", notebook.ID)
 	read.Set("title", notebook.Title)
 	read.Set("icon", optionalText(notebook.Icon))
-	read.Set("created_at", pythonjson.PydanticDateTime(notebook.CreatedAt))
-	read.Set("updated_at", pythonjson.PydanticDateTime(notebook.UpdatedAt))
+	read.Set("created_at", wirejson.DateTimeZ(notebook.CreatedAt))
+	read.Set("updated_at", wirejson.DateTimeZ(notebook.UpdatedAt))
 	read.Set("source_count", counts.total)
 	read.Set("enabled_source_count", counts.enabled)
 	// Each of these three columns is NOT NULL with a CHECK naming its

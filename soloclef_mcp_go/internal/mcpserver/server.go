@@ -90,8 +90,8 @@ func Build(configuration settings.Settings) (*mcp.Server, *restclient.Client, er
 // text result rather than a protocol error.
 //
 // The SDK refuses an unknown tool with JSON-RPC -32602, which a client reports
-// in its own words; the Python server answers "Unknown tool: <name>" as an
-// errored tool result, which is what the model is used to reading.
+// in its own words, often hiding it from the model; "Unknown tool: <name>" as
+// an errored tool result reaches the model, which can then pick a real tool.
 func unknownToolAsResult(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, request mcp.Request) (mcp.Result, error) {
 		result, err := next(ctx, method, request)

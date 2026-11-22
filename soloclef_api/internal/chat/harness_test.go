@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"io"
 	"log/slog"
 	"net/http"
@@ -106,7 +105,7 @@ func (r *rows) PrepareNotebook(_ context.Context, turn Turn) (NotebookTurn, erro
 	return r.notebook, nil
 }
 
-// Enqueue makes rows the worker tier's queue.
+// Enqueue makes rows the worker's queue.
 func (r *rows) Enqueue(_ context.Context, message produce.Message) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -542,7 +541,7 @@ func (s *scripted) Build(_ context.Context, turn Turn) (Built, error) {
 	}
 	built, err := agent.New(cfg)
 	return Built{
-		Agent: built, Chat: chat, Model: name, Preface: assembly.Preface(turn.PreferredTool, map[string]bool{}), Activities: s.activities,
+		Agent: built, Chat: chat, Model: name, Activities: s.activities,
 		StopAsking: func(ctx context.Context, name string) error {
 			return held.StopAsking(ctx, turn.UserID, MarkedTool{Name: name})
 		},

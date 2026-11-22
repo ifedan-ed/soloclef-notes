@@ -56,6 +56,7 @@ var builtInActivities = map[string]Activity{
 	deliverables.SaveTool:         {Kind: "artifact.save", Active: "Preparing the file", Completed: "Presented file", Category: "artifact", Icon: "file-output"},
 	deliverables.PodcastTool:      {Kind: "artifact.podcast", Active: "Creating the podcast", Completed: "Created the podcast", Category: "artifact", Icon: "microphone"},
 	pagereader.ToolName:           {Kind: "web.read", Active: "Reading the page", Completed: "Read the page", Category: "research", Icon: "scan-text", IntegrationSource: "native", IntegrationKey: "web"},
+	pagereader.BrowserToolName:    {Kind: "web.browse", Active: "Opening the page in a browser", Completed: "Read the page in a browser", Category: "research", Icon: "scan-text", IntegrationSource: "native", IntegrationKey: "web"},
 	figuretool.ToolName:           {Kind: "figure.draw", Active: "Drawing a figure", Completed: "Drew a figure", Category: "artifact", Icon: "image"},
 	deliverables.VideoTool:        {Kind: "enqueue_deliverable_job", Active: "Starting video generation", Completed: "Video generation in progress", Category: "artifact", Icon: "clapperboard"},
 	deliverables.ExecuteTool:      {Kind: "sandbox.execute", Active: "Running command", Completed: "Ran command", Category: "action", Icon: "terminal"},

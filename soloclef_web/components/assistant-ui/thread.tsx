@@ -12,7 +12,6 @@ import {
 	ArrowUpIcon,
 	Camera,
 	Plus,
-	Settings2,
 	SquareIcon,
 	Unplug,
 	Upload,
@@ -22,12 +21,6 @@ import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-	agentToolsAtom,
-	disabledToolsAtom,
-	hydrateDisabledToolsAtom,
-	toggleToolAtom,
-} from "@/atoms/agent-tools/agent-tools.atoms";
 import {
 	type MentionedDocumentInfo,
 	mentionedDocumentsAtom,
@@ -77,11 +70,8 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverAnchor } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
 import { getConnectorIcon } from "@/contracts/enums/connectorIcons";
-import { getToolDisplayName, getToolIcon } from "@/contracts/enums/toolIcons";
 import type { SearchSourceConnector } from "@/contracts/types/connector.types";
 import { scopeForMentionKinds } from "@/contracts/types/retrieval-scope.types";
 import { InstructionsAppliedBadge } from "@/features/chat-instructions";
@@ -92,16 +82,8 @@ import {
 } from "@/features/chat-messages/hitl";
 import { useTurnStopping } from "@/features/chat-thread/server-turn/turn-stopping-context";
 import { composerStarterAtom } from "@/features/composer-tools/composer-starter";
-import { ConnectionIcon } from "@/features/composer-tools/connection-icon";
 import { draftToRestore, failedSendDraftAtom } from "@/features/composer-tools/failed-send-draft";
-import {
-	preferredToolAtom,
-	submittedPreferredToolAtom,
-} from "@/features/composer-tools/preferred-tool.atom";
-import { groupMenuTools, menuGroupKey } from "@/features/composer-tools/tool-menu-groups";
 import { ComposerToolsMenu } from "@/features/composer-tools/ui/composer-tools-menu";
-import { PreferredToolChip } from "@/features/composer-tools/ui/preferred-tool-chip";
-import { useConnectedKeyedTools } from "@/features/composer-tools/use-connected-keyed-tools";
 import { useNotebookChat } from "@/features/notebooks/state/notebook-chat-context";
 import { NotebookAskBridge } from "@/features/notebooks/ui/chat/notebook-ask-bridge";
 import { NotebookComposeBridge } from "@/features/notebooks/ui/chat/notebook-compose-bridge";
@@ -335,8 +317,6 @@ const Composer: FC<ComposerProps> = ({ isLoadingMessages = false, showExamplePro
 	const setSubmittedMentions = useSetAtom(submittedMentionsAtom);
 	const { scope: retrievalScope, setScope: setRetrievalScope } = useRetrievalScope();
 	const setSubmittedRetrievalScope = useSetAtom(submittedRetrievalScopeAtom);
-	const [preferredTool, setPreferredTool] = useAtom(preferredToolAtom);
-	const setSubmittedPreferredTool = useSetAtom(submittedPreferredToolAtom);
 	const [showDocumentPopover, setShowDocumentPopover] = useState(false);
 	const [showPromptPicker, setShowPromptPicker] = useState(false);
 	const [mentionQuery, setMentionQuery] = useState("");
@@ -355,21 +335,17 @@ const Composer: FC<ComposerProps> = ({ isLoadingMessages = false, showExamplePro
 	const aui = useAui();
 	const [failedSend, setFailedSend] = useAtom(failedSendDraftAtom);
 
-	// A send that failed before the server took it: put its text and tool back.
+	// A send that failed before the server took it: put its text back.
 	useEffect(() => {
 		if (!failedSend) return;
-		const restore = draftToRestore(
-			{ isEmpty: isComposerInputEmpty, tool: preferredTool },
-			failedSend
-		);
+		const restore = draftToRestore({ isEmpty: isComposerInputEmpty }, failedSend);
 		setFailedSend(null);
 		if (restore.text) {
 			editorRef.current?.setText(restore.text);
 			aui.composer().setText(restore.text);
 			setIsComposerInputEmpty(false);
 		}
-		if (restore.tool !== preferredTool) setPreferredTool(restore.tool);
-	}, [failedSend, setFailedSend, isComposerInputEmpty, preferredTool, setPreferredTool, aui]);
+	}, [failedSend, setFailedSend, isComposerInputEmpty, aui]);
 	const pendingInterrupts = usePendingInterrupt()?.pendingInterrupts ?? [];
 	const isPausedForQuestion = pendingInterrupts.some(isStructuredQuestionInterrupt);
 	// Desktop-only auto-focus; on mobile, programmatic focus would
@@ -675,13 +651,11 @@ const Composer: FC<ComposerProps> = ({ isLoadingMessages = false, showExamplePro
 		);
 		if (effectiveScope !== retrievalScope) setRetrievalScope(effectiveScope);
 		setSubmittedRetrievalScope(effectiveScope);
-		setSubmittedPreferredTool(preferredTool);
 
 		aui.composer().send();
 		editorRef.current?.clear();
 		setIsComposerInputEmpty(true);
 		setMentionedDocuments([]);
-		setPreferredTool(null);
 	}, [
 		showDocumentPopover,
 		showPromptPicker,
@@ -695,9 +669,6 @@ const Composer: FC<ComposerProps> = ({ isLoadingMessages = false, showExamplePro
 		setSubmittedRetrievalScope,
 		setRetrievalScope,
 		setMentionedDocuments,
-		preferredTool,
-		setSubmittedPreferredTool,
-		setPreferredTool,
 	]);
 
 	const handleDocumentRemove = useCallback(
@@ -835,7 +806,6 @@ const Composer: FC<ComposerProps> = ({ isLoadingMessages = false, showExamplePro
 					)}
 				>
 					<PendingScreenImageStrip />
-					<PreferredToolChip tool={preferredTool} onRemove={() => setPreferredTool(null)} />
 					<div
 						ref={inputWrapperRef}
 						className="aui-composer-input-wrapper relative px-4 py-2 sm:mb-5"
@@ -900,17 +870,12 @@ const ComposerAction: FC<ComposerActionProps> = ({
 	const mentionedDocuments = useAtomValue(mentionedDocumentsAtom);
 	const router = useRouter();
 	const openConnectors = useCallback(() => router.push(settingsPath("connectors")), [router]);
-	const [toolsPopoverOpen, setToolsPopoverOpen] = useState(false);
-	const [openConnectorSubmenu, setOpenConnectorSubmenu] = useState<string | null>(null);
-	const [preferredTool, setPreferredTool] = useAtom(preferredToolAtom);
 	const isDesktop = useMediaQuery("(min-width: 640px)");
 	const { openDialog: openLibraryUploadDialog } = useDocumentUploadDialog();
 	// In a notebook chat an upload becomes a notebook source (the only files
 	// that chat can read); elsewhere it goes to the account's library.
 	const notebookChat = useNotebookChat();
 	const notebookUpload = notebookChat?.uploadSources;
-	// Exa, Tavily and Browserbase are offered when the account has their key.
-	const connectedKeyedTools = useConnectedKeyedTools(notebookChat?.notebookId);
 	const openUploadDialog = notebookUpload ?? openLibraryUploadDialog;
 	const pendingScreenImages = useAtomValue(pendingUserImageDataUrlsAtom);
 	const setPendingScreenImages = useSetAtom(pendingUserImageDataUrlsAtom);
@@ -930,13 +895,6 @@ const ComposerAction: FC<ComposerActionProps> = ({
 
 	const { data: setupStatus } = useAtomValue(llmSetupStatusAtom);
 
-	const { data: agentTools } = useAtomValue(agentToolsAtom);
-	const disabledTools = useAtomValue(disabledToolsAtom);
-	const disabledToolsSet = useMemo(() => new Set(disabledTools), [disabledTools]);
-	const toggleTool = useSetAtom(toggleToolAtom);
-	const setDisabledTools = useSetAtom(disabledToolsAtom);
-	const hydrateDisabled = useSetAtom(hydrateDisabledToolsAtom);
-
 	const { data: connectors } = useAtomValue(connectorsAtom);
 	// "Your connectors" rows for the add-menu (desktop submenu + mobile drawer):
 	// same hook the connectors panel rail uses, so grouping + health glyphs match.
@@ -952,31 +910,6 @@ const ComposerAction: FC<ComposerActionProps> = ({
 		},
 		[setImportRequest, openConnectors]
 	);
-
-	const toggleToolGroup = useCallback(
-		(toolNames: string[]) => {
-			const allDisabled = toolNames.every((name) => disabledToolsSet.has(name));
-			if (allDisabled) {
-				setDisabledTools((prev) => prev.filter((t) => !toolNames.includes(t)));
-			} else {
-				setDisabledTools((prev) => [...new Set([...prev, ...toolNames])]);
-			}
-		},
-		[disabledToolsSet, setDisabledTools]
-	);
-	const filteredTools = agentTools;
-	// The server's list is the account's: its own tools, then each
-	// connection's under the connection's name, only for what is connected
-	// (tool-menu-groups.ts). So a connection's row here is a connection the
-	// next message really has, in a notebook's chat as anywhere.
-	const toolMenu = useMemo(() => groupMenuTools(filteredTools ?? []), [filteredTools]);
-	const regularToolGroups = toolMenu.own;
-	const connectorToolGroups = toolMenu.connections;
-	const otherToolGroup = toolMenu.other;
-
-	useEffect(() => {
-		hydrateDisabled();
-	}, [hydrateDisabled]);
 
 	// An account with no usable chat model renders the composer with an inline
 	// notice (see ChatUnavailableNotice) rather than being redirected away, so
@@ -1009,7 +942,7 @@ const ComposerAction: FC<ComposerActionProps> = ({
 								variant="ghost"
 								size="icon"
 								className="h-9 w-9 rounded-full p-0 font-semibold text-xs text-muted-foreground transition-colors dark:border-muted-foreground/15 hover:bg-foreground/10 hover:text-foreground"
-								aria-label="Upload files, manage tools and more"
+								aria-label="Upload files and more"
 								data-joyride="connector-icon"
 							>
 								<Plus className="size-5" />
@@ -1018,32 +951,17 @@ const ComposerAction: FC<ComposerActionProps> = ({
 						onUploadFiles={() => openUploadDialog()}
 						connectorRows={connectorRows}
 						onSelectConnector={openConnectorManage}
-						regularToolGroups={regularToolGroups}
-						connectorToolGroups={connectorToolGroups}
-						otherToolGroup={otherToolGroup}
-						disabledToolsSet={disabledToolsSet}
-						onToggleTool={toggleTool}
-						onToggleToolGroup={toggleToolGroup}
-						toolsLoading={!filteredTools?.length}
 					/>
 				) : (
-					<DropdownMenu
-						onOpenChange={(open) => {
-							if (!open) {
-								setToolsPopoverOpen(false);
-								setOpenConnectorSubmenu(null);
-							}
-						}}
-					>
+					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<TooltipIconButton
-								tooltip="Upload files, manage tools and more"
+								tooltip="Upload files and more"
 								side="bottom"
-								disableTooltip={toolsPopoverOpen}
 								variant="ghost"
 								size="icon"
 								className="h-9 w-9 rounded-full p-0 font-semibold text-xs text-muted-foreground transition-colors dark:border-muted-foreground/15 hover:bg-foreground/10 hover:text-foreground"
-								aria-label="Upload files, manage tools and more"
+								aria-label="Upload files and more"
 								data-joyride="connector-icon"
 							>
 								<Plus className="size-5" />
@@ -1095,192 +1013,10 @@ const ComposerAction: FC<ComposerActionProps> = ({
 									</DropdownMenuSubContent>
 								</DropdownMenuPortal>
 							</DropdownMenuSub>
-							<DropdownMenuSub
-								open={toolsPopoverOpen}
-								onOpenChange={(open) => {
-									setToolsPopoverOpen(open);
-									if (!open) setOpenConnectorSubmenu(null);
-								}}
-							>
-								<DropdownMenuSubTrigger>
-									<Settings2 className="h-4 w-4" />
-									Manage tools
-								</DropdownMenuSubTrigger>
-								<DropdownMenuPortal>
-									<DropdownMenuSubContent
-										alignOffset={-256}
-										collisionPadding={8}
-										className="w-72 h-72 gap-1 overflow-y-auto overscroll-none"
-										onScroll={() => setOpenConnectorSubmenu(null)}
-									>
-										{regularToolGroups.map((group) => (
-											<div key={group.label}>
-												<div className="px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground font-semibold select-none">
-													{group.label}
-												</div>
-												{group.tools.map((tool) => {
-													const isDisabled = disabledToolsSet.has(tool.name);
-													const ToolIcon = getToolIcon(tool.name);
-													return (
-														<DropdownMenuItem
-															key={tool.name}
-															onSelect={(e) => {
-																e.preventDefault();
-																toggleTool(tool.name);
-															}}
-															className={cn(
-																"mb-1 last:mb-0 transition-all",
-																"hover:bg-accent hover:text-accent-foreground",
-																!isDisabled && "text-primary"
-															)}
-														>
-															<ToolIcon className="h-4 w-4" />
-															<span className="flex-1 min-w-0 truncate">
-																{formatToolName(tool.name)}
-															</span>
-															<Switch
-																checked={!isDisabled}
-																tabIndex={-1}
-																className="pointer-events-none shrink-0 origin-right scale-[0.6]"
-															/>
-														</DropdownMenuItem>
-													);
-												})}
-											</div>
-										))}
-										{connectorToolGroups.length > 0 && (
-											<div>
-												<div className="px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground font-semibold select-none">
-													Your connections
-												</div>
-												{connectorToolGroups.map((group) => {
-													const groupKey = menuGroupKey(group);
-													const toolNames = group.tools.map((t) => t.name);
-													const allDisabled = toolNames.every((n) => disabledToolsSet.has(n));
-													return (
-														<DropdownMenuSub
-															key={groupKey}
-															open={openConnectorSubmenu === groupKey}
-															onOpenChange={(open) =>
-																setOpenConnectorSubmenu(open ? groupKey : null)
-															}
-														>
-															<DropdownMenuSubTrigger
-																className={cn(
-																	"mb-1 last:mb-0 transition-all",
-																	"hover:bg-accent hover:text-accent-foreground",
-																	"gap-1 [&>svg:last-child]:ml-0",
-																	!allDisabled && "text-primary"
-																)}
-															>
-																<ConnectionIcon connector={group.connector} />
-																<span className="min-w-0 flex-1 truncate">{group.label}</span>
-																<Switch
-																	checked={!allDisabled}
-																	tabIndex={-1}
-																	onPointerDown={(event) => event.stopPropagation()}
-																	onClick={(event) => event.stopPropagation()}
-																	onCheckedChange={() => toggleToolGroup(toolNames)}
-																	className="mr-2 shrink-0 origin-right scale-[0.6]"
-																/>
-															</DropdownMenuSubTrigger>
-															<DropdownMenuPortal>
-																<DropdownMenuSubContent
-																	collisionPadding={8}
-																	className="w-60 max-h-56 overflow-y-auto overscroll-none"
-																>
-																	{group.tools.map((tool) => {
-																		const isDisabled = disabledToolsSet.has(tool.name);
-																		return (
-																			<DropdownMenuItem
-																				key={tool.name}
-																				onSelect={(e) => {
-																					e.preventDefault();
-																					toggleTool(tool.name);
-																				}}
-																				className={cn(
-																					"mb-1 last:mb-0 transition-all",
-																					"hover:bg-accent hover:text-accent-foreground",
-																					!isDisabled && "text-primary"
-																				)}
-																			>
-																				<span className="min-w-0 flex-1 truncate">
-																					{formatToolName(tool.name)}
-																				</span>
-																				<Switch
-																					checked={!isDisabled}
-																					tabIndex={-1}
-																					className="pointer-events-none shrink-0 origin-right scale-[0.6]"
-																				/>
-																			</DropdownMenuItem>
-																		);
-																	})}
-																</DropdownMenuSubContent>
-															</DropdownMenuPortal>
-														</DropdownMenuSub>
-													);
-												})}
-											</div>
-										)}
-										{otherToolGroup && (
-											<div>
-												<div className="px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground font-semibold select-none">
-													{otherToolGroup.label}
-												</div>
-												{otherToolGroup.tools.map((tool) => {
-													const isDisabled = disabledToolsSet.has(tool.name);
-													const ToolIcon = getToolIcon(tool.name);
-													return (
-														<DropdownMenuItem
-															key={tool.name}
-															onSelect={(e) => {
-																e.preventDefault();
-																toggleTool(tool.name);
-															}}
-															className={cn(
-																"mb-1 last:mb-0 transition-all",
-																"hover:bg-accent hover:text-accent-foreground",
-																!isDisabled && "text-primary"
-															)}
-														>
-															<ToolIcon className="h-4 w-4" />
-															<span className="flex-1 min-w-0 truncate">
-																{formatToolName(tool.name)}
-															</span>
-															<Switch
-																checked={!isDisabled}
-																tabIndex={-1}
-																className="pointer-events-none shrink-0 origin-right scale-[0.6]"
-															/>
-														</DropdownMenuItem>
-													);
-												})}
-											</div>
-										)}
-										{!filteredTools?.length && (
-											<div className="px-2 pt-1.5 pb-1">
-												<Skeleton className="h-2 w-12 mb-1.5" />
-												{["dt1", "dt2", "dt3", "dt4"].map((k) => (
-													<div key={k} className="flex items-center gap-2 py-1">
-														<Skeleton className="h-4 w-4 rounded shrink-0" />
-														<Skeleton className="h-3 flex-1" />
-														<Skeleton className="h-4 w-8 rounded-full shrink-0" />
-													</div>
-												))}
-											</div>
-										)}
-									</DropdownMenuSubContent>
-								</DropdownMenuPortal>
-							</DropdownMenuSub>
 						</DropdownMenuContent>
 					</DropdownMenu>
 				)}
-				<ComposerToolsMenu
-					selected={preferredTool}
-					onSelect={setPreferredTool}
-					connected={connectedKeyedTools}
-					compact={!isDesktop}
-				/>
+				<ComposerToolsMenu compact={!isDesktop} />
 				<NotebookSourcesChip />
 				{/* Desktop only: at phone width the composer row has no room for it
 				    beside the model picker, which it overlapped. */}
@@ -1345,10 +1081,6 @@ const ComposerAction: FC<ComposerActionProps> = ({
 };
 
 /** Friendly tool name (delegates to ``getToolDisplayName``). */
-function formatToolName(name: string): string {
-	return getToolDisplayName(name);
-}
-
 const EditComposer: FC = () => {
 	return (
 		<MessagePrimitive.Root className="aui-edit-composer-wrapper mx-auto flex w-full max-w-(--thread-max-width) flex-col px-2 py-3">

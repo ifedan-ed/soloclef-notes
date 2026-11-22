@@ -16,9 +16,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/parserchoice"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/drivefile"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/drivegrant"
@@ -99,7 +99,7 @@ func (a *asking) send(answer any) {
 		a.fail("the answer could not be encoded", err)
 		return
 	}
-	pythonjson.Send(a.response, http.StatusOK, body)
+	wirejson.Send(a.response, http.StatusOK, body)
 }
 
 // connection is what both routes begin with: the caller, and their own
@@ -162,7 +162,8 @@ func (a *asking) publish(ctx context.Context, request drivesyncjob.Request) erro
 	_, err := a.routes.Queue.Enqueue(ctx, produce.Message{
 		Task: drivesyncjob.Task, Kwargs: request.Kwargs(),
 		// Keyword arguments only: the (empty) positional arguments are
-		// written as a tuple, as Celery's send_task writes them.
+		// written as a tuple, which is the form the worker's reader expects
+		// for a keyword-only task.
 		ArgsAsTuple: true,
 		Context:     produce.LogContext{RequestID: a.requestID, UserID: request.UserID},
 		// The outcome is the documents' own statuses; nobody reads a result.

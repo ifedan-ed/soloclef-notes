@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// capture is one document asked of the running Python tier through
-// PUT /api/v1/users/me/memory, and the memory_md it answered with — or the message it refused with.
+// capture is one case of the document table: what was stored, what was
+// sent, and the document the save must answer with — or the message it
+// must refuse with.
 //
-// testdata/documents.json holds them. Nothing in it is an account's own text:
-// every document was written for the comparison against the seeded database
-// described in custom/docs/go-api-tier.md.
+// testdata/documents.json holds them. Nothing in it is an account's own
+// text: every document was written for this test.
 type capture struct {
 	Name     string `json:"name"`
 	Stored   string `json:"stored"`
@@ -20,7 +20,7 @@ type capture struct {
 	Refusal  string `json:"refusal"`
 }
 
-func TestSaveAnswersWhatThePythonTierAnswered(t *testing.T) {
+func TestSaveAnswersTheDocumentTable(t *testing.T) {
 	raw, err := os.ReadFile("testdata/documents.json")
 	if err != nil {
 		t.Fatalf("read the capture: %v", err)
@@ -36,27 +36,25 @@ func TestSaveAnswersWhatThePythonTierAnswered(t *testing.T) {
 	for _, want := range captures {
 		got := Save(want.Sent, want.Stored)
 		if got.Refusal != want.Refusal {
-			t.Errorf("%s: refusal %q, the Python tier answered %q",
+			t.Errorf("%s: refusal %q, want %q",
 				want.Name, got.Refusal, want.Refusal)
 			continue
 		}
 		if got.Answer != want.Answered {
-			t.Errorf("%s: answered %q, the Python tier answered %q",
+			t.Errorf("%s: answered %q, want %q",
 				want.Name, got.Answer, want.Answered)
 		}
 		if got.Write && got.Store != want.Answered {
-			t.Errorf("%s: stored %q but answered %q; the two are one document there",
+			t.Errorf("%s: stored %q but answered %q; the two must be one document",
 				want.Name, got.Store, got.Answer)
 		}
 	}
 }
 
 // The four documents long enough to be refused for their length are generated
-// rather than captured: writing 100 kB of "x" into testdata to prove one
-// comparison is a worse fixture than the arithmetic. The messages and the
-// counts are the Python tier's, asked for the same four documents on the same
-// run as the capture beside this test.
-func TestSaveRefusesALongDocumentInThePythonTiersWords(t *testing.T) {
+// rather than kept in the table: writing 100 kB of "x" into testdata to
+// prove one comparison is a worse fixture than the arithmetic.
+func TestSaveRefusesALongDocumentWithItsLength(t *testing.T) {
 	const prefix = "## H\n"
 	cases := []struct {
 		name    string

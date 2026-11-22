@@ -20,7 +20,7 @@ func TestSinceTruncatesTheSecondAndSubtractsTheHours(t *testing.T) {
 	}
 }
 
-func TestSinceAcceptsANegativeWindowAsThePythonRouteDoes(t *testing.T) {
+func TestSinceAcceptsANegativeWindow(t *testing.T) {
 	now := time.Date(2026, 11, 7, 0, 0, 0, 0, time.UTC)
 
 	since, err := Since(now, -5)
@@ -32,22 +32,22 @@ func TestSinceAcceptsANegativeWindowAsThePythonRouteDoes(t *testing.T) {
 	}
 }
 
-func TestSinceReachesAsFarBackAsPythonsDatetimeDoes(t *testing.T) {
+func TestSinceReachesBackToYearOne(t *testing.T) {
 	now := time.Date(2026, 11, 7, 0, 0, 0, 0, time.UTC)
 
-	// A thousand years is past a Go Duration but well inside Python's range.
+	// A thousand years is past a Go Duration but well inside the range.
 	since, err := Since(now, 1000*365*24)
 	if err != nil {
 		t.Fatalf("Since: %v", err)
 	}
-	// Python: datetime(2026, 11, 7) - timedelta(hours=1000*365*24)
+	// 2026-11-07 less 1000*365*24 hours.
 	want := time.Date(1027, 7, 8, 0, 0, 0, 0, time.UTC)
 	if !since.Equal(want) {
 		t.Errorf("got %s, want %s", since, want)
 	}
 }
 
-func TestSinceRefusesWindowsPythonAlsoRefuses(t *testing.T) {
+func TestSinceRefusesWindowsOutOfRange(t *testing.T) {
 	now := time.Date(2026, 11, 7, 0, 0, 0, 0, time.UTC)
 
 	for name, hours := range map[string]int64{

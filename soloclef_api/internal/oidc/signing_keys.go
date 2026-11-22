@@ -14,26 +14,24 @@ import (
 
 // signingKey is one entry of the provider's key set.
 //
-// PublicKey is nil for a key the Python tier's reader accepts but this tier
-// cannot verify with — a symmetric key, an Ed25519 key, a curve Go has no
-// implementation of. Such a key is kept rather than dropped on purpose: the key
-// a token is checked against is chosen by key id, and by position when the token
-// names none, so dropping one here would hand a token to a *different* key than
-// the Python tier hands it to. Keeping it means the token is refused, which is
-// what the Python tier does with it too.
+// PublicKey is nil for a key the set holds but the API cannot verify with — a
+// symmetric key, an Ed25519 key, a curve Go has no implementation of. Such a
+// key is kept rather than dropped on purpose: the key a token is checked
+// against is chosen by key id, and by position when the token names none, so
+// dropping one would hand a token to a *different* key than the one it names
+// or the one in first place. Keeping it means the token is refused.
 type signingKey struct {
 	KeyID     string
 	PublicKey crypto.PublicKey
 }
 
-// errNoUsableKeys is PyJWKSetError: a key set with nothing in it that can be
-// read at all. The provider is unreadable rather than the token invalid.
+// errNoUsableKeys is a key set with nothing in it that can be read at all.
+// The provider is unreadable rather than the token invalid.
 var errNoUsableKeys = errors.New("the key set contains no usable keys")
 
-// knownAlgorithms is PyJWT's get_default_algorithms with cryptography
-// installed. A key whose alg is not one of them is skipped by the reader, so it
-// is skipped here, because skipping changes which key a token is checked
-// against.
+// knownAlgorithms are the JWS algorithm names a key may carry. A key whose
+// alg is not one of them is skipped, which changes which key is in first
+// place; it is not an error for the whole set.
 var knownAlgorithms = map[string]bool{
 	"none":  true,
 	"HS256": true, "HS384": true, "HS512": true,
@@ -43,9 +41,9 @@ var knownAlgorithms = map[string]bool{
 	"EdDSA": true,
 }
 
-// parseKeySet reads a JWKS document the way jwt.PyJWKSet.from_dict does: an
-// empty set is an error, a key it cannot make sense of is skipped, and a set
-// that is entirely unreadable is an error again.
+// parseKeySet reads a JWKS document: an empty set is an error, a key it
+// cannot make sense of is skipped, and a set that is entirely unreadable is
+// an error again.
 func parseKeySet(document []byte) ([]signingKey, error) {
 	var envelope struct {
 		Keys json.RawMessage `json:"keys"`
@@ -56,10 +54,9 @@ func parseKeySet(document []byte) ([]signingKey, error) {
 	var entries []map[string]json.RawMessage
 	if len(envelope.Keys) > 0 {
 		if err := json.Unmarshal(envelope.Keys, &entries); err != nil {
-			// A key that is not an object is read by `.get` on a non-dict
-			// there, which is not an error the Python tier handles; it answers
-			// 500. This tier reports the provider unreadable instead, rather
-			// than guess which key the token should have been checked against.
+			// A key that is not an object: the provider is reported
+			// unreadable, rather than guessing which key the token should
+			// have been checked against.
 			return nil, fmt.Errorf("the key set is not a list of keys: %w", err)
 		}
 	}
@@ -71,7 +68,7 @@ func parseKeySet(document []byte) ([]signingKey, error) {
 	for _, entry := range entries {
 		key, err := parseKey(entry)
 		if err != nil {
-			if errors.Is(err, errUnreadableByPython) {
+			if errors.Is(err, errUnreadableSet) {
 				return nil, err
 			}
 			continue
@@ -84,11 +81,10 @@ func parseKeySet(document []byte) ([]signingKey, error) {
 	return keys, nil
 }
 
-// errUnreadableByPython marks the one key shape whose reader raises something
-// the Python tier does not catch, so the request there ends as a 500. This tier
-// treats the whole set as unreadable instead of carrying on with the rest, so
-// the key a token is checked against can never differ between the two.
-var errUnreadableByPython = errors.New("the key set cannot be read")
+// errUnreadableSet marks a key that makes the whole set unreadable (one
+// whose alg is "none"): a set that offers an unsigned key is not one to pick
+// another key out of, so no token is judged against it.
+var errUnreadableSet = errors.New("the key set cannot be read")
 
 func parseKey(entry map[string]json.RawMessage) (signingKey, error) {
 	keyType, _ := jsonString(entry["kty"])
@@ -101,7 +97,7 @@ func parseKey(entry map[string]json.RawMessage) (signingKey, error) {
 		return signingKey{}, err
 	}
 	if algorithm == "none" {
-		return signingKey{}, errUnreadableByPython
+		return signingKey{}, errUnreadableSet
 	}
 	if !knownAlgorithms[algorithm] {
 		return signingKey{}, fmt.Errorf("no algorithm named %q", algorithm)
@@ -156,7 +152,7 @@ func algorithmOf(entry map[string]json.RawMessage, keyType string) (string, erro
 }
 
 // publicKeyOf is the Algorithm.from_jwk of the algorithm chosen above: the key
-// type it insists on, and the members it needs. A key it accepts that this tier
+// type it insists on, and the members it needs. A key it accepts that the API
 // cannot verify with comes back nil.
 func publicKeyOf(entry map[string]json.RawMessage, keyType, algorithm string) (crypto.PublicKey, error) {
 	switch algorithm[0:2] {

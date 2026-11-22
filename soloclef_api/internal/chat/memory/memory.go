@@ -14,22 +14,20 @@
 // accept any text a person types (SaveWrittenByPerson), through the same
 // renderer and under the same length limit.
 //
-// # What this does better than the tool it replaces
+// # What it guarantees
 //
 //   - The model passes the whole document, written from the copy in its
-//     prompt. If that copy is no longer what is stored (the person edited
+//     prompt. That copy may no longer be what is stored (the person edited
 //     their memory in Settings while the answer was being written, or
-//     another of their chats saved first), the old tool overwrote the newer
-//     document with the older one plus one line. Here the stored row is
-//     locked and compared with the copy this turn was shown; if they
-//     differ nothing is written, and the model is handed the current
-//     document to merge into.
-//   - A document over the size limit is refused with the reason. The old
-//     tool handed it to a second model call to shorten, unasked and
-//     unseen, and saved whatever came back.
-//   - The card's schema knows "saved" and "error"; every refusal used to be
-//     an error result carrying the full memory document, which was then
-//     saved in the message. The card here is three fields and never the
+//     another of their chats saved first), so the stored row is locked and
+//     compared with the copy this turn was shown; if they differ nothing is
+//     written, and the model is handed the current document to merge into.
+//     A newer document is never overwritten with an older one.
+//   - A document over the size limit is refused with the reason, never
+//     shortened by a second model call behind the person's back.
+//   - The card's schema knows "saved" and "error", and a refusal never
+//     carries the full memory document into the saved message. The card
+//     here is three fields and never the
 //     document (Card).
 package memory
 

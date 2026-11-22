@@ -6,12 +6,13 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
 )
 
 // accessAudience is the audience internal/principal requires of an access
-// token. The value is the one the Python tier's sign-in library wrote, kept
-// so a token is one format across both tiers while both run.
-const accessAudience = "fastapi-users:auth"
+// token, taken from there so that minting and checking share one string.
+const accessAudience = principal.TokenAudience
 
 // mintAccess is a new access token for one sign-in of the account: HS256
 // over the session secret, naming the account, the sign-in (`sid`, the
@@ -52,7 +53,7 @@ func MintSession(ctx context.Context, pool *pgxpool.Pool, secret, userID string,
 	return token, err
 }
 
-// accessExpiry reads the expiry of an access token this tier already
+// accessExpiry reads the expiry of an access token the API already
 // accepted (the gate verified it), for GET /auth/session.
 func accessExpiry(secret, token string) (int64, bool) {
 	claims := jwt.MapClaims{}

@@ -14,8 +14,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
 )
 
-// A token the Python tier's own library wrote for a secret made up for
-// these tests (soloclef_connectors/storedtoken's tests say how): it opens as
+// A stored token, sealed in the format stored connection rows carry, for a
+// secret made up for these tests (soloclef_connectors/storedtoken's tests say
+// how): it opens as
 // "app-password-Abc12-xyZ34 é".
 const (
 	secret    = "test-vector-secret-not-a-real-key"

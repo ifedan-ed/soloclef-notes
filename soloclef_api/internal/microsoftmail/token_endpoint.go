@@ -11,7 +11,7 @@ import (
 
 // A grant, the token endpoint and its two kinds of failure are
 // soloclef_assistant/mailsignin's, which refreshes a stored mailbox's
-// token with the same request from every tier.
+// token with the same request from every process.
 type grant = mailsignin.Grant
 
 // microsoft is the requests this package makes to Microsoft.

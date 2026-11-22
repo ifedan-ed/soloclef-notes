@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The name goes in every result row as Celery's hostname does, so it says
-// which worker ran the job without having to be configured per container.
+// The name says which worker ran a job without having to be configured per
+// container.
 func TestTheWorkerNamesItselfAfterItsHostUnlessItIsTold(t *testing.T) {
 	told := WorkerName(func(string) string { return "go-worker@somewhere" })
 	if told != "go-worker@somewhere" {

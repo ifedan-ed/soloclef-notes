@@ -11,23 +11,25 @@ import (
 )
 
 const connect = `-- name: Connect :one
-INSERT INTO web_search_connections (user_id, provider, api_key, key_mask)
-VALUES ($1::uuid, $2, $3, $4)
+INSERT INTO web_search_connections (user_id, provider, api_key, key_mask, project_id)
+VALUES ($1::uuid, $2, $3, $4, $5)
 ON CONFLICT (user_id, provider) DO UPDATE
-SET api_key = EXCLUDED.api_key, key_mask = EXCLUDED.key_mask, updated_at = now()
-RETURNING provider, key_mask, updated_at
+SET api_key = EXCLUDED.api_key, key_mask = EXCLUDED.key_mask, project_id = EXCLUDED.project_id, updated_at = now()
+RETURNING provider, key_mask, project_id, updated_at
 `
 
 type ConnectParams struct {
-	UserID   string
-	Provider string
-	ApiKey   string
-	KeyMask  string
+	UserID    string
+	Provider  string
+	ApiKey    string
+	KeyMask   string
+	ProjectID *string
 }
 
 type ConnectRow struct {
 	Provider  string
 	KeyMask   string
+	ProjectID *string
 	UpdatedAt time.Time
 }
 
@@ -39,15 +41,21 @@ func (q *Queries) Connect(ctx context.Context, arg ConnectParams) (ConnectRow, e
 		arg.Provider,
 		arg.ApiKey,
 		arg.KeyMask,
+		arg.ProjectID,
 	)
 	var i ConnectRow
-	err := row.Scan(&i.Provider, &i.KeyMask, &i.UpdatedAt)
+	err := row.Scan(
+		&i.Provider,
+		&i.KeyMask,
+		&i.ProjectID,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
 const connectionsOfOwner = `-- name: ConnectionsOfOwner :many
 
-SELECT provider, key_mask, updated_at
+SELECT provider, key_mask, project_id, updated_at
 FROM web_search_connections
 WHERE user_id = $1::uuid
 ORDER BY provider
@@ -56,15 +64,18 @@ ORDER BY provider
 type ConnectionsOfOwnerRow struct {
 	Provider  string
 	KeyMask   string
+	ProjectID *string
 	UpdatedAt time.Time
 }
 
-// An account's own Exa and Tavily keys (web_search_connections). Every
+// An account's own Exa and Tavily keys and Browserbase account
+// (web_search_connections). Every
 // statement names the owner, so another account's connection is the same
 // "not connected" as one never made. The sealed key is written here and
 // read by the chat's tools (soloclef_assistant/websearch); no statement of
 // this package selects it.
-// The providers the account has connected, with the mask the screen shows.
+// The providers the account has connected, with the mask the screen shows
+// (and a Browserbase account's project, which is an id, not a secret).
 func (q *Queries) ConnectionsOfOwner(ctx context.Context, userID string) ([]ConnectionsOfOwnerRow, error) {
 	rows, err := q.db.Query(ctx, connectionsOfOwner, userID)
 	if err != nil {
@@ -74,7 +85,12 @@ func (q *Queries) ConnectionsOfOwner(ctx context.Context, userID string) ([]Conn
 	var items []ConnectionsOfOwnerRow
 	for rows.Next() {
 		var i ConnectionsOfOwnerRow
-		if err := rows.Scan(&i.Provider, &i.KeyMask, &i.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Provider,
+			&i.KeyMask,
+			&i.ProjectID,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

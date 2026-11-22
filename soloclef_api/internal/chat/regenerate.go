@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"net/http"
 	"strings"
 
@@ -51,16 +50,12 @@ import (
 //     the next turn rebuilds it from the rows, which still hold the old
 //     turn: the page and the model agree again.
 //
-// The chat this replaces deleted the old rows after the stream, in a
-// clean-up that could be cut short, and re-ran from a checkpoint id it had
-// to search the history for.
-//
 // # What is not here
 //
 // "revert_actions" is accepted and does nothing: it undoes reversible file
 // actions of the replaced turns, and no tool of this engine makes one.
 
-// regenerateRequest is the body, as far as this tier reads it.
+// regenerateRequest is the body, as far as the API reads it.
 type regenerateRequest struct {
 	// Query is the reworded question; absent or null asks the saved one.
 	Query         *string   `json:"user_query"`
@@ -204,7 +199,7 @@ func (r Routes) regenerate(ctx huma.Context) {
 		answer.refuse(&refusal{status: http.StatusConflict, code: codeAwaitingApproval, message: awaitingMessage}, "")
 		return
 	}
-	at, mark, held := markedTurn(state.Messages, question.TurnID)
+	at, _, held := markedTurn(state.Messages, question.TurnID)
 
 	// What is asked: the reworded question, else the saved one.
 	edit := request.Query != nil
@@ -222,16 +217,11 @@ func (r Routes) regenerate(ctx huma.Context) {
 		return
 	}
 
-	// The question is asked with the tool it was asked with. The page
-	// forgot the pick when the question was sent; the mark kept it.
 	turn := Turn{
 		ThreadID: thread.ID, UserID: thread.UserID,
-		Scope: request.Scope, PreferredTool: mark.Tool,
+		Scope:       request.Scope,
 		DocumentIDs: request.DocumentIDs, FolderIDs: request.FolderIDs,
 		DisabledTools: request.DisabledTools, TimeZone: request.TimeZone,
-	}
-	if assembly.IsPick(turn.PreferredTool) && turn.Scope == scopeDocuments {
-		turn.Scope = scopeAll
 	}
 	// As for a new message: a document mentioned with the question becomes
 	// a source of its notebook before the agent's search is confined.
@@ -251,7 +241,7 @@ func (r Routes) regenerate(ctx huma.Context) {
 	}()
 
 	turnID := s.newTurnID(thread.ID)
-	asked := model.Message{Role: model.RoleUser, Content: built.Preface + query, Mark: markOf(turnID, turn.PreferredTool)}
+	asked := model.Message{Role: model.RoleUser, Content: query, Mark: markOf(turnID)}
 	input := []model.Message{asked}
 	switch {
 	case held:

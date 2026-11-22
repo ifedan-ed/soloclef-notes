@@ -4,11 +4,10 @@ import {
 	type RetrievalScope,
 } from "@/contracts/types/retrieval-scope.types";
 
-// v2: the choice is the account's, kept on one cookie for the whole dashboard.
-// v1 was written once per workspace on that workspace's own path; a browser
-// sends the cookie with the longer path first, so reusing the name would let
-// a stale v1 cookie hide every new choice for the year it lives.
-export const RETRIEVAL_SCOPE_COOKIE = "surfsense_retrieval_scope_v2";
+// The choice is the account's, kept on one cookie for the whole dashboard
+// (path /dashboard). A cookie of the same name on a longer path would be sent
+// first and hide it, so the name is never reused for a per-page cookie.
+export const RETRIEVAL_SCOPE_COOKIE = "soloclef_retrieval_scope";
 export const RETRIEVAL_SCOPE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 export function parseRetrievalScopeCookie(

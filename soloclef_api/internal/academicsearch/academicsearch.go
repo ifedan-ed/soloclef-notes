@@ -16,18 +16,17 @@
 //
 // # Google Scholar
 //
-// There is no `…/google_scholar` route. Scholar has no API; the Python tier
-// scraped its result pages, which Google's terms forbid and its wall soon
-// blocks, and nothing in this tier does that. A route that always refused
+// There is no `…/google_scholar` route. Scholar has no API, and scraping its
+// result pages is against Google's terms and soon blocked, so nothing in the
+// API does that. A route that always refused
 // would keep a tool on the MCP surface that can never answer, so the path is
-// simply not one of this tier's and the MCP tool is gone with it.
+// simply not one of the API's and the MCP tool is gone with it.
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - **The preprint server is asked for, not filtered afterwards.** The
-//     Python searched both servers, threw away the other one's rows and so
-//     had to fetch a deep pool to have enough left. Here `server` is part of
-//     the index query, and `max_results` is what is fetched.
+//   - **The preprint server is asked for, not filtered afterwards.**
+//     `server` is part of the index query, so `max_results` is what is
+//     fetched and no deep pool is needed to have enough left.
 //   - **Recent preprints are found.** The server is the one the index names,
 //     not a 10.1101/ DOI prefix both servers stopped issuing in 2025.
 //   - **A source that is down is a 502 that names it**, not a 500.

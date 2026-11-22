@@ -12,8 +12,7 @@ import (
 
 // mutex is the lock kombu takes before scanning for stale claims, built the
 // way redis-py's own lock is: SET NX with an expiry and a token, released only
-// by the holder. Holding the same key by the same name is what stops this
-// worker and a Python worker scanning at the same moment.
+// by the holder. It stops two workers scanning at the same moment.
 type mutex struct {
 	rdb    redis.UniversalClient
 	key    string

@@ -1,27 +1,24 @@
 package searchconnectors
 
 import (
-	"strings"
-
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// This file is app/connectors/email_imap/credentials.py's public_config: the
-// one shape a mailbox takes on its way out of the API.
+// This file is the one shape a mailbox takes on its way out of the API.
 //
-// A stored account carries its password or its Microsoft token as Fernet
-// ciphertext. Neither is returned, to anyone, the owner included -- the
-// Python module says why: a ciphertext copied out of a response could be
-// written into another connection, and the server would decrypt it there. So
-// this is a choice of nine keys and involves no cipher.
+// A stored account carries its password or its Microsoft token as
+// ciphertext. Neither is returned, to anyone, the owner included: a
+// ciphertext copied out of a response could be written into another
+// connection, and the server would decrypt it there. So this is a choice of
+// nine keys and involves no cipher.
 
-// publicMailboxConfig is public_config(config): the same object with
+// publicMailboxConfig is the config with
 // `accounts`, when it has that key, replaced by the public view of each
 // entry that is an object. validated() has already established that the key
 // is absent, null, or a list of objects -- and null comes back as an empty
 // list.
-func publicMailboxConfig(config *pythonjson.Object) *pythonjson.Object {
-	shown := pythonjson.NewObject()
+func publicMailboxConfig(config *wirejson.Object) *wirejson.Object {
+	shown := wirejson.NewObject()
 	for _, key := range config.Keys() {
 		value, _ := config.Get(key)
 		shown.Set(key, value)
@@ -32,7 +29,7 @@ func publicMailboxConfig(config *pythonjson.Object) *pythonjson.Object {
 	public := []any{}
 	if accounts, isList := config.GetOrNil("accounts").([]any); isList {
 		for _, entry := range accounts {
-			if account, isAccount := entry.(*pythonjson.Object); isAccount {
+			if account, isAccount := entry.(*wirejson.Object); isAccount {
 				public = append(public, publicAccount(account))
 			}
 		}
@@ -41,17 +38,16 @@ func publicMailboxConfig(config *pythonjson.Object) *pythonjson.Object {
 	return shown
 }
 
-// publicAccount is public_account(account): nine keys, in this order, each
-// read with `.get` -- so a missing one is null, except the three with a rule
-// of their own.
-func publicAccount(account *pythonjson.Object) *pythonjson.Object {
-	shown := pythonjson.NewObject()
+// publicAccount is one account's nine keys, in this order -- a missing one
+// is null, except the three with a rule of their own.
+func publicAccount(account *wirejson.Object) *wirejson.Object {
+	shown := wirejson.NewObject()
 	shown.Set("id", account.GetOrNil("id"))
 	shown.Set("label", account.GetOrNil("label"))
 	shown.Set("host", account.GetOrNil("host"))
 	shown.Set("port", account.GetOrNil("port"))
-	// `.get("use_tls", True)`: true when the key is missing, and whatever is
-	// stored -- a null included -- when it is there.
+	// True when the key is missing, and whatever is stored -- a null
+	// included -- when it is there.
 	if useTLS, present := account.Get("use_tls"); present {
 		shown.Set("use_tls", useTLS)
 	} else {
@@ -59,8 +55,8 @@ func publicAccount(account *pythonjson.Object) *pythonjson.Object {
 	}
 	shown.Set("username", account.GetOrNil("username"))
 	shown.Set("created_at", account.GetOrNil("created_at"))
-	// `.get("auth") or "password"`: the stored value when it is truthy, of
-	// whatever type it is.
+	// The stored value when it is set (truthy), of whatever type it is;
+	// "password" otherwise.
 	if auth := account.GetOrNil("auth"); truthy(auth) {
 		shown.Set("auth", auth)
 	} else {
@@ -68,9 +64,4 @@ func publicAccount(account *pythonjson.Object) *pythonjson.Object {
 	}
 	shown.Set("needs_reconnect", truthy(account.GetOrNil("needs_reconnect")))
 	return shown
-}
-
-// containsText is Python's `needle in haystack` for two strs.
-func containsText(haystack, needle string) bool {
-	return strings.Contains(haystack, needle)
 }

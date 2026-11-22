@@ -2,7 +2,7 @@
 // S3 bucket (MinIO).
 //
 // A module of its own for the reason soloclef_chunker and soloclef_celery are:
-// more than one Go tier needs it. The API streams files out of it and stores
+// more than one process needs it. The API streams files out of it and stores
 // what the chat saves; the worker reads an uploaded original to index it.
 // `internal` cannot cross a module, and a second copy of a store client is a
 // second idea of what a key means.

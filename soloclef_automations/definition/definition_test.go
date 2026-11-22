@@ -61,7 +61,7 @@ func TestWhatCannotBeRunIsRefusedWhenSaved(t *testing.T) {
 		{"a note saved nowhere", step(`{"query":"q","save_to_notebook_id":-4}`), "save_to_notebook_id must be a notebook's id"},
 		{"a connector id that is not one", step(`{"query":"q","mentioned_connector_ids":[2,0]}`), "mentioned_connector_ids must hold ids"},
 		{"an empty model name", step(`{"query":"q","model":" "}`), "model must be a model's name"},
-		{"the old model ids", `{"name":"n","models":{"chat_model_id":0,"image_gen_model_id":3,"vision_model_id":4},"plan":[{"step_id":"a","action":"agent_task","params":{"query":"q"}}]}`, "chat_model_id"},
+		{"model ids instead of names", `{"name":"n","models":{"chat_model_id":0,"image_gen_model_id":3,"vision_model_id":4},"plan":[{"step_id":"a","action":"agent_task","params":{"query":"q"}}]}`, "chat_model_id"},
 		{"models that name none", `{"name":"n","models":{},"plan":[{"step_id":"a","action":"agent_task","params":{"query":"q"}}]}`, "models.chat must be a model's name"},
 		{"a misspelt field", step(`{"query":"q","auto_aprove_all":true}`), "auto_aprove_all"},
 		{"failure steps", `{"name":"n","execution":{"on_failure":[{"step_id":"b","action":"agent_task","params":{"query":"q"}}]},"plan":[{"step_id":"a","action":"agent_task","params":{"query":"q"}}]}`, "on_failure is not available"},

@@ -7,10 +7,10 @@ import "strings"
 //
 // The comparison is the weak one RFC 9110 section 13.1.2 prescribes for this
 // header: a `W/` prefix on either side is ignored, the header may list
-// several tags, and `*` matches anything that exists. The Python route
-// compared the whole header to the tag with `==`, so a proxy that weakened
-// the tag (as compressing proxies do) or a client holding two versions never
-// got its 304 and re-downloaded the file every time.
+// several tags, and `*` matches anything that exists. Comparing the whole
+// header to the tag with `==` would mean a proxy that weakened the tag (as
+// compressing proxies do) or a client holding two versions never got its 304
+// and re-downloaded the file every time.
 //
 // It is exported because a route that answers from rows rather than from the
 // store -- the artifact manifest -- asks the same question of its own tag.

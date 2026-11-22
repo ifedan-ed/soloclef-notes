@@ -8,7 +8,7 @@ import (
 
 // PostHogSink is the gated-request event's own sink: it names the event and
 // renders its properties, and the queue underneath it posts the batch
-// (internal/posthogcapture, which every event of this tier shares).
+// (internal/posthogcapture, which every event of the API shares).
 type PostHogSink struct {
 	*posthogcapture.Queue
 }

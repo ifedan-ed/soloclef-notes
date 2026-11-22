@@ -459,9 +459,8 @@ export function DocumentUploadTab({
 				setUploadProgress(Math.round((uploaded / total) * 100));
 			}
 
-			// Ingestion outcome is now emitted server-side
-			// (document_processing_completed/_failed in document_tasks.py); the
-			// upload POST succeeding only means the file was accepted, not processed.
+			// The upload POST succeeding only means the file was accepted, not
+			// processed; the document's own status shows how indexing goes.
 			toast(t("upload_initiated"), { description: t("upload_initiated_desc") });
 			setFolderUpload(null);
 			onSuccess?.({ documentIds: [], folderId: rootFolderId });

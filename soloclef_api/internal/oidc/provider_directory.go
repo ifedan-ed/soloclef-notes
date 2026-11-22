@@ -9,20 +9,19 @@ import (
 	"time"
 )
 
-// cacheFor is discovery.CACHE_SECONDS: an hour, after which both the metadata
-// and the key set are read again.
+// cacheFor is an hour, after which both the metadata and the key set are
+// read again.
 const cacheFor = time.Hour
 
-// fetchTimeout is discovery.FETCH_TIMEOUT_SECONDS.
+// fetchTimeout bounds one read of the discovery document or the key set.
 const fetchTimeout = 10 * time.Second
 
-// maxDocument caps what is read from the provider. The Python tier has no such
-// cap because httpx holds the body in memory anyway; here it is the difference
-// between a slow provider and an unbounded read.
+// maxDocument caps what is read from the provider: the difference between a
+// slow provider and an unbounded read.
 const maxDocument = 1 << 20
 
 // ProviderDirectory is one provider's metadata and key set, shared by every
-// request, mirroring app/auth_oidc/discovery.py's ProviderDirectory.
+// request.
 //
 // Both documents are re-read after an hour, and the key set also as soon as a
 // token names a key id that is not in it, so a key rotation at the provider
@@ -114,8 +113,8 @@ func (d *ProviderDirectory) get(ctx context.Context, url string) ([]byte, error)
 	return body, nil
 }
 
-// defaultHTTPClient does not follow redirects, because httpx does not either:
-// a discovery URL that answers 302 is a document this tier cannot read, not one
+// defaultHTTPClient does not follow redirects: a discovery URL that answers
+// 302 is a document the API cannot read, not one
 // to chase to wherever the redirect points.
 var defaultHTTPClient = &http.Client{
 	Timeout: fetchTimeout,

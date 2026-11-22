@@ -43,10 +43,10 @@ func TestMetadataIsAcceptedOnlyForTheProviderAsked(t *testing.T) {
 }
 
 // A provider that does not say which algorithms it signs with is assumed to
-// sign with RS256, as discovery.parse_metadata assumes; a provider that says
+// sign with RS256; a provider that says
 // something unreadable is left with nothing, so no token can be accepted under
 // it.
-func TestSigningAlgorithmsMirrorTheirPythonFallbacks(t *testing.T) {
+func TestSigningAlgorithmsDefaultToRS256(t *testing.T) {
 	cases := map[string][]string{
 		`null`:              {"RS256"},
 		`[]`:                {"RS256"},

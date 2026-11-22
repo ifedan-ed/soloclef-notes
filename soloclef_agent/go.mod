@@ -2,9 +2,9 @@
 // runs on, with streaming events, human approval, checkpoints and nested
 // agents, plus a small typed state graph for fixed pipelines.
 //
-// It is a module of its own, required with a relative replace by whichever
-// tier runs chat, for the same reason soloclef_chunker is one: more than one
-// tier will run agents, and `internal` cannot be shared across modules.
+// It is a module of its own, required with a relative replace by each program
+// that runs an agent (the API's chat, the worker's studio jobs), because
+// `internal` cannot be shared across modules.
 //
 // Its one dependency is pgx, and only the checkpoint/postgres package imports
 // it. Everything else is the standard library, so a program that keeps its

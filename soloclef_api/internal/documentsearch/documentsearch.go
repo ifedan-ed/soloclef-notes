@@ -10,22 +10,22 @@
 // person therefore find the same passages for the same words, and a tuning
 // of one is a tuning of both.
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - **The account searched is the caller's**, from the credential. The
-//     Python route took a workspace id in the body.
+//   - **The account searched is the caller's**, from the credential, never
+//     from the body.
 //   - **A type filter confines the search** to the caller's documents of
 //     those types before either leg runs, by the limit a notebook chat uses,
 //     so `top_k` is the number of matching documents and not what is left
 //     of a wider search.
 //   - **A type that does not exist is a 422**, not an empty result.
 //   - **No score is answered.** The search fuses two rankings; the number it
-//     orders by means nothing on its own, and the Python route's `score`
-//     invited comparing it across queries. Each hit carries its `rank`.
+//     orders by means nothing on its own, and a `score` would invite
+//     comparing it across queries. Each hit carries its `rank`.
 //   - **Each passage carries its id and page**, which is what a citation
 //     needs.
 //   - **A search that fails is logged and answered with the generic 500**;
-//     the Python put the exception's text in the response.
+//     the error's text never reaches the response.
 package documentsearch
 
 import (

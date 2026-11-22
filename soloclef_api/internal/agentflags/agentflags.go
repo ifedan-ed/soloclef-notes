@@ -3,13 +3,11 @@
 //
 //	GET /api/v1/agent/flags
 //
-// # What it does better than the Python
+// # Only what is there
 //
-// The Python route answered twenty-four booleans, one per middleware of its
-// agent stack, of which the web app read four. Most of those middlewares do
-// not exist in this tier, and a flag that says "on" for something that is
-// not there is a promise nobody keeps. This route answers the three a client
-// reads, each from what this tier really does:
+// A flag that says "on" for something that is not there is a promise
+// nobody keeps, so this route answers only the flags a client reads, each
+// from what the API really does:
 //
 //   - disable_new_agent_stack is the deployment's own setting.
 //   - There is no enable_permission. The "ask first" marks are read by the

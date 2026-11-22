@@ -12,9 +12,7 @@ import (
 // ErrAccountGone is the caller's own row not being there.
 //
 // It is unreachable behind the gate — internal/principal has just read that
-// row to decide the account is active — so it is a failure and not a 404,
-// which is also what the Python route would do: `auth.user` is the object the
-// dependency loaded, and there is no branch for it being absent.
+// row to decide the account is active — so it is a failure and not a 404.
 var ErrAccountGone = errors.New("accountprofile: the caller's own account row is gone")
 
 // Store reads the caller's own profile. The writes are free functions taking
@@ -44,8 +42,8 @@ func (s Store) Profile(ctx context.Context, userID string) (Profile, error) {
 }
 
 // ProfileIn reads the same row on a write's own transaction, which is what the
-// update needs: the Python route renders the object it has just updated, so
-// the read and the write are one session there and one transaction here.
+// update needs: it answers with the row it has just updated, so the read and
+// the write are one transaction.
 func ProfileIn(ctx context.Context, tx pgx.Tx, userID string) (Profile, error) {
 	row, err := New(tx).AccountProfile(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -95,15 +93,10 @@ func Update(ctx context.Context, tx pgx.Tx, userID string, changes Changes) (Pro
 // LockOut is the delete's first commit: deactivate the account and end every
 // sign-in it has.
 //
-// Three statements in one transaction where the Python route runs two
-// transactions — `session.commit()` for the deactivation and
-// `revoke_all_user_tokens`' own session after it. One transaction is the safe
-// direction: the Python route can leave an account deactivated with its
-// refresh tokens still live if the second session fails, and nothing reads
-// that difference because an inactive account is turned away on every
-// credential path anyway. It is recorded because "mirror the question, not the
-// intent" is otherwise the rule, and because a row diff of `refresh_tokens`
-// after a provoked failure would see it.
+// Three statements in one transaction, so an account is never left
+// deactivated with its refresh tokens still live because a second write
+// failed (an inactive account is turned away on every credential path
+// anyway, but the tokens should not outlive the deletion they belong to).
 func LockOut(ctx context.Context, tx pgx.Tx, userID string, at time.Time) error {
 	queries := New(tx)
 	if err := queries.DeactivateAccount(ctx, userID); err != nil {
@@ -119,7 +112,7 @@ func LockOut(ctx context.Context, tx pgx.Tx, userID string, at time.Time) error 
 }
 
 // Reactivate is the compensation for an erasure that could not be queued. It
-// puts back only `is_active`, as the Python route's own `except` does: the
+// puts back only `is_active`: the
 // refresh tokens stay revoked and the push registrations stay deleted, so the
 // account is signed in nowhere and can sign in again.
 func Reactivate(ctx context.Context, tx pgx.Tx, userID string) error {

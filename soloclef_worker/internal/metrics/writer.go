@@ -1,9 +1,6 @@
-// Package metrics serves what the worker tier already knows about itself.
-//
-// Consumer.Snapshot has had queue depth, in-flight counts and true queue wait
-// since phase 2, and nothing read them: `celery_heavy` could report none of it
-// and neither could this worker, which left the one number that made the heavy
-// queue's ceiling visible — a queue with work on it and nobody taking it —
+// Package metrics serves what the worker knows about itself: queue depth,
+// in-flight counts and true queue wait (Consumer.Snapshot), so a queue with
+// work on it and nobody taking it is visible on a dashboard rather than
 // behind a debugger.
 //
 // The text format is written by hand rather than through a client library:
@@ -20,7 +17,7 @@ import (
 )
 
 // Prefix is on every metric this worker exposes, so one dashboard selector
-// finds the tier.
+// finds them all.
 const Prefix = "soloclef_worker_"
 
 // Kind is the Prometheus metric type. Only these two are emitted: a histogram

@@ -1,22 +1,21 @@
 package requestbody
 
-// A partial-update model's fields are read differently from a create model's:
-// the Python routes act on `model_dump(exclude_unset=True)`, so whether the
-// request *mentioned* a field decides whether it is written at all, and an
-// explicit JSON null is a value rather than an omission. The two are not
-// interchangeable — `{}` leaves a role alone, while `{"name": null}` writes
-// NULL into a NOT NULL column and is a 500 on both tiers.
+// A partial update's fields are read differently from a create's: whether
+// the request *mentioned* a field decides whether it is written at all, and
+// an explicit JSON null is a value rather than an omission. The two are not
+// interchangeable — `{}` leaves a role alone, while `{"name": null}` asks to
+// write NULL, which the route must then refuse or store.
 
-// MaybeText is a `str | None` field of a partial-update model: whether the
+// MaybeText is a text-or-null field of a partial update: whether the
 // request mentioned it, and the value it carried.
 type MaybeText struct {
 	Present bool
-	// Value is nil for an explicit null, which pydantic accepts for the union
-	// and which the route then writes.
+	// Value is nil for an explicit null, which is accepted here and which
+	// the route then writes.
 	Value *string
 }
 
-// MaybeTextList is a `list[str] | None` field of a partial-update model.
+// MaybeTextList is a list-of-text-or-null field of a partial update.
 type MaybeTextList struct {
 	Present bool
 	// Value is nil for an explicit null; an empty list is a non-nil empty
@@ -24,15 +23,15 @@ type MaybeTextList struct {
 	Value []string
 }
 
-// MaybeTruth is a `bool | None` field of a partial-update model.
+// MaybeTruth is a boolean-or-null field of a partial update.
 type MaybeTruth struct {
 	Present bool
 	// Value is nil for an explicit null.
 	Value *bool
 }
 
-// MaybeText reads an optional string with pydantic's length constraints. A null
-// skips the length check, as the None branch of the union does.
+// MaybeText reads an optional string with length constraints. A null skips
+// the length check.
 func (m *Model) MaybeText(name string, minLength, maxLength int) MaybeText {
 	value, present := m.body.Get(name)
 	if !present {

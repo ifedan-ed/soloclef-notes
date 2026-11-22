@@ -8,10 +8,10 @@ import (
 // The environment variables cmd/api reads Settings from. They are named here
 // so that an error can name the thing an operator has to edit.
 //
-// Each holds what the Python tier's setting of the same name without the
-// prefix holds (TTS_SERVICE, …), and must: the worker that voices a podcast
-// reads those, and a brief this tier accepts has to be one that worker can
-// render.
+// Each must hold what the worker's setting of the same name holds
+// (SOLOCLEF_WORKER_TTS_SERVICE, …; soloclef_worker/internal/workerconfig): the
+// worker voices a podcast, and a brief the API accepts has to be one that
+// worker can render.
 const (
 	ServiceVariable       = "SOLOCLEF_API_TTS_SERVICE"
 	APIBaseVariable       = "SOLOCLEF_API_TTS_SERVICE_API_BASE"
@@ -67,9 +67,8 @@ type Service struct {
 // names the API the proxy speaks, and a hosted Kokoro speaks OpenAI's, so
 // `openai/openrouter-kokoro-82m-tts` would otherwise be offered coral and
 // ash. Kokoro is the one model family whose roster does not follow from that
-// segment, and its name is how the worker that renders the audio tells too
-// (app/podcasts/voices/provider.py) -- the two must agree, or this tier
-// would accept a brief the worker cannot voice.
+// segment. The worker that renders the audio must read the service the same
+// way, or the API would accept a brief the worker cannot voice.
 const kokoroMarker = "kokoro"
 
 // localPrefix is a service that would run a model inside this process. There

@@ -32,7 +32,7 @@ func TestCreatingAThread(t *testing.T) {
 	if _, err := time.Parse("2006-01-02T15:04:05.999999Z", created); err != nil || made.body["updated_at"] != created {
 		t.Errorf("times: created %q, updated %v (%v)", created, made.body["updated_at"], err)
 	}
-	if got := w.text(`SELECT user_id::text || ' ' || source FROM new_chat_threads WHERE id = $1`, id); got != ben+" surfsense" {
+	if got := w.text(`SELECT user_id::text || ' ' || source FROM new_chat_threads WHERE id = $1`, id); got != ben+" soloclef" {
 		t.Errorf("the row: %s", got)
 	}
 	// The event the dashboards count new chats by.
@@ -160,6 +160,7 @@ func TestAnotherAccountsThreadIsNotFoundOnEveryRoute(t *testing.T) {
 		{"PUT", "/api/v1/threads/1", `{"title":"Mine now","archived":true}`, threadAbsent},
 		{"POST", "/api/v1/threads/1/messages", `{"role":"user","content":"planted"}`, threadAbsent},
 		{"DELETE", "/api/v1/threads/1", "", threadAbsent},
+		{"GET", "/api/v1/threads/1/messages/102/pdf", "", threadAbsent},
 	} {
 		for _, stranger := range []string{ben, dee} {
 			got := w.call(stranger, route.method, route.path, route.body)

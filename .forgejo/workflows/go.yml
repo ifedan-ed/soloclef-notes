@@ -51,6 +51,7 @@ jobs:
           - soloclef_celery
           - soloclef_chunker
           - soloclef_connectors
+          - soloclef_errorreports
           - soloclef_filestore
           - soloclef_ingest
           - soloclef_mail

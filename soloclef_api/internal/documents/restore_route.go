@@ -13,8 +13,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/indexqueue"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 )
 
@@ -45,8 +45,8 @@ type RestoreRoute struct {
 	Queue    celeryqueue.Enqueuer
 	Errors   errorenvelope.Writer
 	Logger   *slog.Logger
-	// Now is the clock the snapshot is stamped and aged by. The Python
-	// helper reads the application's, not the database's.
+	// Now is the clock the snapshot is stamped and aged by: the
+	// application's, not the database's.
 	Now func() time.Time
 }
 
@@ -56,9 +56,8 @@ func (r RestoreRoute) Register(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        RestorePath,
 		Summary:     "Put a version's text back on its document",
-		Description: "The same response as the Python tier's " +
-			"POST /api/v1/documents/{document_id}/versions/{version_number}/restore, " +
-			"byte for byte, and the same rows; the restored text is indexed by the Go indexer.",
+		Description: "Saves the current text as a new version, puts the chosen " +
+			"version's text back and queues the document for indexing.",
 		Tags: []string{"documents"},
 	}, func(ctx context.Context, _ *struct {
 		DocumentID    string `path:"document_id" doc:"The document's id"`
@@ -129,32 +128,24 @@ func (r RestoreRoute) serve(ctx huma.Context) {
 
 	// After the commit, as there: the task reads the row it is about.
 	if _, err := r.Queue.Enqueue(ctx.Context(), ReindexOf(documentID.value,
-		celeryqueue.LogContextFor(requested(ctx), requestID, caller.UserID))); err != nil {
+		celeryqueue.LogContextFor(requestID, caller.UserID))); err != nil {
 		failed.uncaught("the restore was committed and its reindex could not be queued", err)
 		return
 	}
 
-	body, err := pythonjson.Marshal(buildRestored(documentID.value, versionNumber.value))
+	body, err := wirejson.Marshal(buildRestored(documentID.value, versionNumber.value))
 	if err != nil {
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
-}
-
-// requested is the path the request named, which is where the Python
-// middleware reads a task's log context from.
-func requested(ctx huma.Context) string {
-	address := ctx.URL()
-	return address.Path
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // ReindexOf is the message that has the restored text indexed: the
 // indexing worker's own index_document (internal/indexqueue), which reads
 // the row when it runs. The restore marks the row content_needs_reindexing,
 // and the indexer then indexes the restored text instead of parsing the
-// uploaded file over it. The Python tier queued reindex_document, whose body
-// read workspace columns the user-keyed schema does not have.
+// uploaded file over it.
 func ReindexOf(documentID int64, context produce.LogContext) produce.Message {
 	return indexqueue.Message(documentID, context)
 }

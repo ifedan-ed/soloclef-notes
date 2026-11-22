@@ -13,14 +13,14 @@
 // The inbox is a person's: only an interactive session reads or changes it,
 // and an API key or an agent is told so.
 //
-// # What it does better than the Python
+// # How it reads
 //
-//   - **A page and its total are one statement**, where there were two.
-//   - **A filter that is not understood is refused by the list too.** The
-//     Python list ignored an unknown `source_type` or `filter` and showed the
-//     whole inbox under a heading that said otherwise; only its clear refused.
+//   - **A page and its total are one statement.**
+//   - **A filter that is not understood is refused**, by the list as by the
+//     clear, rather than showing the whole inbox under a heading that says
+//     otherwise.
 //   - **A search for "100%" finds "100%".** The pattern characters of ILIKE
-//     are escaped; they used to be passed through as wildcards.
+//     are escaped, not passed through as wildcards.
 //   - **Marking one read is one guarded statement** that locks the row, and
 //     the list has a tie-break (id) so two rows of one instant keep their
 //     order from page to page.

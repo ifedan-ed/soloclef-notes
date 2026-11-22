@@ -3,7 +3,6 @@ package jmapaccounts
 import (
 	"encoding/json"
 	"errors"
-	"time"
 
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 )
@@ -13,13 +12,12 @@ import (
 // every stored mailbox unreadable, so it carries a version instead.
 const sealPurpose = "soloclef jmap mail credentials v1"
 
-// Secrets is a mailbox's credentials in the clear: the app password, or
-// the OAuth tokens. It exists only between opening a row and using it.
+// Secrets is a mailbox's credentials in the clear: its app password. It
+// exists only between opening a row and using it. (Rows sealed before app
+// passwords were the only way also hold token fields; they are marked to
+// be reconnected and never opened, so the fields are not read.)
 type Secrets struct {
-	Password      string    `json:"password,omitempty"`
-	RefreshToken  string    `json:"refresh_token,omitempty"`
-	AccessToken   string    `json:"access_token,omitempty"`
-	AccessExpires time.Time `json:"access_expires,omitzero"`
+	Password string `json:"password,omitempty"`
 }
 
 // Seal seals and opens Secrets for one owner.

@@ -3,8 +3,9 @@ package tooldefinition
 import "github.com/modelcontextprotocol/go-sdk/mcp"
 
 // The policy hints a client reads to decide how freely it may call a tool. Each
-// is spelled out rather than left to a default, because the Python server
-// publishes all four on every tool and a missing one changes what a client sees.
+// is spelled out rather than left to a default: all four are published on every
+// tool, and a missing one changes what a client sees (each client picks its
+// own default for an absent hint).
 var (
 	// ReadOnlyClosed is a read of this deployment's own data.
 	ReadOnlyClosed = annotations("", true, false, true, false)

@@ -8,7 +8,8 @@ import { isResearchSourcesKey, type WebSearchProvider } from "../model/web-searc
 const LIST_KEY = ["web-search-connections"] as const;
 
 /**
- * The account's Exa and Tavily keys (masked), and the two writes. After
+ * The account's Exa, Tavily and Browserbase connections (masked, or the
+ * server's), and the two writes. After
  * either, the research box's status is asked again in every notebook, so
  * "Not connected" and the chat's Exa/Tavily tools follow at once.
  */
@@ -28,8 +29,15 @@ export function useWebSearchConnections() {
 	}, [client]);
 
 	const connect = useMutation({
-		mutationFn: ({ provider, apiKey }: { provider: WebSearchProvider; apiKey: string }) =>
-			webSearchConnectApi.connect(provider, apiKey),
+		mutationFn: ({
+			provider,
+			apiKey,
+			projectId,
+		}: {
+			provider: WebSearchProvider;
+			apiKey: string;
+			projectId?: string;
+		}) => webSearchConnectApi.connect(provider, apiKey, projectId),
 		// The card says why a key was refused, under its field.
 		meta: { suppressGlobalErrorToast: true },
 		onSuccess: (saved: WebSearchConnection) => {

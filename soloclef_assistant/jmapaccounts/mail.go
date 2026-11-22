@@ -12,7 +12,8 @@ import (
 )
 
 // sessionLifetime is how long a found session is reused. Finding one is a
-// round trip (two, with Stalwart's redirect) before every call; a session
+// round trip (two, behind a redirect from /.well-known/jmap) before every
+// call; a session
 // changes when the server's configuration does, which is rare, and a call
 // the server refuses drops it at once.
 const sessionLifetime = 5 * time.Minute
@@ -51,9 +52,9 @@ type Opened struct {
 }
 
 // cacheKey ties a session to the credential it was found with, so a new
-// token or password never reuses a session found with the old one.
+// password never reuses a session found with the old one.
 func cacheKey(accountID string, credential jmapmail.Credential) string {
-	digest := sha256.Sum256([]byte(accountID + "\x00" + credential.Username + "\x00" + credential.Password + "\x00" + credential.AccessToken))
+	digest := sha256.Sum256([]byte(accountID + "\x00" + credential.Username + "\x00" + credential.Password))
 	return string(digest[:])
 }
 
@@ -125,11 +126,33 @@ func (m *Mail) Accounts(ctx context.Context, ownerID string) ([]Account, error) 
 type Probe struct {
 	Mailboxes int
 	CanSend   bool
+	// Tested is when the test ran, as the row now records it.
+	Tested time.Time
 }
 
 // Test signs in to a mailbox afresh (no cached session), counts its
-// folders and records whether it may send.
+// folders, and records the result on the row: when, why it failed, and for
+// a pass whether it may send. A *jmapmail.Failure is a mailbox that did not
+// sign in or answer, which is the test's answer and is recorded as such.
 func (m *Mail) Test(ctx context.Context, ownerID, accountID string) (Probe, error) {
+	probe, err := m.probe(ctx, ownerID, accountID)
+	var failure *jmapmail.Failure
+	switch {
+	case err == nil:
+		canSend := probe.CanSend
+		probe.Tested, err = m.SignIn.Rows.RecordTest(ctx, ownerID, accountID, "", &canSend)
+		return probe, err
+	case errors.As(err, &failure):
+		if _, recordErr := m.SignIn.Rows.RecordTest(ctx, ownerID, accountID, failure.Message, nil); recordErr != nil && !IsNoAccount(recordErr) {
+			m.SignIn.Logger.LogAttrs(ctx, slog.LevelError, "a JMAP mailbox's failed test could not be recorded",
+				slog.String("user_id", ownerID), slog.String("error", recordErr.Error()))
+		}
+	}
+	return Probe{}, err
+}
+
+// probe is the test's requests to the server.
+func (m *Mail) probe(ctx context.Context, ownerID, accountID string) (Probe, error) {
 	account, credential, err := m.SignIn.Credential(ctx, ownerID, accountID)
 	if err != nil {
 		return Probe{}, err
@@ -144,16 +167,11 @@ func (m *Mail) Test(ctx context.Context, ownerID, accountID string) (Probe, erro
 		m.refused(ctx, ownerID, accountID, err)
 		return Probe{}, err
 	}
-	if session.CanSend != account.CanSend {
-		if err := m.SignIn.Rows.SetCanSend(ctx, ownerID, accountID, session.CanSend); err != nil {
-			return Probe{}, err
-		}
-	}
 	return Probe{Mailboxes: len(folders), CanSend: session.CanSend}, nil
 }
 
 // ErrCannotSend is a mailbox whose sign-in may not send.
-var ErrCannotSend = &jmapmail.Failure{Message: "This mailbox's sign-in may not send mail (for an app password, check its permissions in Stalwart); it can only be read"}
+var ErrCannotSend = &jmapmail.Failure{Message: "This mailbox's app password may not send mail (check its permissions on the mail server); it can only be read"}
 
 // Send sends one confirmed message from one of the owner's mailboxes. Only
 // the send guard calls it (soloclef_assistant/maildrafts).

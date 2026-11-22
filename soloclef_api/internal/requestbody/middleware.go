@@ -16,14 +16,11 @@ type bufferedKey struct{}
 // Middleware reads the body once, refuses one that is not JSON at all, and
 // leaves the bytes where the route can read them.
 //
-// It sits **outside** the authentication, which looks wrong and is the order
-// FastAPI decides in, kept so that clients see the answers they always saw.
-// FastAPI's request handler calls `await request.json()` in a try block that
-// raises RequestValidationError on the spot, and only then solves the route's
-// dependencies — so a body that does not decode is a 422 even with no
-// credential at all, while a body that decodes and then fails validation is a
-// 401 first: `{` with no credential is the JSON-decode 422, and `{}` with no
-// credential is the 401.
+// It sits **outside** the authentication, which looks wrong and is kept so
+// that clients see the answers they have always seen: a body that does not
+// decode is a 422 even with no credential at all, while a body that decodes
+// and then fails validation is a 401 first. `{` with no credential is the
+// JSON-decode 422, and `{}` with no credential is the 401.
 //
 // Nothing here decides anything about a request it can decode: the bytes go in
 // the context and the route validates them.
@@ -56,7 +53,7 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 		if err != nil {
 			// The body did not arrive whole: the client went away, or sent a
 			// chunked body that broke off. A 400, because what was sent cannot
-			// be read, and FastAPI's words for a body it could not read. Most
+			// be read, in UnparseableBody's words. Most
 			// often nobody is left to receive it, which costs nothing.
 			m.Errors.Write(response, http.StatusBadRequest, UnparseableBody, requestcontext.IDFrom(request))
 			return
@@ -72,8 +69,7 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 }
 
 // refuseUndecodable answers a body Decode could not read as JSON: a 400 for
-// bytes that are not UTF-8, which are not text at all (FastAPI answered the
-// same, from its catch-all around the parse), and the 422 validation envelope
+// bytes that are not UTF-8, which are not text at all, and the 422 validation envelope
 // at the body for anything else, which is what a client already handles for a
 // bad field.
 func refuseUndecodable(writer errorenvelope.Writer, response http.ResponseWriter, request *http.Request, err error) {

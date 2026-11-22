@@ -38,20 +38,18 @@
 // where the page explains it; a bare JSON error in a browser tab explains
 // nothing to the person looking at it.
 //
-// # What it does better than the Python
+// # Accounts and limits
 //
 //   - **One switch says whether a first sign-in may make an account**
-//     (SIGNUP_ALLOWED, the sign-up form's own switch), in place of a flag
-//     and a list of domains with defaults. Who may reach the application at
-//     all is the provider's decision, made before this tier sees a token.
-//   - **A new account has no password**, where the Python stored the hash of
-//     a random one nobody knew. The person sets one by the reset link if
-//     they want one.
+//     (SIGNUP_ALLOWED, the sign-up form's own switch). Who may reach the application at
+//     all is the provider's decision, made before the API sees a token.
+//   - **A new account has no password.** The person sets one by the reset
+//     link if they want one.
 //   - **The link, the account and the sign-in stamp are one transaction**,
 //     so a sign-in that fails half-way leaves no account without its link.
-//   - **No second rate limit.** The Python counted these two routes on a
-//     counter of their own; a callback reaches the provider only with this
-//     browser's own cookie and state, so the tier's general limit is enough.
+//   - **No second rate limit.** A callback reaches the provider only with
+//     this browser's own cookie and state, so the API's general limit is
+//     enough.
 //
 // # The phone app
 //
@@ -121,7 +119,7 @@ const (
 	codeAccountNotVerified = "OIDC_ACCOUNT_NOT_VERIFIED"
 	codeNoAccount          = "OIDC_NO_ACCOUNT"
 	codeInactive           = "USER_INACTIVE"
-	// codeServerError is this tier's own fault (the database); the page
+	// codeServerError is the API's own fault (the database); the page
 	// words "500" as a server error.
 	codeServerError = "500"
 )
@@ -196,7 +194,7 @@ type Routes struct {
 }
 
 // Register mounts both routes, whether or not single sign-on is on: the
-// routes this tier answers are one fixed list (cmd/api), and a deployment
+// routes the API answers are one fixed list (cmd/api), and a deployment
 // with it off answers them 404.
 func (r Routes) Register(api huma.API) {
 	signin.Mount(api, http.MethodGet, AuthorizePath, "oidc-authorize", "Send the browser to single sign-on", r.authorize)
@@ -345,7 +343,7 @@ func (r Routes) toSignInPage(response http.ResponseWriter, request *http.Request
 }
 
 // refusalCode is the code a refused sign-in is explained by, logged with
-// its reason: the refusal's own, or "500" for this tier's fault.
+// its reason: the refusal's own, or "500" for the API's fault.
 func (r Routes) refusalCode(request *http.Request, cause error) string {
 	var known *refusal
 	if errors.As(cause, &known) {

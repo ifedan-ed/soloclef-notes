@@ -1,20 +1,19 @@
-// Package principal answers "who is making this request" with the same rules as
-// the Python tier's app.users.get_auth_context.
+// Package principal answers "who is making this request": a session's access
+// token (bearer header or cookie) or an API key.
 //
-// A route served here must accept exactly the credentials the Python route
-// accepted and refuse exactly the ones it refused. Anything looser is an auth
-// bypass; anything stricter is an outage for whoever holds that credential.
+// Every route asks it, so its rules are the API's: anything looser is an auth
+// bypass, anything stricter an outage for whoever holds that credential.
+// Each rule is tested on its edges.
 package principal
 
-// Method is how the request proved who it is. It mirrors app.auth.context's
-// AuthMethod, less the methods this tier does not verify itself.
+// Method is how the request proved who it is.
 type Method string
 
 const (
 	// MethodSession is the interactive session's HS256 access token, as a
 	// bearer header or as the session cookie.
 	MethodSession Method = "session"
-	// MethodPersonalAccessToken is an ss_pat_ API key: how a script or an AI
+	// MethodPersonalAccessToken is an sc_pat_ API key: how a script or an AI
 	// agent connects.
 	MethodPersonalAccessToken Method = "pat"
 )

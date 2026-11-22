@@ -2,11 +2,10 @@ package requestbody
 
 import "testing"
 
-// Every vector here came out of the Python tier: the same JSON body was posted
-// to its own route and the answer read off, value by value. They look
-// excessive for reading a boolean and they are what pydantic does — the three
-// outcomes are not one rule, and the two refusals are not interchangeable.
-func TestPydanticsLaxBoolean(t *testing.T) {
+// Every value a boolean field accepts or refuses. They look excessive for
+// reading a boolean, and they are the rule (truth.go): the three outcomes
+// are not one rule, and the two refusals are not interchangeable.
+func TestTheLaxBoolean(t *testing.T) {
 	cases := []struct {
 		body    string
 		want    bool

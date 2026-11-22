@@ -436,7 +436,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('soloclef studiogenerate claim', 0
 
 // The output row itself is written by soloclef_studio/notebookoutput, the
 // one statement a notebook's chat lists what it makes with too.
-// An artifact job's life, as this tier runs it (runner.go, requeue.go):
+// An artifact job's life, as the API runs it (runner.go, requeue.go):
 //
 //	queued -> running -> ready | failed | cancelled
 //	   ^         |
@@ -621,13 +621,13 @@ type RequeueAbandonedJobsRow struct {
 // than a live run ever is (a running attempt beats every 20 seconds). Each
 // is queued again as its next attempt, or failed as interrupted once its
 // attempts are spent; one whose stop was asked for is cancelled. A queued
-// job holding no task (queued by a version of this tier that did not store
+// job holding no task (queued by a version of the API that did not store
 // one) can never be claimed, and is failed the same way once it is as
 // silent.
 //
-// Deliberately not owner-keyed: it is this tier's own housekeeping, run on a
-// timer in every replica for every account, and it names the one kind this
-// tier runs. SKIP LOCKED lets two replicas sweeping at once share the rows
+// Deliberately not owner-keyed: it is the API's own housekeeping, run on a
+// timer in every replica for every account, and it names the one kind the
+// API runs. SKIP LOCKED lets two replicas sweeping at once share the rows
 // instead of queueing behind each other, and the row lock is what makes the
 // attempt advance once: a second sweep that reaches the row after the first
 // finds it queued, fresh, and no longer silent. Each job it changed comes

@@ -1,8 +1,8 @@
-// Package drivegrant is a Google Drive grant as both tiers handle it: the
-// request that renews one at Google, and the form it is kept in on a
-// connection's row.
+// Package drivegrant is a Google Drive grant as the API and the worker
+// handle it: the request that renews one at Google, and the form it is kept
+// in on a connection's row.
 //
-// The API tier makes the grant when a person connects Drive and renews it
+// The API makes the grant when a person connects Drive and renews it
 // for the Google Picker (soloclef_api/internal/driveconnect). The worker
 // renews it to read the picked files (soloclef_worker/internal/drivesync).
 // Both must agree on which keys of the row's config hold what, and which
@@ -10,9 +10,9 @@
 //
 // # The stored form
 //
-// The keys are the ones Google's own Python library wrote for a credential
-// (`token`, `refresh_token`, `expiry`, ...), because the first tier to
-// store a grant was Python. The two tokens are sealed with the deployment's
+// The keys are the ones Google's client libraries write for a credential
+// (`token`, `refresh_token`, `expiry`, ...); every stored grant has them, so
+// they do not change. The two tokens are sealed with the deployment's
 // secret key (storedtoken) and `_token_encrypted` says so.
 package drivegrant
 

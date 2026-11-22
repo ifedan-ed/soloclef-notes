@@ -7,21 +7,15 @@ and nothing else: a typed stream of events, pauses for human approval that
 survive a restart, a checkpoint after every step, nested agents, and
 cancellation through `context.Context` everywhere.
 
-## Why it exists
+## Design
 
-The chat ran on Python langgraph. A study of that code
-(`custom/docs/soloclef-go-chat.md`) found that almost none of langgraph was
-in use: the whole "graph" was one call to the stock two-step loop with
-twenty-six middleware add-ons hung on it, and nothing in the chat defined a
-node or an edge. What the framework did add was cost: a compile step slow
-enough (4 to 5 seconds) to need a cache, which then held each user's trusted
-tools past their removal; 2,072 lines of bridging so that an approval inside
-a specialist could reach the person; a paused step that is run again from
-its first line to deliver an answer; and a per-thread step counter that
-makes a long conversation stop answering.
-
-This library is that loop written out directly, with those defects designed
-out rather than patched.
+The loop is the stock two-step one (model, then tools) written out directly,
+with no graph, no compile step and no cache. Building an agent costs tens of
+microseconds, so one is built per turn from that turn's own prompt, tools and
+permissions, and nothing about a user is held between turns. An approval or a
+question inside a nested agent reaches the person without bridging code, a
+resumed step never reruns calls that already have results, and the step limit
+counts one turn, not the life of a thread.
 
 ## Layout
 
@@ -185,31 +179,30 @@ w.End()                              // or w.Fail(message, code)
 
 The frames are a client contract, read by the web app's `readSSEStream` and
 by the phone app, so they are kept exact: the tests compare the writer's
-output byte for byte with frames printed by the Python service's own
-encoder (`uistream/testdata`). The seven ordering rules the readers depend
+output byte for byte with recorded streams in `uistream/testdata`. The seven ordering rules the readers depend
 on are listed at the top of `uistream/writer.go`, and each has a test. A
 tool's output reaches the browser only through the `Card` function, so what
 is shown is an allowlist by construction.
 
-## The seven defects, and where each is fixed
+## Guarantees
 
-| Defect in the Python chat | Here |
+| Risk | How the library prevents it |
 |---|---|
-| "Always Allow" worked on always-ask tools, and trust outlived its removal in a compiled-agent cache. | `tool.AlwaysAsk` is checked before any trust and refuses an "always" answer. `Config.Trusted` is called at each decision and never remembered; turn-level trust is cleared when a turn starts. There is no cache. |
-| Every MCP tool was denied in the Documents scope. | The library has no scope rule that can deny by accident. An MCP tool is given to the agent as `tool.Ask`: allowed, asking first. |
-| A thread stopped answering after 120 model calls over its life. | `MaxSteps` is counted per turn and reset by `Start`. |
-| The memory block was saved into the conversation every turn. | `Config.Prepare` builds what is sent; what it adds is never stored. Neither is the system prompt. |
-| Tool listing read only the first page. | `tool.Collect` follows the cursor, and errors rather than return a short list. |
-| Parallel sub-runs' citations were renumbered on merge while prose kept the old numbers. | One `citation.Registry` per thread, shared by the whole tree, saved with the thread. Nothing is merged. |
-| A 4 to 5 second agent build per turn, hidden behind a cache. | `agent.New` takes tens of microseconds (`BenchmarkNew`). |
+| "Always allow" applied to a tool that must always ask, or trust outliving its removal. | `tool.AlwaysAsk` is checked before any trust and refuses an "always" answer. `Config.Trusted` is called at each decision and never remembered; turn-level trust is cleared when a turn starts. There is no cache. |
+| A scope rule denying a whole class of tools by accident (MCP tools, say). | The library has no scope rules. An MCP tool is given to the agent as `tool.Ask`: allowed, asking first. |
+| A long thread that stops answering once a lifetime step counter runs out. | `MaxSteps` is counted per turn and reset by `Start`. |
+| Context added for the model (the memory block) saved into the conversation every turn. | `Config.Prepare` builds what is sent; what it adds is never stored. Neither is the system prompt. |
+| A tool listing that reads only the first page. | `tool.Collect` follows the cursor, and errors rather than return a short list. |
+| Parallel sub-runs' citations renumbered on merge while the prose keeps the earlier numbers. | One `citation.Registry` per thread, shared by the whole tree, saved with the thread. Nothing is merged. |
+| A slow agent build per turn that tempts a cache. | `agent.New` takes tens of microseconds (`BenchmarkNew`). |
 
-## What we did not copy from langgraph, and why
+## What it deliberately leaves out
 
-- A graph as the core. The chat never used one. The loop is two steps
+- A graph as the core. The chat needs none. The loop is two steps
   written as a loop; `graph` exists for real pipelines and is a separate,
   optional package of about 450 lines.
-- A compile step. Compiling is what made construction slow, the cache
-  necessary and stale trust possible. `New` only validates.
+- A compile step. Compiling makes construction slow, which makes a cache
+  necessary, which makes stale trust possible. `New` only validates.
 - Channels, reducers and the clear sentinel. One step runs at a time and
   owns the state, so there is nothing to reduce. Parallel tool calls write
   to their own slots of the batch and are flushed in call order.

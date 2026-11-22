@@ -32,12 +32,12 @@ import (
 // or the password changes, whichever is first, so it works once, and a
 // second link asked for before the first is used does not cancel the first.
 //
-// # What it does better than the Python
+// # Rules
 //
-//   - **A deployment that sends no mail says so.** The Python answered 202
-//     and logged a warning, so the page told the person a mail was on its
-//     way that never was. Here the refusal is the same for every address,
-//     so it still says nothing about who has an account.
+//   - **A deployment that sends no mail says so**, rather than telling the
+//     person a mail is on its way that never will be. The refusal is the
+//     same for every address, so it still says nothing about who has an
+//     account.
 //   - **A reset verifies the address.** The token came by mail to it.
 //   - **A reset ends every sign-in**, as the operator's set-password does: a
 //     password is usually reset because somebody else may have had it.
@@ -86,7 +86,7 @@ func mintResetToken(secret, userID string, hashed *string, now time.Time) (strin
 }
 
 // readResetToken is the account a token names and the fingerprint it
-// carries, when the token is this tier's and still inside its hour.
+// carries, when the token is the API's and still inside its hour.
 func readResetToken(secret, token string, now time.Time) (userID, fingerprint string, ok bool) {
 	claims := jwt.MapClaims{}
 	parsed, err := jwt.NewParser(
@@ -212,7 +212,7 @@ func (r Routes) resetPassword(response http.ResponseWriter, request *http.Reques
 	}
 	now := r.now()
 	// The signature first: it is cheap, and nothing below (a database
-	// read, an Argon2id hash) is done for a token this tier did not mint.
+	// read, an Argon2id hash) is done for a token the API did not mint.
 	userID, fingerprint, ok := readResetToken(r.Secret, strings.TrimSpace(asked.Token), now)
 	if !ok {
 		r.refuse(response, request, http.StatusBadRequest, resetBadToken)

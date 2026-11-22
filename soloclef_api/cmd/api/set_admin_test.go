@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-// The flag is exactly true or false, as every switch of this tier is: a
+// The flag is exactly true or false, as every switch of the API is: a
 // typo must not quietly make, or unmake, an administrator.
 func TestTheAdministratorFlagIsExactlyTrueOrFalse(t *testing.T) {
 	for text, want := range map[string]bool{"true": true, "false": false} {

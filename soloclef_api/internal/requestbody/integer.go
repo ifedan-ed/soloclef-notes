@@ -4,16 +4,15 @@ import (
 	"math"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// Number reads a required `int` field with pydantic's lax coercion, which is
-// not a type assertion and not the same rule as a query parameter's — though it
+// Number reads a required integer field with lax coercion, which is not a
+// type assertion and not the same rule as a query parameter's — though it
 // shares the string branch with it (internal/requestnumber).
 //
-// Each branch was asked of the running Python tier through an integer field
-// of POST /api/v1/logs:
+// The branches, for an integer field of POST /api/v1/logs:
 //
 //	1, "1", " 1 ", "1_000", "1.0", 1.0, 1e18, true, false -> read
 //	1.5                  -> "…got a number with a fractional part"
@@ -23,9 +22,9 @@ import (
 //	null, [], {}         -> "Input should be a valid integer"
 //	99999999999999999999 -> read, and the query then fails: a 500, not a 422
 //
-// A value Python holds and then fails on is recorded as out of range rather
-// than as a validation failure, because the Python route answers it after the
-// body has validated.
+// A whole number too wide for a column is recorded as out of range rather
+// than as a validation failure, because the route answers it after the body
+// has validated.
 func (m *Model) Number(name string) int64 {
 	value, present := m.body.Get(name)
 	if !present {
@@ -42,13 +41,13 @@ func (m *Model) Number(name string) int64 {
 func (m *Model) numberAt(value any, path []string) int64 {
 	switch typed := value.(type) {
 	case bool:
-		// pydantic reads a JSON boolean as an int in lax mode, so an id of
-		// `true` is id 1. Checked rather than assumed.
+		// A JSON boolean is read as an integer in lax mode, so an id of
+		// `true` is id 1.
 		if typed {
 			return 1
 		}
 		return 0
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		return m.wholeNumber(string(typed))
 	case float64:
 		if math.IsNaN(typed) || math.IsInf(typed, 0) {
@@ -77,9 +76,9 @@ func (m *Model) numberAt(value any, path []string) int64 {
 	}
 }
 
-// wholeNumber holds the one case that is not a refusal: Python reads an integer
-// of any width, so a value too wide for a column is the query's failure and the
-// route's sanitised 500.
+// wholeNumber holds the one case that is not a refusal: a whole number of any
+// width is read, so a value too wide for a column is the query's failure and
+// the route's sanitised 500.
 func (m *Model) wholeNumber(digits string) int64 {
 	value, err := strconv.ParseInt(digits, 10, 64)
 	if err != nil {

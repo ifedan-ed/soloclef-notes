@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import { type FC, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -81,15 +80,7 @@ export const ConnectorConnectView: FC<ConnectorConnectViewProps> = ({
 		<div className="flex-1 flex flex-col min-h-0 overflow-hidden">
 			{/* Header */}
 			<div className="flex-shrink-0">
-				<Button
-					variant="ghost"
-					type="button"
-					onClick={onBack}
-					className="mb-6 h-auto w-fit justify-start gap-2 px-0 py-0 text-xs text-muted-foreground hover:bg-transparent hover:text-accent-foreground sm:text-sm"
-				>
-					<ArrowLeft data-icon="inline-start" />
-					Back to connectors
-				</Button>
+				{/* No Back: the view sits in a sheet, whose close returns to the page. */}
 
 				<div className="flex items-center gap-4 mb-6">
 					<div className="flex h-14 w-14 items-center justify-center rounded-xl border border-slate-400/30">
@@ -97,14 +88,10 @@ export const ConnectorConnectView: FC<ConnectorConnectViewProps> = ({
 					</div>
 					<div>
 						<h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
-							Connect{" "}
 							{connectorType === "MCP_CONNECTOR"
-								? "MCP Server"
-								: getConnectorTypeDisplay(connectorType)}
+								? "Add MCP server"
+								: `Connect ${getConnectorTypeDisplay(connectorType)}`}
 						</h2>
-						<p className="text-xs sm:text-base text-muted-foreground mt-1">
-							Enter your connection details
-						</p>
 					</div>
 				</div>
 			</div>

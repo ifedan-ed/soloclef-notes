@@ -11,14 +11,11 @@ import (
 )
 
 // refusals holds, per case, the arguments sent and the sentence the server
-// answers. First captured from the Python server it replaced, and kept. The
-// list-element cases on soloclef_list_documents were written later in the same
-// pydantic form, when the scraper tools that used to carry them were removed,
-// so binding a list still has a case per wrong element. Captured over HTTP
-// rather than written from pydantic's documentation, because the model reads these sentences and several
-// of them are not what the documentation implies — " 3 " is an integer, "2.0" is
-// an integer, "2.5" is a parse failure rather than a fractional-part failure,
-// and a value whose repr runs past 50 characters is cut to 25 + "..." + 24.
+// answers. The model reads these sentences, so each is pinned whole, and binding
+// a list has a case per wrong element. Several are easy to get wrong when the
+// binding is changed: " 3 " is an integer, "2.0" is an integer, "2.5" is a parse
+// failure rather than a fractional-part failure, and a value whose rendering
+// runs past 50 characters is cut to 25 + "..." + 24.
 const refusals = "testdata/argument_refusals.json"
 
 type refusalCase struct {

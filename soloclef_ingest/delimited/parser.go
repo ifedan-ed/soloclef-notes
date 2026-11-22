@@ -76,8 +76,8 @@ func reader(text string, tabs bool) *csv.Reader {
 // markdownTable reads the text twice. The first pass only measures: how wide
 // the widest row is. A Markdown table's width is set by its header, and a
 // renderer drops the cells of a longer row, so the width has to be known
-// before the header is written. (The Python tier cut every row to the
-// header's width, losing those cells.) Reading twice is cheaper than keeping
+// before the header is written; cutting every row to the first row's width
+// would lose those cells. Reading twice is cheaper than keeping
 // every record: the second pass writes straight into the output.
 func markdownTable(text string, tabs bool) (string, error) {
 	width := 0

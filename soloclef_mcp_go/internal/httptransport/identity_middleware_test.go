@@ -9,9 +9,26 @@ import (
 	"testing"
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/httptransport"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keycheck"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/mcpserver"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/settings"
 )
+
+// verdicts stands in for the API's key check: each key has a fixed answer,
+// and a key it does not list is the API being unreachable.
+type verdicts map[string]keycheck.Verdict
+
+func (v verdicts) Check(_ context.Context, key string) (keycheck.Verdict, error) {
+	verdict, known := v[key]
+	if !known {
+		return 0, keycheck.ErrUnavailable
+	}
+	return verdict, nil
+}
+
+// probeKeys is what the transport tests' API says: sc_pat_probe and
+// sc_pat_remote work.
+var probeKeys = verdicts{"sc_pat_probe": keycheck.Valid, "sc_pat_remote": keycheck.Valid, "sc_pat_revoked": keycheck.Invalid, "sc_pat_off": keycheck.AccessOff}
 
 func served(t *testing.T, configuration settings.Settings) *httptest.Server {
 	t.Helper()
@@ -19,7 +36,7 @@ func served(t *testing.T, configuration settings.Settings) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := httptest.NewServer(httptransport.Build(server))
+	front := httptest.NewServer(httptransport.Build(server, probeKeys))
 	t.Cleanup(front.Close)
 	return front
 }
@@ -70,7 +87,7 @@ func TestAKeylessRequestIsToldToSendAKey(t *testing.T) {
 		t.Errorf("a challenge was sent: %s", challenge)
 	}
 	const want = `{"error":"unauthorized","message":"Missing Soloclef Notes API key. ` +
-		`Send 'Authorization: Bearer ss_pat_...' (or an X-API-Key header)."}`
+		`Send 'Authorization: Bearer sc_pat_...' (or an X-API-Key header)."}`
 	if body != want {
 		t.Errorf("body is\n %s\nwant\n %s", body, want)
 	}
@@ -80,12 +97,35 @@ func TestAKeylessRequestIsToldToSendAKey(t *testing.T) {
 func TestAKeyMayArriveInEitherHeader(t *testing.T) {
 	front := served(t, keysOnly())
 	for _, each := range []struct{ header, value string }{
-		{"Authorization", "Bearer ss_pat_probe"},
-		{"X-API-Key", "ss_pat_probe"},
+		{"Authorization", "Bearer sc_pat_probe"},
+		{"X-API-Key", "sc_pat_probe"},
 	} {
 		status, _, _ := post(t, front.URL+"/mcp", each.header, each.value)
 		if status != 200 {
 			t.Errorf("%s: status %d, want the request to get through", each.header, status)
+		}
+	}
+}
+
+// A key the API refuses is refused before any MCP message is answered: a
+// revoked key is a 401 with a Bearer challenge, an account with API access off
+// a 403, and a key the API could not judge a 503 (never let through).
+func TestAKeyTheAPIRefusesNeverReachesTheEndpoint(t *testing.T) {
+	front := served(t, keysOnly())
+	for _, each := range []struct {
+		key, code, challenge string
+		status               int
+	}{
+		{"sc_pat_revoked", "invalid_token", `Bearer error="invalid_token"`, 401},
+		{"sc_pat_off", "api_access_off", "", 403},
+		{"sc_pat_unreachable", "unavailable", "", 503},
+	} {
+		status, headers, body := post(t, front.URL+"/mcp", "Authorization", "Bearer "+each.key)
+		if status != each.status || !strings.Contains(body, `"error":"`+each.code+`"`) {
+			t.Errorf("%s: %d %s, want %d %s", each.key, status, body, each.status, each.code)
+		}
+		if challenge := headers.Get("WWW-Authenticate"); !strings.HasPrefix(challenge, each.challenge) || (each.challenge == "" && challenge != "") {
+			t.Errorf("%s: challenge %q, want %q", each.key, challenge, each.challenge)
 		}
 	}
 }
@@ -123,7 +163,7 @@ func TestOnlyTheHealthProbeNeedsNoCredential(t *testing.T) {
 	} {
 		// With a key, so the answer is the router's and not the key check's.
 		request, _ := http.NewRequest(http.MethodGet, front.URL+path, nil)
-		request.Header.Set("Authorization", "Bearer ss_pat_probe")
+		request.Header.Set("Authorization", "Bearer sc_pat_probe")
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
 			t.Fatal(err)

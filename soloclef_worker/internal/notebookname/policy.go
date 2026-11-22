@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// When a notebook may name itself, and from what (app/notebooks/autoname/
-// policy.py):
+// When a notebook may name itself, and from what:
 //
 //   - only while `title_source` is "auto": the first rename by the person
 //     sets it to "user", and naming stops for good;

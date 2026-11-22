@@ -32,7 +32,7 @@ type stand struct {
 func (s stand) ID() parse.ID                { return s.id }
 func (s stand) Reads(extension string) bool { return s.reads(extension) }
 func (s stand) Parse(context.Context, parse.Source) (parse.Document, error) {
-	return parse.Document{}, errors.New("parserchoicetest: the API tier never parses")
+	return parse.Document{}, errors.New("parserchoicetest: the API never parses")
 }
 
 // Registry is a registry in which only the named parsers are configured.

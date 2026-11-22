@@ -105,7 +105,7 @@ func readChange(b body, creating bool) (change, []errorenvelope.Failure) {
 	read.baseURL, read.setBaseURL = b.text("base_url", maxBaseURLChars, &failures)
 	read.baseURL = strings.TrimSpace(read.baseURL)
 	if read.baseURL != "" {
-		// This tier calls this address with the person's key. Anything but
+		// The API calls this address with the person's key. Anything but
 		// a plain web address is refused here, not discovered by a failed
 		// test; providerRules then puts it to the egress guard.
 		address, err := url.Parse(read.baseURL)
@@ -122,7 +122,7 @@ func readChange(b body, creating bool) (change, []errorenvelope.Failure) {
 		if err := json.Unmarshal(raw, &object); err != nil || (object == nil && !creating) {
 			failures = append(failures, invalid("extra", "extra must be an object"))
 		} else if namesHeaders(object) {
-			// The headers are sealed by this tier and set through their
+			// The headers are sealed by the API and set through their
 			// own field; a body that wrote these keys could store a value
 			// in the clear or a list of names that is not true.
 			failures = append(failures, invalid("extra", "extra may not set headers_sealed or header_names: send the headers as headers"))
@@ -174,7 +174,7 @@ func readChange(b body, creating bool) (change, []errorenvelope.Failure) {
 }
 
 // providerRules are what an OpenAI-compatible connection must hold beyond
-// readChange's shape. This tier calls the endpoint itself, so it needs an
+// readChange's shape. The API calls the endpoint itself, so it needs an
 // address the egress guard accepts and a key. creating says the body is a
 // whole new connection; for a change, only the fields it names are held.
 func providerRules(fields change, creating bool) []errorenvelope.Failure {
@@ -201,9 +201,9 @@ func namesHeaders(object map[string]json.RawMessage) bool {
 	return false
 }
 
-// retiredBags are the keys of `extra` the Python tier merged, unread, into
-// the call it made to Bedrock or Vertex AI: where their credentials were
-// kept (render.go, credentialBags).
+// retiredBags are the keys of `extra` where connections to providers no
+// longer offered (Bedrock, Vertex AI) kept their credentials (render.go,
+// credentialBags). A write may not name them: nothing reads them.
 var retiredBags = []string{"litellm_params", "kwargs"}
 
 // namesRetiredBag reports whether an `extra` object names one of them.
@@ -232,8 +232,8 @@ type pickedModel struct {
 }
 
 // readPicked reads a new connection's `models`. A model id given twice is
-// kept once, the first time; one that is blank is a mistake and refused,
-// where the Python route dropped it without a word.
+// kept once, the first time; one that is blank is a mistake and refused
+// rather than dropped without a word.
 func readPicked(b body) ([]pickedModel, []errorenvelope.Failure) {
 	raw, named := b["models"]
 	if !named || string(raw) == "null" {

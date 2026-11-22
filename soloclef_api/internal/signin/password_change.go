@@ -35,7 +35,7 @@ import (
 // stops whoever picks up an unlocked phone or a browser left open from
 // locking the owner out.
 //
-// An account with no password -- in this tier exactly an account first made
+// An account with no password -- in the API exactly an account first made
 // through single sign-on, which stores none (internal/oidcsignin's
 // CreateAccount) -- has nothing to give. It may set one only from a sign-in
 // that the identity provider proved in the last ten minutes

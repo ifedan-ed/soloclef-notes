@@ -9,8 +9,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Prompts reads the stored prompts.
@@ -18,7 +18,7 @@ type Prompts interface {
 	Prompts(ctx context.Context, callerID string) ([]Prompt, error)
 }
 
-// ListRoute serves GET /api/v1/prompts (list_prompts): the caller's own
+// ListRoute serves GET /api/v1/prompts: the caller's own
 // library, which is also what the chat composer's "/" menu offers.
 //
 // There is deliberately no GET of one prompt: the settings page and the
@@ -56,12 +56,12 @@ func (r ListRoute) serve(ctx huma.Context) {
 		r.fail(ctx, response, requestID, "could not read the caller's prompts", err)
 		return
 	}
-	body, err := pythonjson.Marshal(BuildList(stored))
+	body, err := wirejson.Marshal(BuildList(stored))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the prompt list", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r ListRoute) fail(ctx huma.Context, response http.ResponseWriter,

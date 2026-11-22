@@ -14,21 +14,18 @@
 // it also shows in the Studio list, and the suggestion keeps the new
 // output's id so the viewer can show its progress in place.
 //
-// # What it does better than the Python
+// # How it reads and writes
 //
-//   - **Every statement names the owner**, joins included; the Python read
-//     the artifact by workspace.
-//   - **A finished output is one statement** (ReadyOutput), where the Python
-//     read the output, then the whole list of outputs for its status, then
-//     the artifact, then its files and its document.
-//   - **Only suggestions the deployment can make are proposed.** The Python
-//     offered audio alone without a sandbox; flashcards, a quiz, a mind map
-//     and an infographic need none, and are now offered too.
+//   - **Every statement names the owner**, joins included.
+//   - **A finished output is one statement** (ReadyOutput): the output, its
+//     status, the artifact, its files and its document.
+//   - **Only suggestions the deployment can make are proposed.** Those that
+//     need no sandbox (audio, flashcards, a quiz, a mind map, an
+//     infographic) are offered on a deployment without one.
 //   - **One odd stored suggestion does not fail the view**: an item with no
-//     id, kind or title is left out, where the Python raised on it.
+//     id, kind or title is left out.
 //   - **A change to a suggestion is read and written under the artifact's
-//     row lock in one transaction**, by owner; the Python locked the row by
-//     id alone.
+//     row lock in one transaction**, by owner.
 //   - **The view never waits on a model longer than it says**: the call is
 //     bounded (ModelTimeout an attempt, two attempts), and a failure is the
 //     view without suggestions, said as `unavailable`, never a 500.

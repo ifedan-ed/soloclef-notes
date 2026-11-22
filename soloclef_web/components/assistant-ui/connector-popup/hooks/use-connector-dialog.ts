@@ -206,9 +206,8 @@ export const useConnectorDialog = () => {
 				if (newConnector && oauthConnector) {
 					const connectorValidation = searchSourceConnector.safeParse(newConnector);
 					if (connectorValidation.success) {
-						// connector_connected is now emitted server-side (after_insert
-						// listener in search_source_connectors_routes.py) — covers the
-						// OAuth callback redirect the frontend often never observes.
+						// The OAuth callback lands on a redirect this page often never
+						// sees, so the refetched list, not an event, shows the connection.
 
 						if (!newConnector.is_indexable) {
 							toast.success(`${oauthConnector.title} connected successfully!`);

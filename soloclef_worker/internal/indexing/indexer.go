@@ -476,8 +476,8 @@ func (i *Indexer) removeVectors(ctx context.Context, log *slog.Logger, removed [
 // the Markdown already on its row, and has no pages.
 func (i *Indexer) markdown(ctx context.Context, document indexstore.Document, result *Result) (string, []parse.Page, *problem) {
 	// A version restored onto a file's document is the text the person
-	// chose; the file would give back the text they replaced. The Python
-	// reindex indexed the restored text, and so does this.
+	// chose; the file would give back the text they replaced, so the
+	// restored text is what is indexed.
 	if document.File != nil && document.TextIsNewer && document.SourceMarkdown != "" {
 		return document.SourceMarkdown, nil, nil
 	}

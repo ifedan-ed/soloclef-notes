@@ -29,7 +29,8 @@ type Directory interface {
 	TouchPersonalAccessToken(tokenID int64)
 }
 
-// Resolver answers who a request is, in app.users.get_auth_context's order.
+// Resolver answers who a request is: an API key, then a session bearer
+// token, then the session cookie.
 type Resolver struct {
 	SessionTokens     SessionToken
 	Directory         Directory
@@ -37,7 +38,7 @@ type Resolver struct {
 	Now               func() time.Time
 }
 
-// Resolve mirrors get_auth_context step for step, including its fall-throughs:
+// Resolve tries each credential in that order, including its fall-throughs:
 // an API key that does not resolve, or a session bearer token that does not
 // verify, does not end the resolution — the session cookie is still tried.
 func (r Resolver) Resolve(ctx context.Context, request *http.Request) (Principal, error) {

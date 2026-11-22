@@ -7,10 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// The consumer's shape, which is posthog-python's.
+// The queue's shape: deep enough for a burst, batches PostHog takes in one
+// post, and a flush quick enough that a restart loses little.
 const (
 	queueDepth  = 1000
 	batchSize   = 100
@@ -18,11 +19,11 @@ const (
 	sendTimeout = 10 * time.Second
 )
 
-// CapturePath is where posthog-python's consumer posts a batch.
+// CapturePath is PostHog's batch endpoint.
 const CapturePath = "/batch/"
 
-// Queue holds events until one background worker posts them, exactly where
-// posthog-python posts them: {host}/batch/, as JSON, with the project key in
+// Queue holds events until one background worker posts them to
+// {host}/batch/, as JSON, with the project key in
 // the envelope.
 type Queue struct {
 	apiKey string
@@ -52,7 +53,7 @@ func NewQueue(apiKey, host string, logger *slog.Logger) *Queue {
 }
 
 // Capture queues an event. It never blocks and never fails a request: a full
-// queue drops the event, which is the same trade posthog-python makes.
+// queue drops the event: an analytics gap is better than a slow route.
 func (q *Queue) Capture(event Captured) {
 	select {
 	case q.queue <- event:
@@ -99,7 +100,7 @@ func (q *Queue) send(batch []Captured) {
 	if len(batch) == 0 {
 		return
 	}
-	body, err := pythonjson.Marshal(q.Envelope(batch))
+	body, err := wirejson.Marshal(q.Envelope(batch))
 	if err != nil {
 		q.logger.Warn("could not render the product events", slog.String("error", err.Error()))
 		return
@@ -126,9 +127,9 @@ func (q *Queue) send(batch []Captured) {
 	}
 }
 
-// Envelope is the body posthog-python's consumer posts: the batch, the project
-// key, and the two fields it always sends beside them.
-func (q *Queue) Envelope(batch []Captured) *pythonjson.Object {
+// Envelope is the body of one batch post: the batch, the project key, and
+// the two fields sent beside them.
+func (q *Queue) Envelope(batch []Captured) *wirejson.Object {
 	now := time.Now
 	if q.Now != nil {
 		now = q.Now
@@ -137,19 +138,19 @@ func (q *Queue) Envelope(batch []Captured) *pythonjson.Object {
 
 	events := make([]any, 0, len(batch))
 	for _, event := range batch {
-		captured := pythonjson.NewObject()
+		captured := wirejson.NewObject()
 		captured.Set("properties", event.Properties)
-		captured.Set("timestamp", pythonjson.ISOFormat(sentAt))
+		captured.Set("timestamp", wirejson.DateTimeOffset(sentAt))
 		captured.Set("distinct_id", event.Account)
 		captured.Set("event", event.Name)
 		captured.Set("uuid", newEventID())
 		events = append(events, captured)
 	}
 
-	envelope := pythonjson.NewObject()
+	envelope := wirejson.NewObject()
 	envelope.Set("batch", events)
 	envelope.Set("historical_migration", false)
-	envelope.Set("sent_at", pythonjson.ISOFormat(sentAt))
+	envelope.Set("sent_at", wirejson.DateTimeOffset(sentAt))
 	envelope.Set("api_key", q.apiKey)
 	return envelope
 }

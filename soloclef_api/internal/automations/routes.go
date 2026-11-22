@@ -307,7 +307,7 @@ func (t newTrigger) check() (checked, error) {
 	return checked{trigger: parsed, staticInputs: static, enabled: t.Enabled == nil || *t.Enabled}, nil
 }
 
-// vouched answers the request when a definition names something this tier
+// vouched answers the request when a definition names something the API
 // will not vouch for, and reports whether the save may go on.
 func (x *exchange) vouched(parsed definition.Definition) bool {
 	problems, err := x.routes.checker().vouch(x.ctx.Context(), x.userID, parsed.Named())
@@ -324,7 +324,7 @@ func (x *exchange) vouched(parsed definition.Definition) bool {
 	return false
 }
 
-// checker is the Checker over this tier's database, models and mail.
+// checker is the Checker over the API's database, models and mail.
 func (r Routes) checker() Checker {
 	return Checker{Pool: r.Pool, Models: r.Models, SendsMail: r.SendsMail}
 }

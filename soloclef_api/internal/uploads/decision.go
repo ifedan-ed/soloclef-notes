@@ -6,8 +6,8 @@ type Prior struct {
 	// State is the document's status state; "ready" when it has none.
 	State string
 	// Checksum is the SHA-256 of its newest stored original, or "" when it
-	// has no original or none with a checksum (a document the Python tier
-	// stored before checksums were kept).
+	// has no original or none with a checksum (a document stored before
+	// checksums were kept).
 	Checksum string
 }
 
@@ -35,11 +35,9 @@ const (
 
 // decide is the whole rule for an upload whose name the account has seen.
 //
-// The Python route decided by name alone: a ready document of the same name
-// was a duplicate whatever the new file held, so a corrected file could not
-// be uploaded without deleting the old document first. The bytes are known
-// here (the store digests them as it writes), so "the same file" means the
-// same bytes.
+// "The same file" means the same bytes, not the same name: the store digests
+// the bytes as it writes, so a corrected file under the same name replaces
+// the old one rather than being called a duplicate.
 func decide(prior *Prior, checksum string) Outcome {
 	if prior == nil {
 		return Created

@@ -1,7 +1,6 @@
 import { toast } from "sonner";
 import { buildReportMailto } from "./brand/report";
 import { loadSupportEmail } from "./brand/support-email";
-import { detectEnvironment } from "./env-config";
 import { AbortedError, AppError, AuthenticationError } from "./error";
 
 /**
@@ -9,8 +8,6 @@ import { AbortedError, AppError, AuthenticationError } from "./error";
  * context. Avoids including PII — only structural metadata.
  */
 export function buildIssueUrl(error: unknown, to?: string): string {
-	const environment = detectEnvironment();
-
 	const lines: string[] = ["## Bug Report", "", "**Describe what happened:**", "", ""];
 
 	if (error instanceof AppError) {
@@ -19,11 +16,9 @@ export function buildIssueUrl(error: unknown, to?: string): string {
 		if (error.requestId) lines.push(`- **Request ID:** \`${error.requestId}\``);
 		if (error.status) lines.push(`- **HTTP status:** ${error.status}`);
 		lines.push(`- **Message:** ${error.message}`);
-		lines.push(`- **Environment:** ${environment}`);
 	} else if (error instanceof Error) {
 		lines.push("## Diagnostics (auto-filled)", "");
 		lines.push(`- **Error:** ${error.message}`);
-		lines.push(`- **Environment:** ${environment}`);
 	}
 
 	lines.push(`- **Timestamp:** ${new Date().toISOString()}`);

@@ -5,26 +5,21 @@ import (
 	"strings"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// The refusals pydantic words for a `datetime` it cannot read. Every one of
-// them was taken off the running Python version, not from the library's
-// documentation: testdata/moment_python.json holds what it answered for 136
-// shapes of input, and moment_test.go replays them.
-//
-// pydantic reports three error *types* here -- datetime_type,
-// datetime_parsing and datetime_from_date_parsing -- but only the message
-// reaches a client through this tier's envelope (internal/errorenvelope), so
-// only the messages are mirrored.
+// The refusals for a datetime that cannot be read. testdata/moment_vectors.json
+// holds the expected answer for 136 shapes of input, and moment_test.go
+// replays them. Only the message reaches a client through the API's envelope
+// (internal/errorenvelope).
 const (
 	// NotADateTime is for a value of a type no datetime can be read from: a
 	// boolean, a list, an object. Notably *not* a number, which is a unix
 	// timestamp, and not a numeric string, which is one too.
 	NotADateTime = "Input should be a valid datetime"
 
-	// The date parser's own complaints. pydantic reaches them by falling back
-	// to date parsing once datetime parsing has failed, which is why a bad
+	// The date reading's own complaints. They are reached by falling back to
+	// reading a date once reading a datetime has failed, which is why a bad
 	// *time* ("…T25:00:00Z") is reported as extra characters after a date
 	// rather than as a bad hour: the date in front of it parsed, and the rest
 	// is what the date parser calls trailing junk.
@@ -52,57 +47,41 @@ const (
 const momentMillisecondThreshold = 20_000_000_000
 
 // momentIntegerLimit is where a whole JSON number stops being readable as a
-// timestamp at all: at 1e18 and beyond pydantic answers "Input should be a
+// timestamp at all: at 1e18 and beyond the answer is "Input should be a
 // valid datetime" rather than a range refusal, because the number is no longer
-// one it will take as an integer. Below it, a number out of range is refused
+// taken as an integer. Below it, a number out of range is refused
 // as a date too late or too early.
 const momentIntegerLimit = 1_000_000_000_000_000_000
 
 // momentDigitLimit is how many significant digits of a numeric *string*
-// pydantic will read as a timestamp. Nineteen it reads and refuses for its
-// range; twenty it no longer treats as a timestamp at all, and falls back to
+// are read as a timestamp. Nineteen are read and refused for their range;
+// twenty are no longer treated as a timestamp at all, and fall back to
 // parsing the text as a date -- which for a run of digits complains about the
 // separator it wanted at the fifth character.
 const momentDigitLimit = 19
 
-// momentOpaqueDigits is where this reader stops agreeing with pydantic, and
-// the only place it does.
-//
-// A numeric *string* carrying a dot whose whole part has this many significant
-// digits or more is read by pydantic as something no divisor explains. Two
-// measured examples, both from testdata/moment_fuzz.json:
-//
-//	"+2874861264401073.121" -> 2061-02-05T20:34:24.474242Z
-//	"374341560324439.27896" -> 1981-11-11T15:46:00.763270Z
-//
-// Divide either by a thousand or a million and the seconds land where pydantic
-// put them while the fraction does not, so it is not a unit this reader could
-// pick differently; it looks like a fixed-width accumulator overflowing inside
-// speedate. This reader refuses such a value for its range instead, which is
-// what pydantic answers for the same digits without a dot.
-//
-// The exposure is a body field spelled as a thirteen-digit timestamp with a
-// fraction -- a date in the year 3000 or beyond, written as a number of
-// milliseconds, as a JSON string. No client of this API sends one. It is
-// recorded here, in custom/docs/go-api-tier.md and in moment_test.go rather
-// than left for the parity run to find, because a divergence nobody wrote down
-// is the kind this port exists to avoid.
+// momentOpaqueDigits is where a numeric *string* with a fraction stops being
+// read as a timestamp: one carrying a dot whose whole part has this many
+// significant digits or more is refused for its range, as the same digits
+// without a dot are. Such a string is a date in the year 3000 or beyond,
+// written as milliseconds; no client of this API sends one, and no reading
+// of it would be one a person meant. The fuzz table holds two such cases,
+// which moment_test.go checks are refused (TestALongFractionalTimestampIsRefused).
 const momentOpaqueDigits = 13
 
-// MaybeMoment is a `datetime | None` field of a partial-update model.
+// MaybeMoment is an optional datetime field of a partial update.
 type MaybeMoment struct {
 	Present bool
 	// Value is nil for an explicit null.
 	Value *time.Time
-	// Naive is true when the text carried no offset and no Z, which pydantic
-	// reads as a naive datetime. The moment in Value is then that wall-clock
-	// time in UTC, because that is what the database is handed: asyncpg sends
-	// a naive datetime for a timestamptz column as UTC. Routes that need to
-	// tell the two apart have this; routes that only store it do not.
+	// Naive is true when the text carried no offset and no Z. The moment in
+	// Value is then that wall-clock time read as UTC, which is what is
+	// stored. Routes that need to tell the two apart have this; routes that
+	// only store it do not.
 	Naive bool
 }
 
-// MaybeMoment reads an optional datetime as pydantic reads one.
+// MaybeMoment reads an optional datetime.
 func (m *Model) MaybeMoment(name string) MaybeMoment {
 	value, present := m.body.Get(name)
 	if !present {
@@ -119,11 +98,11 @@ func (m *Model) MaybeMoment(name string) MaybeMoment {
 	return MaybeMoment{Present: true, Value: &moment, Naive: naive}
 }
 
-// ReadMoment is pydantic's datetime coercion for one value: the moment it
-// reads, whether that moment was written without an offset, and the refusal
+// ReadMoment is the datetime coercion for one value: the moment it reads,
+// whether that moment was written without an offset, and the refusal
 // otherwise.
 //
-// The three paths, in the order pydantic takes them:
+// The three paths, in the order they are tried:
 //
 //	a number            -> a unix timestamp, seconds or milliseconds
 //	a numeric string    -> the same, so "1700000000" and "20260304" are
@@ -134,18 +113,18 @@ func (m *Model) MaybeMoment(name string) MaybeMoment {
 func ReadMoment(value any) (time.Time, bool, string) {
 	switch typed := value.(type) {
 	case bool:
-		// Before the number cases on purpose: pydantic reads true as 1 for an
-		// int field but refuses it for a datetime.
+		// Before the number cases on purpose: true is 1 for an integer field
+		// but refused for a datetime.
 		return time.Time{}, false, NotADateTime
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		return fromNumber(string(typed))
 	case float64:
 		return fromFloat(typed)
 	case string:
 		if digits, fraction, negative, ok := numericLiteral(typed); ok {
 			if len(strings.TrimLeft(digits, "0")) > momentDigitLimit {
-				// Not a timestamp to pydantic any more: it goes back to
-				// reading the text as a date.
+				// Not a timestamp any more: it goes back to reading the text
+				// as a date.
 				return fromISO(typed)
 			}
 			return fromDecimal(digits, fraction, negative, true)
@@ -157,7 +136,7 @@ func ReadMoment(value any) (time.Time, bool, string) {
 	}
 }
 
-// numericLiteral is the shape pydantic will read as a timestamp: an optional
+// numericLiteral is the shape read as a timestamp: an optional
 // sign, digits, and at most one dot. No exponent ("1e12" is not a timestamp as
 // a *string*, though it is as a JSON number), no underscores, no whitespace,
 // no hex, no "inf" or "nan" -- each of those falls through to the ISO path and
@@ -191,15 +170,15 @@ func allDigits(text string) bool {
 }
 
 // fromNumber reads a whole JSON number as a timestamp. The text is parsed
-// rather than a float, because a JSON integer reaches this tier as text
-// (internal/pythonjson.RawInt) precisely so that no precision is lost.
+// rather than a float, because a JSON integer reaches the API as text
+// (internal/wirejson.RawInt) precisely so that no precision is lost.
 func fromNumber(text string) (time.Time, bool, string) {
 	digits, fraction, negative, ok := numericLiteral(text)
 	if !ok {
 		return time.Time{}, false, NotADateTime
 	}
-	// A whole number of 1e18 or more is not an integer pydantic will read as a
-	// timestamp, and it says so in different words from a range refusal:
+	// A whole number of 1e18 or more is not read as a timestamp, and the
+	// refusal says so in different words from a range refusal:
 	// 200000000000000000 is a date too late, 1000000000000000000 is not a
 	// datetime at all. Nineteen significant digits is exactly that boundary.
 	if len(strings.TrimLeft(digits, "0")) >= 19 {
@@ -210,8 +189,9 @@ func fromNumber(text string) (time.Time, bool, string) {
 
 // fromFloat reads a fractional JSON number.
 //
-// It goes through a float because that is what pydantic has by then, and the
-// precision already lost is part of the answer: 2874861264401073.121 arrives
+// It goes through a float because that is what a JSON number with a fraction
+// decodes to, and the precision already lost is part of the answer:
+// 2874861264401073.121 arrives
 // as a whole number of milliseconds and is refused, while the same digits as a
 // *string* keep their fraction.
 //
@@ -239,7 +219,7 @@ func fromDecimal(digits, fraction string, negative, fromText bool) (time.Time, b
 	for i := 0; i < len(digits); i++ {
 		whole = whole*10 + int64(digits[i]-'0')
 		if whole < 0 {
-			// Wider than an int64: past every range pydantic allows.
+			// Wider than an int64: past every range allowed.
 			return time.Time{}, false, rangeRefusal(negative, fromText)
 		}
 	}
@@ -273,14 +253,14 @@ func assemble(whole int64, fraction float64, negative, floorNegative, fromText b
 		nanos = (whole % 1000) * 1_000_000
 		step = 1_000_000
 	}
-	// The fraction in nanoseconds, rounded at microseconds as a Python
-	// datetime is.
+	// The fraction in nanoseconds, rounded at microseconds, the precision
+	// every stored timestamp has.
 	fractionNanos := int64(math.Round(fraction*float64(step)/1000)) * 1000
 
 	if negative {
 		seconds, nanos = -seconds, -nanos
 		if floorNegative && fractionNanos != 0 {
-			// pydantic floors the whole part and keeps the fraction positive.
+			// The whole part is floored and the fraction kept positive.
 			nanos += fractionNanos - step
 		} else {
 			nanos -= fractionNanos
@@ -301,8 +281,8 @@ func assemble(whole int64, fraction float64, negative, floorNegative, fromText b
 }
 
 // rangeRefusal is the range message, which carries "or date" when the value
-// came from a string: pydantic reaches it there through its fall-back to date
-// parsing, and words it accordingly.
+// came from a string: it is reached there through the fall-back to reading
+// a date, and worded accordingly.
 func rangeRefusal(negative, fromText bool) string {
 	switch {
 	case negative && fromText:

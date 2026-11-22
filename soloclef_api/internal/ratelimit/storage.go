@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// maxBackendChecks is SlowAPI's MAX_BACKEND_CHECKS.
+// maxBackendChecks is how far the back-off between probes of a dead shared
+// counter climbs (shouldCheckBackend).
 const maxBackendChecks = 5
 
 // Counter adds a request to a window and reports the count after it.
@@ -16,17 +17,17 @@ type Counter interface {
 	Hit(ctx context.Context, key string, window time.Duration, cost int64) (int64, error)
 }
 
-// SharedCounter is a counter both tiers use, which can therefore be found
+// SharedCounter is a counter every replica uses, which can therefore be found
 // unreachable and later found well again.
 type SharedCounter interface {
 	Counter
 	Reachable(ctx context.Context) error
 }
 
-// Storage is SlowAPI's pair of counters: the shared one, and the in-process one
-// it falls back to while the shared one cannot be reached. The fall back and the
-// recovery are mirrored because they decide whether a client's budget is one
-// budget or one per process, and that is the whole point of sharing the keys.
+// Storage is the pair of counters: the shared one, and the in-process one it
+// falls back to while the shared one cannot be reached. The fall back and the
+// recovery decide whether a client's budget is one budget or one per
+// process, and that is the whole point of sharing the keys.
 type Storage struct {
 	Shared   SharedCounter
 	Fallback Counter
@@ -79,9 +80,9 @@ func (s *Storage) revive() {
 	s.dead, s.backendChecks = false, 0
 }
 
-// shouldCheckBackend is SlowAPI's __should_check_backend: probe the shared
-// counter at most once every 2^n seconds, with n climbing to five and then
-// starting again, so a dead Redis is not hammered and a recovered one is noticed.
+// shouldCheckBackend probes the shared counter at most once every 2^n
+// seconds, with n climbing to five and then starting again, so a dead Valkey
+// is not hammered and a recovered one is noticed.
 func (s *Storage) shouldCheckBackend() bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()

@@ -9,10 +9,7 @@ import (
 // A video is a slide deck with narration (deckspec, narrated): the model
 // writes what each slide says and what is spoken over it, and this worker
 // draws, animates and voices it. The model writes no code, so there is
-// nothing to build, nothing to check for layout and nothing to repair: the
-// Remotion scenes it replaces were TSX a model wrote, built and rendered in
-// a sandbox, checked, and sent back for repair, at 80 to 170 seconds of
-// rendering a segment.
+// nothing to build, nothing to check for layout and nothing to repair.
 
 // The slides a video may have. Twenty slides of narration is past the
 // service's ten minutes at any pace a listener follows; two is the least

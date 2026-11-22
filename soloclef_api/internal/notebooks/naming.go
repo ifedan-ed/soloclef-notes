@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // `title_pending` tells the apps "this notebook's automatic name is seconds
@@ -47,10 +47,10 @@ func stillNaming(notebook Notebook, now time.Time) (candidate, bool) {
 	if notebook.TitleSource != "auto" {
 		return candidate{}, false
 	}
-	var state *pythonjson.Object
+	var state *wirejson.Object
 	if notebook.AutoTitle != nil {
-		if decoded, err := pythonjson.Decode(notebook.AutoTitle); err == nil {
-			state, _ = decoded.(*pythonjson.Object)
+		if decoded, err := wirejson.Decode(notebook.AutoTitle); err == nil {
+			state, _ = decoded.(*wirejson.Object)
 		}
 	}
 	if state == nil {
@@ -78,7 +78,7 @@ func stillNaming(notebook Notebook, now time.Time) (candidate, bool) {
 // runsOf is how many automatic names a notebook has had: a whole,
 // non-negative JSON number, and zero for anything else.
 func runsOf(value any) int64 {
-	raw, isWhole := value.(pythonjson.RawInt)
+	raw, isWhole := value.(wirejson.RawInt)
 	if !isWhole {
 		return 0
 	}

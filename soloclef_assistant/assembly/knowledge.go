@@ -9,9 +9,8 @@ import (
 )
 
 // KnowledgeBaseName is the specialist that changes the account's notes,
-// documents and folders, as the main agent calls it. It is the Python
-// chat's name for the same specialist, so a thread the Python tier began
-// reads the same.
+// documents and folders, as the main agent calls it. Saved threads name it
+// in their tool calls, so the name stays.
 const KnowledgeBaseName = "knowledge_base"
 
 // KnowledgeWriter is the specialist that changes the account's knowledge

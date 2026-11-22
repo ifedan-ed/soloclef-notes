@@ -202,7 +202,7 @@ type LockImportedRow struct {
 // The document an earlier import of this file made in this account (the
 // identity is unique per account, uq_documents_owner_identity), held for
 // the rest of the transaction. `stage` is 'downloading' while the document waits for
-// this tier to fetch its file, and `stale` says it has waited longer than
+// the API to fetch its file, and `stale` says it has waited longer than
 // the interval given: the process that owed the download is gone.
 func (q *Queries) LockImported(ctx context.Context, arg LockImportedParams) (LockImportedRow, error) {
 	row := q.db.QueryRow(ctx, lockImported, arg.StaleSeconds, arg.UserID, arg.Identity)

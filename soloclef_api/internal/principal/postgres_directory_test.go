@@ -31,12 +31,12 @@ func TestTheAPIAccessSwitchIsReadWithTheKey(t *testing.T) {
 	aliceKey, bobKey := TokenPrefix+"alice-key", TokenPrefix+"bob-key"
 	testpostgres.Exec(t, pool, `
 INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label) VALUES
- ('`+alice+`', '`+HashToken(aliceKey)+`', 'ss_pat_alic', 'Hers'),
- ('`+bob+`',   '`+HashToken(bobKey)+`',   'ss_pat_bob',  'His')`)
+ ('`+alice+`', '`+HashToken(aliceKey)+`', 'sc_pat_alic', 'Hers'),
+ ('`+bob+`',   '`+HashToken(bobKey)+`',   'sc_pat_bob',  'His')`)
 	resolver := Resolver{
 		SessionTokens:     SessionToken{Secret: testSecret},
 		Directory:         PostgresDirectory{Pool: pool, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
-		SessionCookieName: "surfsense_session",
+		SessionCookieName: "soloclef_session",
 		Now:               time.Now,
 	}
 	with := func(key string) (Principal, error) {

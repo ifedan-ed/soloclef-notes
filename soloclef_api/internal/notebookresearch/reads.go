@@ -47,8 +47,8 @@ const (
 // Reads fills imported documents with their text, in this process, a few
 // at a time.
 //
-// A read is a goroutine and not a queued job because the reading is this
-// tier's own (the page reader the chat uses, with its guard on where it may
+// A read is a goroutine and not a queued job because the reading is the
+// API's own (the page reader the chat uses, with its guard on where it may
 // connect), and a queue would only move the same call to another process.
 // What a queue would have given, surviving a restart, is covered another
 // way: Stop marks a cut read failed with a reason that says to import
@@ -72,6 +72,28 @@ type Reads struct {
 	slots   chan struct{}
 	running sync.WaitGroup
 	now     func() time.Time
+	// browser renders a page the crawler found drawn by script, on a
+	// deployment with the browser reader switched on (RenderWith); nil
+	// on one without, where such a page is reported as unread.
+	browser Browser
+}
+
+// RenderWith has a page the crawler found drawn by JavaScript read again
+// in the browser. It is one stated rule, not a fallback for failures: only
+// a page the crawler read as scripted with little or no text goes to the
+// browser; one that failed (not found, refused, too slow) does not. Called
+// once, before the first Start, by the process that has a browser.
+func (r *Reads) RenderWith(browser Browser) { r.browser = browser }
+
+// Renders reports whether userID's script-drawn pages are read in the
+// browser: there is one here and a Browserbase account for them. It is what
+// the research box is told reads a pasted page (sources), and the rule a
+// read follows (read).
+func (r *Reads) Renders(ctx context.Context, userID string) (bool, error) {
+	if r == nil || r.browser == nil {
+		return false, nil
+	}
+	return r.browser.Available(ctx, userID)
 }
 
 // NewReads builds the reader. concurrency is how many pages are read at
@@ -277,8 +299,27 @@ func (r *Reads) read(ctx context.Context, documentID int64, userID string, about
 		case page.PDF && storeErr != nil:
 			r.logger.WarnContext(ctx, "an imported PDF was not stored", "document_id", documentID, "error", storeErr.Error())
 		}
+		readFrom := "page"
+		renders := false
+		if page.Scripted && !page.PDF {
+			// A person without a Browserbase account (user mode) has such
+			// a page reported as unread, as on a deployment with none.
+			renders, _ = r.Renders(ctx, userID)
+		}
+		if renders {
+			// The rule RenderWith states. The browser's answer replaces
+			// the crawler's whatever it is: a page it could not render
+			// says why in its own words.
+			rendered, err := r.browser.Read(ctx, userID, []string{address})
+			switch {
+			case err != nil:
+				page = pagereader.Page{Asked: address, URL: address, Status: pagereader.Failed, Problem: "The page is drawn by JavaScript and the browser could not open it: " + err.Error()}
+			case len(rendered) == 1:
+				page, readFrom = rendered[0], "browser"
+			}
+		}
 		if page.Status == pagereader.Read && !page.PDF {
-			learned := map[string]any{"fetched": true, "read_from": "page", "read_url": page.URL}
+			learned := map[string]any{"fetched": true, "read_from": readFrom, "read_url": page.URL}
 			if len(page.Notes) > 0 {
 				// That the page was cut, or looks drawn by script.
 				learned["read_notes"] = page.Notes

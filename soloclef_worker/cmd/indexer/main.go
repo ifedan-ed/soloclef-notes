@@ -2,11 +2,10 @@
 // soloclef.index and, for each index_document message, makes one stored
 // document searchable (internal/indexing says how).
 //
-// It is a command of its own, beside cmd/worker, for two reasons. cmd/worker
-// runs Python task bodies and so lives in the 5 GB backend image; this runs
-// no Python and needs only its own binary and a tokenizer file. And this
-// links the chunker's cgo library, which cmd/worker must not: it is built
-// with CGO_ENABLED=0.
+// It is a command of its own, beside cmd/worker, because it links the
+// chunker's cgo library and needs the tokenizer file, and cmd/worker must
+// not: it is built with CGO_ENABLED=0 and ships with ffmpeg and resvg
+// instead. Each image carries only what its own work needs.
 //
 // Nothing is discovered and nothing is defaulted. The settings are listed in
 // internal/indexconfig, soloclef_ingest/parserconfig and internal/broker; a
@@ -39,6 +38,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/broker"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/chunking"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/embedding"
+	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/errorreporting"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/indexconfig"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/indexing"
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/indexstore"
@@ -57,8 +57,7 @@ import (
 const startupTimeout = 60 * time.Second
 
 // visionTimeout bounds one picture's description. A vision model answers
-// in seconds; two minutes is the Python tier's limit, and one silent that
-// long is not going to answer.
+// in seconds, and one silent for two minutes is not going to answer.
 const visionTimeout = 2 * time.Minute
 
 // ownModelConnectTimeout bounds the connect and TLS handshake to an owner's
@@ -66,8 +65,19 @@ const visionTimeout = 2 * time.Minute
 const ownModelConnectTimeout = 10 * time.Second
 
 func main() {
-	if err := run(); err != nil {
+	// The log first, so every line after it, the last one included, is a
+	// report while error reports are on (internal/errorreporting).
+	reporter, err := errorreporting.Start(os.Getenv, "SOLOCLEF_INDEX_", "indexer")
+	if err != nil {
 		slog.Error("the indexing worker stopped", "error", err)
+		os.Exit(1)
+	}
+	err = run()
+	if err != nil {
+		slog.Error("the indexing worker stopped", "error", err)
+	}
+	reporter.Flush()
+	if err != nil {
 		os.Exit(1)
 	}
 }
@@ -78,7 +88,7 @@ func run() error {
 
 	// The queue first: the cheapest thing to get wrong, and the most
 	// dangerous. This process acknowledges any message that is not
-	// index_document, so pointed at a Python queue it would empty it.
+	// index_document, so pointed at another queue it would empty it.
 	queue, err := broker.LoadConfig(os.Getenv)
 	if err != nil {
 		return err
@@ -122,10 +132,7 @@ func run() error {
 	// The database must be at the schema version this binary was built
 	// against, or the process stops here and says which way it differs. It
 	// never migrates: `migrate up` is a deployment's own step
-	// (soloclef_schema/schemaversion says why). This one check stands where
-	// two narrower ones were: that the parser columns exist, and that the
-	// Python tier's chunk outbox trigger is off. The migrations have the
-	// columns and no trigger, so a database at this version has both.
+	// (soloclef_schema/schemaversion says why).
 	if err := schemaversion.Check(starting, pool); err != nil {
 		return err
 	}

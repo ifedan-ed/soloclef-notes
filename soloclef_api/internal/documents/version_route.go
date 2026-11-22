@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // VersionRoute serves GET /documents/{document_id}/versions/{version_number}
@@ -28,10 +28,7 @@ func (r VersionRoute) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        VersionPath,
 		Summary:     "One version of a document",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/documents/{document_id}/versions/{version_number}, " +
-			"byte for byte.",
-		Tags: []string{"documents"},
+		Tags:        []string{"documents"},
 	}, func(ctx context.Context, _ *struct {
 		DocumentID    string `path:"document_id" doc:"The document's id"`
 		VersionNumber string `path:"version_number" doc:"The version's number"`
@@ -92,10 +89,10 @@ func (r VersionRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(buildVersion(*stored))
+	body, err := wirejson.Marshal(buildVersion(*stored))
 	if err != nil {
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

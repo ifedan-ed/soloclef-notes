@@ -502,8 +502,7 @@ func streamedFolder(folder string, count int, size int64) (io.Reader, string) {
 //
 // A hundred and twenty-eight times the bytes cost 8 KB more: the allocation
 // is the request's own (ten files' copy buffers and digests), not the
-// files'. The Python route held every file of the request in memory at
-// once and then wrote each to a temporary file.
+// files': no file is ever held in memory whole.
 func BenchmarkFolderUpload(b *testing.B) {
 	for _, kilobytes := range []int64{16, 2048} {
 		b.Run(fmt.Sprintf("10x%dKB", kilobytes), func(b *testing.B) {

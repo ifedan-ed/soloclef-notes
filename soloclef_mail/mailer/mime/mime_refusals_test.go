@@ -9,10 +9,9 @@ import (
 )
 
 func TestAHeaderCarryingALineEndingIsRefused(t *testing.T) {
-	// email.policy.default raises ValueError when such a header is set, so
-	// _build_mime raises and the message is dropped rather than sent. The
-	// subject of an automation result email is the automation's own name,
-	// which someone typed.
+	// The header is refused when it is set, so the message is dropped
+	// rather than sent. The subject of an automation result email is the
+	// automation's own name, which someone typed.
 	injected := "Reset\r\nBcc: someone@elsewhere.test"
 	cases := map[string]struct {
 		message mailer.Message
@@ -31,10 +30,10 @@ func TestAHeaderCarryingALineEndingIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheWireDataIsWhatSmtplibWouldHaveSent(t *testing.T) {
-	// smtplib dot-stuffs with _quote_periods and ends the data with CRLF "."
-	// CRLF. Go's textproto.DotWriter is what net/smtp uses for the same job,
-	// so the two are compared over every fixture: a missed dot is a truncated
+func TestTheWireDataIsTheReferenceData(t *testing.T) {
+	// DATA is dot-stuffed and ends with CRLF "." CRLF. Go's
+	// textproto.DotWriter is what net/smtp uses for the same job, so the
+	// two are compared over every fixture: a missed dot is a truncated
 	// email, and a doubled one is a line of body text that reads ".." to the
 	// recipient.
 	for _, f := range loadMIMEFixtures(t) {
@@ -57,7 +56,7 @@ func TestTheWireDataIsWhatSmtplibWouldHaveSent(t *testing.T) {
 				t.Fatalf("the dot writer produced nothing to compare: %q", got)
 			}
 			if got != f.Data {
-				t.Errorf("not the DATA Python sends\n%s", lineDiff(f.Data, got))
+				t.Errorf("not the reference DATA\n%s", lineDiff(f.Data, got))
 			}
 		})
 	}

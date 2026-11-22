@@ -1,8 +1,8 @@
 // Package process holds what every command of this module does the same way:
 // find the broker, name itself, and run its long-lived parts together. It
-// exists because there are two commands (cmd/worker, which runs Python task
-// bodies, and cmd/indexer, which indexes in Go) and neither may quietly
-// diverge from the other on which Redis it consumes from.
+// exists because there are two commands (cmd/worker, which runs the jobs,
+// and cmd/indexer, which indexes) and neither may quietly diverge from the
+// other on which Redis it consumes from.
 package process
 
 import (

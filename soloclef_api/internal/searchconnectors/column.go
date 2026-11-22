@@ -6,106 +6,88 @@ import (
 	"math"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// This file is what SQLAlchemy hands a route for a `json` column, and what
-// pydantic-core then writes for a value of any JSON type.
+// This file reads a `json` column into a value, and writes a value of any
+// JSON type into an answer.
 //
-// `search_source_connectors.config` is `json`, not `jsonb`. Postgres keeps the
-// text of a `json` value exactly as it was written, so everything the two
-// tiers could disagree about is still in it when it is read: the order of the
-// keys, a key written twice, `1.50`, an integer of any length -- and an escape
-// that names half of a surrogate pair, which `jsonb` would have refused and
-// `json` only checks the spelling of.
+// `search_source_connectors.config` is `jsonb`, but readColumn reads any JSON
+// text, so it settles the things a text can hold that a reader could get
+// wrong: a key written twice, `1.50`, an integer of any length, nesting past
+// any sane depth -- and an escape that names half of a surrogate pair. The
+// limits and refusals below are the API's rules; each is pinned by
+// testdata/connections_seed.sql, testdata/value_tables.json and the tests
+// over them.
 
-// errIntegerTooLong is json.loads refusing an integer of more than 4,300
-// digits ("Exceeds the limit (4300 digits) for integer string conversion").
-// SQLAlchemy calls json.loads as it fetches the row, so this fails the
-// *statement* that read it, whatever the route would have done with the row.
-var errIntegerTooLong = errors.New("searchconnectors: an integer in a json column is longer than Python reads")
+// errIntegerTooLong is a stored integer of more than maxIntegerDigits
+// digits. It fails the *statement* that read the row, whatever the route
+// would have done with it.
+var errIntegerTooLong = errors.New("searchconnectors: an integer in a json column is longer than the API reads")
 
-// errUnrenderable is pydantic-core refusing to write a str that holds a lone
-// surrogate. It is raised while FastAPI serialises what the route *returned*,
-// which is after the route's own `try` has ended -- so unlike every other
-// failure of these reads it is not the route's 500 but Starlette's, and
-// carries no CORS headers.
+// errUnrenderable is a text value holding a lone surrogate, which no answer
+// can carry. It is raised after the route's own work is done, as the answer
+// is written, so it is not the route's 500 but the one with no CORS headers.
 var errUnrenderable = errors.New("searchconnectors: a value holding a lone surrogate cannot be rendered")
 
-// maxIntegerDigits is sys.int_info.default_max_str_digits.
+// maxIntegerDigits is the longest stored integer read.
 const maxIntegerDigits = 4300
 
-// errTooDeepToLoad is json.loads raising RecursionError. Like the integer
-// above it is raised as the row is fetched, so it fails the statement.
-var errTooDeepToLoad = errors.New("searchconnectors: a json column is nested deeper than Python reads")
+// errTooDeepToLoad is a stored value nested deeper than maxLoadedDepth. Like
+// the integer above it fails the statement that read the row.
+var errTooDeepToLoad = errors.New("searchconnectors: a json column is nested deeper than the API reads")
 
-// maxLoadedDepth is how many containers, one inside the next, json.loads
-// reads before it raises -- the outermost counted.
+// maxLoadedDepth is how many containers, one inside the next, are read
+// before a row is refused -- the outermost counted.
 //
-// **This number is measured, not derived, and it is an accident of two
-// things.** CPython 3.12 allows 10,000 nested C calls, and the json scanner
-// spends one per container; SQLAlchemy calls json.loads from eight deep in
-// that budget. So 9,992 was read and 9,993 was not, four runs out of four.
-// Postgres itself stores a `json` value nested past 16,000, so the limit is
-// Python's and a row can be on either side of it -- by direct SQL only:
-// nothing in the app can write a value this deep, because json.dumps gives up
-// sooner (trust_route.go).
-//
-// It is a mirror of an accident and is not exact at its edge. The eight is
-// the depth of one call stack, measured through a recording harness run
-// against the Python version before it was retired; a server that drove it
-// from another event loop may stand a frame or two elsewhere, and the
-// neighbouring limit in trust_route.go was seen to move by one between two
-// Python processes. So the rows that hold this to Python's answers
-// (testdata/connections_seed.sql, 820 and 821) sit either side of it with
-// room to spare, and a config within a few containers of the number is the
-// one stored value for which this tier's answer is a best measurement rather
-// than the Python tier's own.
+// Nothing in the app writes a value this deep: the writes refuse far
+// shallower values sooner (trust_route.go). So only a row written by direct
+// SQL can be near the line. The rows that pin it (testdata/connections_seed.sql, 820 and 821)
+// sit either side of it with room to spare.
 const maxLoadedDepth = 9992
 
-// readColumn is json.loads of a column's text: nil, bool, string,
-// pythonjson.RawInt, float64, []any or *pythonjson.Object.
+// readColumn reads a column's text into nil, bool, string,
+// wirejson.RawInt, float64, []any or *wirejson.Object.
 //
-// pythonjson.Decode is that already, for everything but three things a
+// wirejson.Decode is that already, for everything but three things a
 // `json` column can hold, and each of them is a different status somewhere:
 //
-//   - An integer of more than 4,300 digits is a ValueError in Python, raised
-//     while the row is fetched.
+//   - An integer of more than maxIntegerDigits digits fails the read.
 //   - `-0` is the integer zero, and is written back as `0`.
-//   - An escape naming a lone surrogate (`"\ud800"`) is a str holding that
-//     surrogate. encoding/json quietly reads it as U+FFFD, which would turn
-//     Python's 500 into a 200 with a replacement character in it. Here the
-//     surrogate survives the decoding (carryLoneSurrogates) and is held in
-//     the string as the three bytes it would be if UTF-8 encoded surrogates
-//     -- which is not valid UTF-8, so nothing else in a decoded value can be
-//     mistaken for one, and every place a Python str behaves differently for
-//     holding a surrogate can ask (surrogates.go).
+//   - An escape naming a lone surrogate (`"\ud800"`) is a string holding that
+//     surrogate. encoding/json quietly reads it as U+FFFD, which would answer
+//     a 200 with a replacement character in it where the row cannot be
+//     answered at all. Here the surrogate survives the decoding
+//     (carryLoneSurrogates) and is held in the string as the three bytes it
+//     would be if UTF-8 encoded surrogates -- which is not valid UTF-8, so
+//     nothing else in a decoded value can be mistaken for one, and every
+//     place that treats such a string differently can ask (surrogates.go).
 func readColumn(raw []byte) (any, error) {
 	text, carried := carryLoneSurrogates(raw)
-	value, err := pythonjson.Decode(text)
+	value, err := wirejson.Decode(text)
 	if err != nil {
 		return nil, err
 	}
-	return asPythonLoads(value, carried, 1)
+	return asLoaded(value, carried, 1)
 }
 
-// asPythonLoads applies the rules above to a decoded value. `level` is how
+// asLoaded applies the rules above to a decoded value. `level` is how
 // many containers deep a container met here would be.
-func asPythonLoads(value any, carried bool, level int) (any, error) {
+func asLoaded(value any, carried bool, level int) (any, error) {
 	switch value.(type) {
-	case []any, *pythonjson.Object:
+	case []any, *wirejson.Object:
 		if level > maxLoadedDepth {
 			return nil, errTooDeepToLoad
 		}
 	}
 	switch held := value.(type) {
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		digits := strings.TrimPrefix(string(held), "-")
 		if len(digits) > maxIntegerDigits {
 			return nil, errIntegerTooLong
 		}
 		if held == "-0" {
-			return pythonjson.RawInt("0"), nil
+			return wirejson.RawInt("0"), nil
 		}
 		return held, nil
 	case string:
@@ -115,21 +97,21 @@ func asPythonLoads(value any, carried bool, level int) (any, error) {
 		return held, nil
 	case []any:
 		for index, item := range held {
-			read, err := asPythonLoads(item, carried, level+1)
+			read, err := asLoaded(item, carried, level+1)
 			if err != nil {
 				return nil, err
 			}
 			held[index] = read
 		}
 		return held, nil
-	case *pythonjson.Object:
+	case *wirejson.Object:
 		// Rebuilt rather than edited, because a key can carry a surrogate
 		// too. The carrying is one-to-one, so two keys that differed before
 		// it differ after it and none is lost.
-		read := pythonjson.NewObject()
+		read := wirejson.NewObject()
 		for _, key := range held.Keys() {
 			item, _ := held.Get(key)
-			converted, err := asPythonLoads(item, carried, level+1)
+			converted, err := asLoaded(item, carried, level+1)
 			if err != nil {
 				return nil, err
 			}
@@ -163,9 +145,8 @@ const (
 // surrogate, and says whether the text went through the rewriting at all.
 //
 // A surrogate is paired exactly when a high one is followed at once by the
-// escape of a low one, which is json.loads' rule: a high surrogate, the same
-// high surrogate again and then a low one is a lone high surrogate followed
-// by a pair.
+// escape of a low one: a high surrogate, the same high surrogate again and
+// then a low one is a lone high surrogate followed by a pair.
 func carryLoneSurrogates(raw []byte) ([]byte, bool) {
 	if !bytes.Contains(raw, []byte(`\ud`)) && !bytes.Contains(raw, []byte(`\uD`)) {
 		// The common case, and the cheap one: no escape names a surrogate of
@@ -247,7 +228,7 @@ func escapedUnit(text []byte) (rune, bool) {
 	return unit, true
 }
 
-// uncarry is the other half: a decoded string back to what Python holds.
+// uncarry is the other half: a decoded string back to the text it holds.
 func uncarry(text string) string {
 	if !strings.ContainsRune(text, carryEscape) {
 		return text
@@ -271,33 +252,30 @@ func uncarry(text string) string {
 	return out.String()
 }
 
-// errTooDeep is pydantic-core's recursion guard. Serialising a value typed
-// `Any` is a walk of the value, and the walk gives up 255 levels down --
-// counted from the values of the outermost mapping, and counting a scalar as
-// a level like any other. A `json` column holds deeper values than that
-// without complaint. It is refused in the same place and so in the same way
-// as a lone surrogate: after the route has returned.
-var errTooDeep = errors.New("searchconnectors: a value is nested deeper than pydantic serialises")
+// errTooDeep is a value nested deeper than maxSerialisedDepth, counted from
+// the values of the outermost mapping and counting a scalar as a level like
+// any other. A `json` column holds deeper values than that without
+// complaint. It is refused in the same place and so in the same way as a
+// lone surrogate: as the answer is written.
+var errTooDeep = errors.New("searchconnectors: a value is nested deeper than an answer carries")
 
-// maxSerialisedDepth is that guard's limit.
+// maxSerialisedDepth is the deepest value an answer carries.
 const maxSerialisedDepth = 255
 
-// asPydanticWrites turns a value into what pydantic-core serialises for a
-// value typed `Any`, ready for pythonjson.Marshal. `level` is how deep the
-// value is: 1 for a value of the outermost mapping.
+// asAnswered turns a stored value into what an answer carries, ready for
+// wirejson.Marshal. `level` is how deep the value is: 1 for a value of the
+// outermost mapping.
 //
-// Four things differ from what Starlette's json.dumps would write, and a
-// route with a response_model is written by pydantic:
+// Four things differ from wirejson.Marshal of the stored value as it is:
 //
-//   - a float is written by ryu (`1e16`, `0.00001`), as
-//     pythonjson.PydanticFloat does;
-//   - a float that is not finite -- json.loads' answer for `1e400` -- is
-//     written as `null` (pydantic's ser_json_inf_nan default), where
-//     json.dumps with allow_nan=False would have raised;
-//   - a str holding a lone surrogate is refused, whether it is a value or the
-//     key of an object (errUnrenderable);
-//   - a value more than 255 levels down is refused (errTooDeep).
-func asPydanticWrites(value any, level int) (any, error) {
+//   - a float is written in the answered form (`1e16`, `0.00001`), as
+//     wirejson.DecimalFloat does;
+//   - a float that is not finite -- what `1e400` decodes to -- is written as
+//     `null`;
+//   - a string holding a lone surrogate is refused, whether it is a value or
+//     the key of an object (errUnrenderable);
+//   - a value more than maxSerialisedDepth levels down is refused (errTooDeep).
+func asAnswered(value any, level int) (any, error) {
 	if level > maxSerialisedDepth {
 		return nil, errTooDeep
 	}
@@ -306,7 +284,7 @@ func asPydanticWrites(value any, level int) (any, error) {
 		if math.IsInf(held, 0) || math.IsNaN(held) {
 			return nil, nil
 		}
-		return pythonjson.PydanticFloat(held), nil
+		return wirejson.DecimalFloat(held), nil
 	case string:
 		if hasLoneSurrogate(held) {
 			return nil, errUnrenderable
@@ -315,21 +293,21 @@ func asPydanticWrites(value any, level int) (any, error) {
 	case []any:
 		written := make([]any, 0, len(held))
 		for _, item := range held {
-			rendered, err := asPydanticWrites(item, level+1)
+			rendered, err := asAnswered(item, level+1)
 			if err != nil {
 				return nil, err
 			}
 			written = append(written, rendered)
 		}
 		return written, nil
-	case *pythonjson.Object:
-		written := pythonjson.NewObject()
+	case *wirejson.Object:
+		written := wirejson.NewObject()
 		for _, key := range held.Keys() {
 			if hasLoneSurrogate(key) {
 				return nil, errUnrenderable
 			}
 			item, _ := held.Get(key)
-			rendered, err := asPydanticWrites(item, level+1)
+			rendered, err := asAnswered(item, level+1)
 			if err != nil {
 				return nil, err
 			}
@@ -340,34 +318,28 @@ func asPydanticWrites(value any, level int) (any, error) {
 	return value, nil
 }
 
-// writeMapping is a field typed `dict[str, Any]` as pydantic-core serialises
-// it: the JSON text of the object.
+// writeMapping is a mapping field of an answer: the JSON text of the object.
 //
-// The outermost keys are written as they are. pydantic has a rule of its own
-// for an outermost key holding a lone surrogate -- it is declared `str` and
-// goes through a lossy conversion, where every level below is `Any` and
-// refuses it -- and this function used to mirror that. It no longer can be
-// reached: the only mappings written here are a connection's public config,
-// whose outermost keys are names from public_config.go, and an MCP server's
-// three fields. A key holding a surrogate is never one of those, so there is
-// no recorded answer left to hold such a mirror to, and it was removed
-// rather than kept unproved.
-func writeMapping(mapping *pythonjson.Object) ([]byte, error) {
+// The outermost keys are written as they are: the only mappings written here
+// are a connection's public config, whose outermost keys are names from
+// public_config.go, and an MCP server's three fields, so no outermost key
+// can hold a surrogate.
+func writeMapping(mapping *wirejson.Object) ([]byte, error) {
 	out := []byte{'{'}
 	for index, key := range mapping.Keys() {
 		if index > 0 {
 			out = append(out, ',')
 		}
-		name, err := pythonjson.Marshal(key)
+		name, err := wirejson.Marshal(key)
 		if err != nil {
 			return nil, err
 		}
 		item, _ := mapping.Get(key)
-		written, err := asPydanticWrites(item, 1)
+		written, err := asAnswered(item, 1)
 		if err != nil {
 			return nil, err
 		}
-		value, err := pythonjson.Marshal(written)
+		value, err := wirejson.Marshal(written)
 		if err != nil {
 			return nil, err
 		}
@@ -398,7 +370,7 @@ func (f *fields) raw(name string, value []byte) {
 }
 
 func (f *fields) set(name string, value any) error {
-	rendered, err := pythonjson.Marshal(value)
+	rendered, err := wirejson.Marshal(value)
 	if err != nil {
 		return err
 	}

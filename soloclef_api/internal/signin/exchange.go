@@ -78,7 +78,7 @@ func (r Routes) mount(api huma.API, method, path, id, summary string, serve http
 // Mount registers one route as an ordinary http handler. The sign-in routes
 // read a form or a small JSON body, cookies and headers, and write cookies
 // and redirects: they are written against net/http, and Huma is only the
-// router they share with the rest of the tier. Exported for
+// router they share with the rest of the API. Exported for
 // internal/oidcsignin, whose two routes are of the same kind.
 func Mount(api huma.API, method, path, id, summary string, serve http.HandlerFunc) {
 	huma.Register(api, huma.Operation{
@@ -134,13 +134,13 @@ func send(response http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(response).Encode(value)
 }
 
-// refuse answers the tier's error envelope.
+// refuse answers the API's error envelope.
 func (r Routes) refuse(response http.ResponseWriter, request *http.Request, status int, message string) {
 	response.Header().Set("Cache-Control", "no-store")
 	r.Errors.Write(response, status, message, requestcontext.IDFrom(request))
 }
 
-// fail logs the cause and answers the tier's 500. A cancelled request is not
+// fail logs the cause and answers the API's 500. A cancelled request is not
 // a fault and is not logged as one.
 func (r Routes) fail(response http.ResponseWriter, request *http.Request, reason string, cause error) {
 	if !errors.Is(cause, context.Canceled) {

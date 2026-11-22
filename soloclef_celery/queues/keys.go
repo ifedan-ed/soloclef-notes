@@ -1,10 +1,10 @@
-// Package queues names the Redis keys kombu's Redis transport holds a Celery
-// queue's work in.
+// Package queues names the Valkey keys a queue's work is held in, laid out as
+// kombu's Redis transport lays them out.
 //
-// One queue is not one list: kombu splits it by priority step, and the keys
-// are what a producer writes and a consumer reads. Both Go tiers need them —
-// the worker to take work off, the API tier to put work on — which is why they
-// are here rather than in either one.
+// One queue is not one list: it is split by priority step, and the keys are
+// what a producer writes and a consumer reads. The worker takes work off and
+// the API and the worker both put work on, which is why they are here rather
+// than in either one.
 package queues
 
 import (
@@ -58,7 +58,7 @@ func priorityStep(priority int) int {
 	// sort.SearchInts is bisect_left; kombu uses bisect_right, hence +1.
 	at := sort.SearchInts(Priorities, priority+1) - 1
 	if at < 0 {
-		// Python's steps[-1]: a negative priority is the lowest priority.
+		// kombu's steps[-1]: a negative priority is the lowest priority.
 		return Priorities[len(Priorities)-1]
 	}
 	return Priorities[at]

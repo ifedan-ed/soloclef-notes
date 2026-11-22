@@ -1,6 +1,5 @@
-// Package requestcontext gives every request an id and one access line, as the
-// Python tier's RequestContextMiddleware does, so a request served by Go can be
-// followed through the same logs and the same X-Request-ID header.
+// Package requestcontext gives every request an id and one access line, so a
+// request can be followed through the logs by its X-Request-ID header.
 package requestcontext
 
 import (

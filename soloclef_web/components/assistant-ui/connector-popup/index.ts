@@ -23,5 +23,3 @@ export {
 } from "./constants/connector-popup.schemas";
 // Hooks
 export { useConnectorDialog } from "./hooks/use-connector-dialog";
-export { ActiveConnectorsTab } from "./tabs/active-connectors-tab";
-export { AllConnectorsTab } from "./tabs/all-connectors-tab";

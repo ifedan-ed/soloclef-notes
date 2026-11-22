@@ -92,6 +92,13 @@ export const cacheKeys = {
 		all: () => ["connectors", "list"] as const,
 		withQueryParams: (queries: GetConnectorsRequest["queryParams"]) =>
 			["connectors", ...stableEntries(queries)] as const,
+		// Mailboxes sit under the list's key, so a connectors change from
+		// another tab (the live-changes stream invalidates the list) re-reads
+		// them too: a test elsewhere updates the last-test line here.
+		mail: {
+			jmap: () => ["connectors", "list", "mail", "jmap"] as const,
+			imap: () => ["connectors", "list", "mail", "imap"] as const,
+		},
 		byId: (connectorId: string) => ["connector", connectorId] as const,
 		index: () => ["connector", "index"] as const,
 		googleDrive: {

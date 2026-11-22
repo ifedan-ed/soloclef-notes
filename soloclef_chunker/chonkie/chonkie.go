@@ -11,19 +11,18 @@
 // right on ninety-nine documents and wrong on the hundredth is worse than
 // none, because the hundredth is silently misindexed and nothing says so.
 //
-// So this calls the same code the Python side runs: the `chunk` crate at the
-// exact version the installed chonkie-core wraps, and the `tokenizers`
-// library, reading the same tokenizer.json the backend image bakes.
-// Agreement is a property of the build rather than something to test and hope
-// for. What it costs is the module's "no dependencies, pure Go" property,
-// which was a real one: a cgo build needs a C toolchain and the static library
+// So this calls chonkie's own code: the `chunk` crate at the exact version
+// chonkie-core 0.9.2 wraps, and HuggingFace's `tokenizers` library, reading
+// the tokenizer.json the indexer image bakes. Agreement with the stored cuts
+// is a property of the build rather than something to test and hope for. What
+// it costs is that a build needs cgo, a C toolchain and the static library
 // built beside it (see rust/README.md). That trade was Daniel's call on
-// 2026-11-10; the alternative on offer was a hand-written Unigram
-// implementation whose correctness could only ever be sampled.
+// 2026-11-10; the alternative was a hand-written Unigram implementation whose
+// correctness could only ever be sampled.
 //
-// Measured before it was written: on a 246,503-character document from the
-// live corpus, the token count (61,659), all 121 decoded 512-token pieces and
-// all 137 merge_splits outputs were byte-for-byte identical to Python's.
+// Measured on a 246,503-character document from the live corpus: the token
+// count (61,659) and all 137 merge_splits outputs were byte-for-byte the ones
+// chonkie produces.
 package chonkie
 
 /*
@@ -38,8 +37,6 @@ void   sc_tokenizer_close(void *handle);
 void   sc_string_free(char *s);
 void   sc_buffer_free(unsigned char *ptr, size_t len);
 ssize_t sc_count(void *handle, const unsigned char *text, size_t len, char **err);
-unsigned char *sc_split_tokens(void *handle, const unsigned char *text, size_t len,
-                               size_t size, size_t *out_len, char **err);
 unsigned char *sc_merge_splits(const unsigned char *splits, size_t splits_len,
                                const size_t *counts, size_t counts_len, size_t size,
                                size_t *out_len, size_t **out_counts,
@@ -70,8 +67,9 @@ import (
 
 // CoreVersion is the chonkie-core version this binary was built against.
 //
-// Compare it with `pip show chonkie-core` in the backend image: the two must
-// be the same, because a different core may merge in a different place.
+// It is pinned (rust/Cargo.toml) because a different core may merge in a
+// different place, which would move the boundaries of every chunk cut after
+// the change.
 func CoreVersion() string {
 	return C.GoString(C.sc_core_version())
 }
@@ -89,8 +87,8 @@ type Tokenizer struct {
 
 // Open loads tokenizer.json from path.
 //
-// path is the file itself, not the directory holding it: the backend bakes it
-// at /app/tokenizer/tokenizer.json, named by EMBEDDING_TOKENIZER.
+// path is the file itself, not the directory holding it: the indexer image
+// bakes it at /opt/tokenizers/bge-m3/tokenizer.json.
 func Open(path string) (*Tokenizer, error) {
 	cPath := C.CString(path)
 	defer C.free(unsafe.Pointer(cPath))
@@ -143,42 +141,11 @@ func (t *Tokenizer) Count(text string) (int, error) {
 	return int(n), nil
 }
 
-// SplitTokens is chonkie's last recursion level as chonkie writes it: encode
-// text, cut the token sequence into runs of size, and decode each run back to
-// text.
-//
-// Prefer SplitTokensVerbatim. This one is kept to reproduce chonkie exactly,
-// for comparing against the Python side, and it loses text while doing it: a
-// decode of BGE-M3 ids is not the bytes that produced them. SentencePiece has
-// no newline token and carries a leading space as a mark on the piece, so
-// every newline comes back as a space and a space on a piece boundary
-// disappears. A piece from here is therefore not necessarily a substring of
-// text -- see TestSplitTokensDoesNotRoundTrip.
-func (t *Tokenizer) SplitTokens(text string, size int) ([]string, error) {
-	if size < 1 {
-		return nil, fmt.Errorf("chonkie: chunk size must be at least 1, got %d", size)
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	if t.closed {
-		return nil, errClosed
-	}
-	ptr, length := bytesOf(text)
-	var outLen C.size_t
-	var cErr *C.char
-	buf := C.sc_split_tokens(t.handle, ptr, length, C.size_t(size), &outLen, &cErr)
-	if buf == nil {
-		return nil, takeErr(cErr, "splitting by tokens failed without saying why")
-	}
-	defer C.sc_buffer_free(buf, outLen)
-	return unpack(buf, outLen)
-}
-
 // SplitOffsets is where to cut text so each piece holds at most size tokens,
 // as byte offsets into text itself.
 //
-// It is SplitTokens without the decode, and it is the one to use. The decode
-// loses text: see SplitTokensVerbatim.
+// It is chonkie's last level without the decode, which loses text: see
+// SplitTokensVerbatim.
 //
 // The result is the cut points, not the pieces. It starts at 0 and ends at
 // len(text), so it holds one more entry than there are pieces, and an empty
@@ -227,8 +194,11 @@ func (t *Tokenizer) SplitOffsets(text string, size int) ([]int, error) {
 // SplitTokensVerbatim cuts text into runs of at most size tokens, as slices of
 // text itself.
 //
-// This is what the last recursion level should do, and what SplitTokens does
-// not. Every piece is a substring of text, and joining the pieces gives text
+// This is the last recursion level. chonkie's own version decodes each run of
+// ids back to text, and a decode of BGE-M3 ids is not the bytes that produced
+// them: SentencePiece has no newline token and carries a leading space as a
+// mark on the piece, so every newline comes back as a space and a space on a
+// piece boundary disappears. Here every piece is a substring of text, and joining the pieces gives text
 // back byte for byte -- so a chunk can always be found in the document it came
 // from again, which is what citation line numbers depend on.
 //

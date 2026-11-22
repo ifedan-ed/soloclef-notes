@@ -50,10 +50,10 @@ func newHarness(t *testing.T) (*harness, func(sql string, args ...any) int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Alice's hash is the one the Python tier made (passwords_test.go).
+	// Alice's hash is the reference hash made elsewhere (passwords_test.go).
 	if _, err := pool.Exec(context.Background(),
 		`UPDATE "user" SET hashed_password = CASE id WHEN $1::uuid THEN $2 ELSE $3 END`,
-		testpostgres.Alice, pythonHash, bobHash); err != nil {
+		testpostgres.Alice, referenceHash, bobHash); err != nil {
 		t.Fatal(err)
 	}
 	// The clock starts at the real time: the gate checks a minted token's expiry against the wall
@@ -197,7 +197,7 @@ func TestEveryRefusedSignInIsTheSameAnswer(t *testing.T) {
 	h, count := newHarness(t)
 	h.exec(`INSERT INTO "user" (id, email, hashed_password, is_active) VALUES
  ('33333333-3333-4333-8333-333333333333', 'gone@example.test', $1, false),
- ('44444444-4444-4444-8444-444444444444', 'sso@example.test', NULL, true)`, pythonHash)
+ ('44444444-4444-4444-8444-444444444444', 'sso@example.test', NULL, true)`, referenceHash)
 	for _, c := range []struct{ name, address, password string }{
 		{"a wrong password", "alice@example.test", "wrong"},
 		{"another account's password", "alice@example.test", bobPassword},
@@ -362,7 +362,7 @@ func TestTheSessionReadSaysWhenTheCallersAccessTokenExpires(t *testing.T) {
 	if want := `"access_expires_at":` + jsonNumber(pair.AccessExpiresAt); session.Code != http.StatusOK || !strings.Contains(session.Body.String(), want) {
 		t.Errorf("a session answered %d %s", session.Code, session.Body)
 	}
-	key := ask(principal.Principal{UserID: testpostgres.Alice, Method: principal.MethodPersonalAccessToken}, "ss_pat_x")
+	key := ask(principal.Principal{UserID: testpostgres.Alice, Method: principal.MethodPersonalAccessToken}, "sc_pat_x")
 	if key.Code != http.StatusOK || !strings.Contains(key.Body.String(), `"access_expires_at":null`) {
 		t.Errorf("an API key answered %d %s", key.Code, key.Body)
 	}

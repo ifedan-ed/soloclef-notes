@@ -4,7 +4,6 @@ import type {
 } from "@/atoms/chat/mentioned-documents.atom";
 import type { RetrievalScope } from "@/contracts/types/retrieval-scope.types";
 import type { HitlResponse } from "@/features/chat-messages/hitl";
-import type { PreferredToolRequestFields } from "@/features/composer-tools/preferred-tool-request";
 import type { NewChatUserImagePayload } from "@/lib/chat/user-turn-api-parts";
 
 /**
@@ -32,7 +31,7 @@ function orAbsent<T>(items: readonly T[]): readonly T[] | undefined {
 export interface NewChatBodyInput {
 	threadId: number;
 	userQuery: string;
-	turnToolFields: PreferredToolRequestFields;
+	retrievalScope: RetrievalScope;
 	messageHistory: ReadonlyArray<{ role: string; content: string }>;
 	mentionPayload: MentionedPayload;
 	/** Every mention of the turn, de-duplicated, as the chips show them. */
@@ -49,8 +48,7 @@ export function newChatRequestBody(input: NewChatBodyInput): Record<string, unkn
 	return {
 		chat_id: input.threadId,
 		user_query: input.userQuery.trim(),
-		retrieval_scope: input.turnToolFields.retrieval_scope,
-		preferred_tool: input.turnToolFields.preferred_tool,
+		retrieval_scope: input.retrievalScope,
 		messages: input.messageHistory,
 		mentioned_document_ids: orAbsent(mentionPayload.document_ids),
 		mentioned_folder_ids: orAbsent(mentionPayload.folder_ids),
@@ -60,6 +58,9 @@ export function newChatRequestBody(input: NewChatBodyInput): Record<string, unkn
 			mentionPayload.connector_ids.length > 0 ? mentionPayload.connectors : undefined,
 		mentioned_thread_ids: orAbsent(mentionPayload.thread_ids),
 		mentioned_documents: orAbsent(input.mentionedDocuments),
+		// The tools the person switched off in the composer's tools menu: the
+		// one tools choice, kept across messages. The assistant decides which
+		// of the rest a question needs; no message picks one.
 		disabled_tools: orAbsent(input.disabledTools),
 		// Where the person is, for a schedule the chat drafts (left out when unknown).
 		time_zone: input.timeZone,

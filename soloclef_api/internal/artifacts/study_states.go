@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // This file is what flashcard state and quiz state have in common: where on
@@ -46,7 +46,7 @@ const (
 // out by the next person who studies.
 func readStates[State any](raw []byte, read func(value any) (State, bool)) map[string]State {
 	states := map[string]State{}
-	stored, isObject := decodeColumn(raw).(*pythonjson.Object)
+	stored, isObject := decodeColumn(raw).(*wirejson.Object)
 	if !isObject {
 		return states
 	}
@@ -68,7 +68,7 @@ func readStates[State any](raw []byte, read func(value any) (State, bool)) map[s
 // keys itself, so this changes nothing in the row; it makes the bytes this
 // function returns the same for the same states, which is what lets a test
 // compare them.
-func writeStates[State any](states map[string]State, render func(State) *pythonjson.Object) ([]byte, error) {
+func writeStates[State any](states map[string]State, render func(State) *wirejson.Object) ([]byte, error) {
 	if len(states) == 0 {
 		return nil, nil
 	}
@@ -77,11 +77,11 @@ func writeStates[State any](states map[string]State, render func(State) *pythonj
 		users = append(users, userID)
 	}
 	sort.Strings(users)
-	object := pythonjson.NewObject()
+	object := wirejson.NewObject()
 	for _, userID := range users {
 		object.Set(userID, render(states[userID]))
 	}
-	return pythonjson.Marshal(object)
+	return wirejson.Marshal(object)
 }
 
 // canonicalUUID says the text is a UUID exactly as this application writes
@@ -127,7 +127,7 @@ func smallInteger(value any, limit int) (int, bool) {
 
 // storedGeneration reads a state's generation and says whether it is the
 // artifact's current one.
-func storedGeneration(state *pythonjson.Object, current int64) bool {
+func storedGeneration(state *wirejson.Object, current int64) bool {
 	digits, isInteger := integer(state.GetOrNil("generation"))
 	if !isInteger {
 		return false
@@ -187,13 +187,13 @@ func numberList(numbers []int) []any {
 // byIndex renders a sparse index-to-value map as the JSON object the web app
 // reads -- `{"0": "good", "3": "again"}` -- with the indices in numeric
 // order. (Sorting the keys as text would put "10" before "2".)
-func byIndex[Value any](values map[int]Value) *pythonjson.Object {
+func byIndex[Value any](values map[int]Value) *wirejson.Object {
 	keys := make([]int, 0, len(values))
 	for index := range values {
 		keys = append(keys, index)
 	}
 	sort.Ints(keys)
-	object := pythonjson.NewObject()
+	object := wirejson.NewObject()
 	for _, index := range keys {
 		object.Set(strconv.Itoa(index), values[index])
 	}

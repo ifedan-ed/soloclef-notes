@@ -63,7 +63,7 @@ import (
 const (
 	// copyChunk is how much of a stream is read and written under one
 	// deadline when the bytes pass through this process. It is io.Copy's own
-	// buffer size, so the copy is no slower than the one it replaces.
+	// buffer size, so the copy is no slower than a plain io.Copy.
 	copyChunk = 32 << 10
 	// sendfileChunk is how much of a file one sendfile call is asked to send
 	// under one deadline. It sets the slowest client that still counts as

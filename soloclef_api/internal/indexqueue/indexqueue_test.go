@@ -41,7 +41,7 @@ func (p producer) Enqueue(ctx context.Context, message produce.Message) (string,
 // The job must arrive where the indexing worker listens, in the shape its
 // reader takes: one positional argument, the document's id. This goes
 // through the real encoder and the real decoder (soloclef_celery), which
-// are the two ends the worker and this tier share.
+// are the two ends the worker and the API share.
 func TestTheJobIsTheOneTheIndexingWorkerReads(t *testing.T) {
 	broker := &list{}
 	queue := producer{real: produce.Producer{
@@ -56,7 +56,7 @@ func TestTheJobIsTheOneTheIndexingWorkerReads(t *testing.T) {
 	}
 
 	// On the indexing queue's list and on no other: the default queue is
-	// consumed by Python workers, which have no such task.
+	// the worker's, which has no such task.
 	key := queues.Key(Queue, 0)
 	if len(broker.pushed) != 1 || len(broker.pushed[key]) != 1 {
 		t.Fatalf("pushed to %v, want one message on %q", keys(broker.pushed), key)

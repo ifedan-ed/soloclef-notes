@@ -49,7 +49,7 @@ func (s Store) Context(ctx context.Context, turn Turn) (TurnContext, error) {
 	if row.NotebookLength != nil {
 		notebook.Length = *row.NotebookLength
 	}
-	// The line every tier draws the same way (notebookscope): which of
+	// The line every process draws the same way (notebookscope): which of
 	// the account's documents this notebook's enabled sources reach.
 	sources, err := notebookscope.Read(ctx, s.Pool, turn.UserID, notebook.ID)
 	if err != nil {

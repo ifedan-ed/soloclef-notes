@@ -23,8 +23,8 @@ var (
 )
 
 // thinPage is the length of text under which a page with scripts is
-// flagged as probably drawn by JavaScript. It is the figure the Python
-// reader used to decide a page was an empty shell.
+// flagged as probably drawn by JavaScript: below it, a page is an empty
+// shell waiting for its script.
 const thinPage = 200
 
 // maxTitle is the longest title shown, in characters. A title is a line; a
@@ -179,6 +179,7 @@ func (r *Reader) page(ctx context.Context, raw string, onPDF pdfHandler) Page {
 		page.Status = Empty
 		page.Problem = "The page was fetched and has no readable text."
 		if scripts {
+			page.Scripted = true
 			page.Problem = "The page was fetched and has no text of its own: it is drawn by JavaScript, which this tool does not run."
 		}
 		return page
@@ -187,6 +188,7 @@ func (r *Reader) page(ctx context.Context, raw string, onPDF pdfHandler) Page {
 		page.Notes = append(page.Notes, fmt.Sprintf("Cut: the page is larger than %d bytes and only its first %d bytes were read.", r.settings.MaxBytes, r.settings.MaxBytes))
 	}
 	if scripts && utf8.RuneCountInString(page.Text) < thinPage {
+		page.Scripted = true
 		page.Notes = append(page.Notes, "The page has very little text of its own and may be drawn by JavaScript, which this tool does not run. What is below may not be all a browser shows.")
 	}
 	return page

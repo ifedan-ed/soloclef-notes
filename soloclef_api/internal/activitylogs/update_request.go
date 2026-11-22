@@ -26,7 +26,7 @@ func (c Changes) Mentions() bool {
 		c.Source.Present || c.Metadata.Present
 }
 
-// ReadChanges validates the body as LogUpdate (app/schemas/logs.py).
+// ReadChanges validates the body of a log update.
 func ReadChanges(contentType string, body []byte) (Changes, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(contentType, body)
 	if err != nil {

@@ -29,8 +29,7 @@ type Entry struct {
 // logAbsent is the 404 all three single-log routes share.
 const logAbsent = "Log not found"
 
-// The enum members, in the order app.db declares them, which is the order
-// pydantic names them in its refusal.
+// The enum members, in the order a refusal names them.
 var (
 	levels   = []string{"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 	statuses = []string{"IN_PROGRESS", "SUCCESS", "FAILED"}

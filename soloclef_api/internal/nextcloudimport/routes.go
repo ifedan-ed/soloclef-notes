@@ -101,7 +101,7 @@ func (a *asking) refuse(refused *refusal) {
 		a.routes.Errors.Write(a.response, refused.status, refused.message, a.requestID)
 		return
 	}
-	// The tier's envelope with the route's own code in place of the
+	// The API's envelope with the route's own code in place of the
 	// status's, which is where the web reads a code from.
 	now := time.Now
 	if a.routes.Errors.Now != nil {
@@ -163,7 +163,7 @@ func (a *asking) number(name, absent string) (int64, bool) {
 	return id, true
 }
 
-// caller is who is asking. The routes are behind the tier's gate, so there
+// caller is who is asking. The routes are behind the API's gate, so there
 // is always one; a 500 if the wiring is ever wrong.
 func (a *asking) caller() (principal.Principal, bool) {
 	caller, signedIn := principal.FromContext(a.ctx.Context())

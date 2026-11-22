@@ -7,8 +7,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/rendering"
 )
 
-// Counted in characters, not bytes: the Python original measures Python string
-// length, so a byte count would cut a different place in any non-ASCII text.
+// Counted in characters, not bytes: a byte count would cut a different place in
+// any non-ASCII text, and could halve a character.
 func TestClipCountsCharactersNotBytes(t *testing.T) {
 	text := strings.Repeat("é", 10)
 	if got := rendering.Clip(text, 10); got != text {

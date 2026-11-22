@@ -10,7 +10,7 @@ import (
 // indistinguishable from a first delivery.
 func TestMarkRedeliveredSetsBothFlagsKombuSets(t *testing.T) {
 	raw := []byte(`{"body":"W10=","headers":{"task":"t","retries":0},` +
-		`"properties":{"priority":0,"delivery_info":{"exchange":"surfsense","routing_key":"surfsense"}}}`)
+		`"properties":{"priority":0,"delivery_info":{"exchange":"notes","routing_key":"notes"}}}`)
 	marked, err := markRedelivered(raw)
 	if err != nil {
 		t.Fatalf("markRedelivered: %v", err)
@@ -34,7 +34,7 @@ func TestMarkRedeliveredSetsBothFlagsKombuSets(t *testing.T) {
 	if !payload.Headers.Redelivered || !payload.Properties.DeliveryInfo.Redelivered {
 		t.Error("both headers.redelivered and properties.delivery_info.redelivered must be set")
 	}
-	if payload.Headers.Task != "t" || payload.Properties.DeliveryInfo.RoutingKey != "surfsense" {
+	if payload.Headers.Task != "t" || payload.Properties.DeliveryInfo.RoutingKey != "notes" {
 		t.Error("marking must leave the rest of the envelope alone")
 	}
 }
@@ -50,11 +50,11 @@ func TestMarkRedeliveredRefusesWhatItCannotStamp(t *testing.T) {
 }
 
 func TestRestoreKeyUsesTheQueueAndPriorityKombuPublishedTo(t *testing.T) {
-	key, err := restoreKey("surfsense.heavy", 0)
-	if err != nil || key != "surfsense.heavy" {
+	key, err := restoreKey("notes.heavy", 0)
+	if err != nil || key != "notes.heavy" {
 		t.Fatalf("restoreKey = %q, %v", key, err)
 	}
-	if key, err := restoreKey("surfsense", 6); err != nil || key != "surfsense\x06\x166" {
+	if key, err := restoreKey("notes", 6); err != nil || key != "notes\x06\x166" {
 		t.Fatalf("restoreKey at priority 6 = %q, %v", key, err)
 	}
 	if _, err := restoreKey("", 0); err == nil {

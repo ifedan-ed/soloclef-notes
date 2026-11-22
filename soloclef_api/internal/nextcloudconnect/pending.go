@@ -18,9 +18,8 @@ import (
 // keeps its own half.
 const flowLifetime = 20 * time.Minute
 
-// flowKeyPrefix is where pending sign-ins live in Valkey, the Python
-// tier's key, so a sign-in started on one tier can be finished on the
-// other while both run.
+// flowKeyPrefix is where pending sign-ins live in Valkey, shared by every
+// API replica, so a sign-in started on one can be finished on another.
 const flowKeyPrefix = "soloclef:nextcloud:login-flow:"
 
 // pendingLogin is a sign-in the server is still polling for.
@@ -97,7 +96,7 @@ func (p Pending) remove(ctx context.Context, flowID string) error {
 }
 
 // Valkey is KeyValue over the deployment's Valkey. It connects on first
-// use, like the tier's other Valkey users: a Valkey that is down when the
+// use, like the API's other Valkey users: a Valkey that is down when the
 // process starts must not stop it serving everything else.
 type Valkey struct {
 	option valkey.ClientOption

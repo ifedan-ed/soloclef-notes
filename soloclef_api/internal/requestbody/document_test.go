@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The model-level refusals, each taken from the Python tier for the same body.
+// The model-level refusals: the body itself, not a field, is what failed.
 func TestTheBodyItselfCanBeTheFailure(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -43,7 +43,7 @@ func TestTheBodyItselfCanBeTheFailure(t *testing.T) {
 }
 
 // A JSON content type with parameters, and any subtype ending in +json, are
-// read as JSON; both were checked against the Python tier.
+// read as JSON.
 func TestWhichContentTypesAreReadAsJSON(t *testing.T) {
 	for _, contentType := range []string{
 		"application/json",
@@ -71,8 +71,7 @@ func TestABodyThatIsNotJSONIsUndecodable(t *testing.T) {
 		{"data after the value", `{"name":"x"} extra`},
 		{"whitespace alone", "   "},
 		{"a raw tab inside a string", "{\"name\":\"a\tb\"}"},
-		// pydantic-core's parser took NaN and then refused it as a field
-		// value; it is not JSON, so it is refused as such, once, here.
+		// NaN is not JSON, so it is refused as such, once, here.
 		{"NaN", `{"name":"x","is_default":NaN}`},
 	} {
 		_, _, err := Decode("application/json", []byte(test.body))
@@ -91,8 +90,7 @@ func TestABodyThatIsNotUTF8IsNotText(t *testing.T) {
 	}
 }
 
-// Both tiers keep the last of two identical keys, which is Python dict
-// assignment and this package's Object.Set.
+// The last of two identical keys is kept, as Object.Set keeps it.
 func TestADuplicateKeyKeepsTheLastValue(t *testing.T) {
 	object, _, err := Decode("application/json", []byte(`{"name":"a","name":"b"}`))
 	if err != nil {

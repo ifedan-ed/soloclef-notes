@@ -14,22 +14,22 @@ func TestTheBearerSlotIsReadFirstAndTheCustomHeaderIsTheFallback(t *testing.T) {
 		set    map[string]string
 		expect string
 	}{
-		{"bearer", map[string]string{"Authorization": "Bearer ss_pat_a"}, "ss_pat_a"},
+		{"bearer", map[string]string{"Authorization": "Bearer sc_pat_a"}, "sc_pat_a"},
 		{"bearer, lower case scheme",
-			map[string]string{"Authorization": "bearer ss_pat_a"}, "ss_pat_a"},
+			map[string]string{"Authorization": "bearer sc_pat_a"}, "sc_pat_a"},
 		{"bearer, mixed case scheme",
-			map[string]string{"Authorization": "BeArEr ss_pat_a"}, "ss_pat_a"},
+			map[string]string{"Authorization": "BeArEr sc_pat_a"}, "sc_pat_a"},
 		{"bearer with padding",
-			map[string]string{"Authorization": "Bearer   ss_pat_a  "}, "ss_pat_a"},
-		{"custom header", map[string]string{"X-API-Key": "ss_pat_b"}, "ss_pat_b"},
+			map[string]string{"Authorization": "Bearer   sc_pat_a  "}, "sc_pat_a"},
+		{"custom header", map[string]string{"X-API-Key": "sc_pat_b"}, "sc_pat_b"},
 		{"custom header with padding",
-			map[string]string{"X-API-Key": "  ss_pat_b  "}, "ss_pat_b"},
+			map[string]string{"X-API-Key": "  sc_pat_b  "}, "sc_pat_b"},
 		{"bearer wins over the custom header", map[string]string{
-			"Authorization": "Bearer ss_pat_a", "X-API-Key": "ss_pat_b"}, "ss_pat_a"},
+			"Authorization": "Bearer sc_pat_a", "X-API-Key": "sc_pat_b"}, "sc_pat_a"},
 		{"an empty bearer falls back", map[string]string{
-			"Authorization": "Bearer ", "X-API-Key": "ss_pat_b"}, "ss_pat_b"},
+			"Authorization": "Bearer ", "X-API-Key": "sc_pat_b"}, "sc_pat_b"},
 		{"another scheme falls back", map[string]string{
-			"Authorization": "Basic abc", "X-API-Key": "ss_pat_b"}, "ss_pat_b"},
+			"Authorization": "Basic abc", "X-API-Key": "sc_pat_b"}, "sc_pat_b"},
 		{"another scheme with no fallback",
 			map[string]string{"Authorization": "Basic abc"}, ""},
 		{"nothing at all", map[string]string{}, ""},
@@ -49,11 +49,11 @@ func TestTheBearerSlotIsReadFirstAndTheCustomHeaderIsTheFallback(t *testing.T) {
 
 // An API key is its own identity, so what a caller chose stays with its key.
 func TestTheIdentityIsTheCredentialThenTheLocalCaller(t *testing.T) {
-	ctx := callercredential.Bind(context.Background(), "ss_pat_a")
-	if got := callercredential.Identity(ctx); got != "ss_pat_a" {
+	ctx := callercredential.Bind(context.Background(), "sc_pat_a")
+	if got := callercredential.Identity(ctx); got != "sc_pat_a" {
 		t.Errorf("identity is %q, want the key", got)
 	}
-	if got := callercredential.Credential(ctx); got != "ss_pat_a" {
+	if got := callercredential.Credential(ctx); got != "sc_pat_a" {
 		t.Errorf("credential is %q, want the key", got)
 	}
 }

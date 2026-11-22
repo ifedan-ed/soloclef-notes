@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The answers, in the field names their readers use. The readers:
@@ -46,7 +46,7 @@ type threadRecord struct {
 func recordOf(thread Thread) threadRecord {
 	return threadRecord{
 		Title: thread.Title, Archived: thread.Archived, ID: thread.ID,
-		CreatedAt: pythonjson.PydanticDateTime(thread.CreatedAt), UpdatedAt: pythonjson.PydanticDateTime(thread.UpdatedAt),
+		CreatedAt: wirejson.DateTimeZ(thread.CreatedAt), UpdatedAt: wirejson.DateTimeZ(thread.UpdatedAt),
 	}
 }
 
@@ -66,7 +66,7 @@ func listed(threads []Thread) []listedThread {
 	for i, thread := range threads {
 		out[i] = listedThread{
 			ID: thread.ID, Title: thread.Title, Archived: thread.Archived,
-			CreatedAt: pythonjson.PydanticDateTime(thread.CreatedAt), UpdatedAt: pythonjson.PydanticDateTime(thread.UpdatedAt),
+			CreatedAt: wirejson.DateTimeZ(thread.CreatedAt), UpdatedAt: wirejson.DateTimeZ(thread.UpdatedAt),
 		}
 	}
 	return out
@@ -121,7 +121,7 @@ func writeMessage(b *bytes.Buffer, message Message) error {
 		return err
 	}
 	tail := messageTail{
-		ID: message.ID, CreatedAt: pythonjson.PydanticDateTime(message.CreatedAt), ThreadID: message.ThreadID,
+		ID: message.ID, CreatedAt: wirejson.DateTimeZ(message.CreatedAt), ThreadID: message.ThreadID,
 		AuthorID: message.AuthorID, AuthorDisplayName: message.AuthorName, AuthorAvatarURL: message.AuthorAvatar,
 		TurnID: message.TurnID,
 	}

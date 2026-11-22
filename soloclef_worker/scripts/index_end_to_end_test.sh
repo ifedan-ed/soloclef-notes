@@ -16,10 +16,11 @@
 #   LITELLM_URL=http://127.0.0.1:4000/v1 LITELLM_KEY_FILE=/path/to/key \
 #       bash scripts/index_end_to_end_test.sh
 #
-# The tokenizer is the one the backend image bakes. Point SOLOCLEF_TOKENIZER
+# The tokenizer is the one the indexer image bakes. Point SOLOCLEF_TOKENIZER
 # at a copy of its tokenizer.json:
 #
-#   docker compose cp backend:/app/tokenizer/tokenizer.json /tmp/tokenizer.json
+#   docker run --rm --entrypoint cat soloclefgo-indexer:local \
+#     /opt/tokenizers/bge-m3/tokenizer.json > /tmp/tokenizer.json
 #   SOLOCLEF_TOKENIZER=/tmp/tokenizer.json bash scripts/index_end_to_end_test.sh
 #
 # Every container has a name unique to this run, is published on a loopback
@@ -30,7 +31,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repository="$(cd "$here/.." && pwd)"
 run="soloclef-index-e2e-$$-$RANDOM"
 
-: "${SOLOCLEF_TOKENIZER:?set SOLOCLEF_TOKENIZER to a copy of the tokenizer.json the backend image bakes, as the top of this script says}"
+: "${SOLOCLEF_TOKENIZER:?set SOLOCLEF_TOKENIZER to a copy of the tokenizer.json the indexer image bakes, as the top of this script says}"
 [[ -r "$SOLOCLEF_TOKENIZER" ]] || { echo "cannot read $SOLOCLEF_TOKENIZER" >&2; exit 1; }
 
 postgres_image="${SOLOCLEF_E2E_POSTGRES_IMAGE:-pgvector/pgvector:pg17}"

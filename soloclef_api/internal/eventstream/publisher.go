@@ -20,9 +20,9 @@ type Publisher struct {
 	client valkey.Client
 }
 
-// NewPublisher reads the stream's address. The URL is the Python tier's
-// REDIS_APP_URL — the same server and the same database, or the dispatcher is
-// reading a stream nothing writes to.
+// NewPublisher reads the stream's address (REDIS_URL): the server and the
+// database the worker reads the stream from, or the worker is reading a
+// stream nothing writes to.
 func NewPublisher(url string) (*Publisher, error) {
 	option, err := valkey.ParseURL(url)
 	if err != nil {
@@ -35,9 +35,9 @@ func NewPublisher(url string) (*Publisher, error) {
 
 // Publish appends one event and returns the entry id the stream gave it.
 //
-// Call it after the transaction has committed, for the reason
-// app/event_bus/publish.py gives: an event is a fact, and a transaction that
-// rolled back has no fact to report. database.Effects is where that belongs.
+// Call it after the transaction has committed: an event is a fact, and a
+// transaction that rolled back has no fact to report. database.Effects is
+// where that belongs.
 func (p *Publisher) Publish(ctx context.Context, event Event) (string, error) {
 	fields, err := event.Encode()
 	if err != nil {

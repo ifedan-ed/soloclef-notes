@@ -35,8 +35,8 @@ func (s Store) Tokens(ctx context.Context, userID string) ([]Token, error) {
 }
 
 // Revoke deletes one of the caller's own keys. It reports nothing about whether
-// a row matched, because the Python route does not look: it answers 204 either
-// way, so one person cannot learn another's key ids from it.
+// a row matched: the route answers 204 either way, so one person cannot learn
+// another's key ids from it.
 func Revoke(ctx context.Context, tx pgx.Tx, userID string, tokenID int64) error {
 	return New(tx).RevokeToken(ctx, RevokeTokenParams{ID: tokenID, UserID: userID})
 }

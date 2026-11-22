@@ -3,7 +3,7 @@ package artifacts
 import (
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Listed is one row of the list's join: the artifact, and the two columns
@@ -42,8 +42,8 @@ func BuildList(rows []Listed) []any {
 
 // buildListItem is one artifact, with the field names the web app's artifact
 // list parses.
-func buildListItem(row Listed) *pythonjson.Object {
-	item := pythonjson.NewObject()
+func buildListItem(row Listed) *wirejson.Object {
+	item := wirejson.NewObject()
 	item.Set("artifact_id", row.ID)
 	item.Set("document_id", row.DocumentID)
 	item.Set("title", row.Title)
@@ -53,11 +53,11 @@ func buildListItem(row Listed) *pythonjson.Object {
 	item.Set("thread_id", optionalNumber(row.ThreadID))
 	// ISO 8601 with the offset written out ("+00:00"), which is what the
 	// list has always sent for these two.
-	item.Set("created_at", pythonjson.ISOFormat(row.CreatedAt))
+	item.Set("created_at", wirejson.DateTimeOffset(row.CreatedAt))
 	if row.UpdatedAt == nil {
 		item.Set("updated_at", nil)
 	} else {
-		item.Set("updated_at", pythonjson.ISOFormat(*row.UpdatedAt))
+		item.Set("updated_at", wirejson.DateTimeOffset(*row.UpdatedAt))
 	}
 	// The key is absent, not null, when there is no legacy reference.
 	if legacy := legacyRef(decodeColumn(row.Metadata)); legacy != nil {
@@ -83,15 +83,15 @@ func indexingStatus(status any) string {
 // kept under `metadata.legacy`: `{"kind": "podcast", "id": 7}`. It is rebuilt
 // from those two keys alone, so anything else stored beside them is not
 // sent, and it is nil unless the kind is text and the id an integer.
-func legacyRef(metadata any) *pythonjson.Object {
+func legacyRef(metadata any) *wirejson.Object {
 	return legacyFrom(objectOf(metadata).GetOrNil("legacy"))
 }
 
 // legacyFrom is the same reference built from the value under
 // `metadata.legacy` itself, for the manifest, whose statement selects that
 // key alone rather than the whole column.
-func legacyFrom(value any) *pythonjson.Object {
-	legacy, isObject := value.(*pythonjson.Object)
+func legacyFrom(value any) *wirejson.Object {
+	legacy, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return nil
 	}
@@ -107,7 +107,7 @@ func legacyFrom(value any) *pythonjson.Object {
 	if !isText || !isInteger || !positive(id) {
 		return nil
 	}
-	reference := pythonjson.NewObject()
+	reference := wirejson.NewObject()
 	reference.Set("kind", kind)
 	reference.Set("id", id)
 	return reference
@@ -115,7 +115,7 @@ func legacyFrom(value any) *pythonjson.Object {
 
 // positive says a JSON integer's digits are a number above zero: no sign,
 // and not zero however many digits spell it.
-func positive(digits pythonjson.RawInt) bool {
+func positive(digits wirejson.RawInt) bool {
 	if len(digits) == 0 || digits[0] == '-' {
 		return false
 	}

@@ -10,8 +10,11 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.2.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723 // indirect
+	github.com/getsentry/sentry-go v0.45.1 // indirect
 	github.com/go-ini/ini v1.67.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
+	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/hhrutter/lzw v1.0.0 // indirect
 	github.com/hhrutter/pkcs7 v0.2.0 // indirect
 	github.com/hhrutter/tiff v1.0.2 // indirect
@@ -32,6 +35,7 @@ require (
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
+	github.com/teambition/rrule-go v1.8.2 // indirect
 	github.com/tinylib/msgp v1.6.1 // indirect
 	github.com/valkey-io/valkey-go v1.0.69 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
@@ -55,6 +59,7 @@ require (
 	git.danvics.com/danvics/soloclef/soloclef_celery v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_chunker v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_connectors v0.0.0
+	git.danvics.com/danvics/soloclef/soloclef_errorreports v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_filestore v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_ingest v0.0.0
 	git.danvics.com/danvics/soloclef/soloclef_notify v0.0.0
@@ -67,8 +72,8 @@ require (
 
 // The encoder is in this repository and deployed from this checkout, so it is
 // taken from the tree rather than from a tagged version: a tag would let the
-// two tiers publish different bytes for the length of a version bump, which is
-// the one thing the byte comparison exists to prevent.
+// API and the worker publish different bytes for the length of a version
+// bump, which is the one thing a single encoder exists to prevent.
 replace git.danvics.com/danvics/soloclef/soloclef_celery => ../soloclef_celery
 
 // The three modules the indexing worker (cmd/indexer) is assembled from, each
@@ -126,3 +131,8 @@ replace git.danvics.com/danvics/soloclef/soloclef_assistant => ../soloclef_assis
 // finishes work for a person notifies through the same code. From this
 // checkout for the reason soloclef_celery is.
 replace git.danvics.com/danvics/soloclef/soloclef_notify => ../soloclef_notify
+
+// Error reports (what a report may carry, and the process's own errors from
+// its log), shared by the API, the worker and the indexer. From this checkout
+// for the reason soloclef_celery is.
+replace git.danvics.com/danvics/soloclef/soloclef_errorreports => ../soloclef_errorreports

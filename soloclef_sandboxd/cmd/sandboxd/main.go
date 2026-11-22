@@ -54,14 +54,15 @@ func serve(log *slog.Logger) error {
 		return err
 	}
 	// The image is checked once here so a stack started without building it
-	// says so at once; it is named by reference on every create, so a
-	// rebuilt image is used from the next sandbox on with no restart.
-	if err := engine.ImageExists(startup, settings.Image); err != nil {
+	// says so at once; it is named by reference on every create, and a
+	// spare of an earlier build is never given out, so a rebuilt image is
+	// used from the next sandbox on with no restart.
+	if _, err := engine.ImageID(startup, settings.Image); err != nil {
 		return fmt.Errorf("the sandbox image %s: %w", settings.Image, err)
 	}
 	manager, err := sandboxes.New(engine, settings.Stack, sandboxes.Image{
 		Reference: settings.Image, Path: settings.Path, User: settings.User,
-	}, log)
+	}, settings.Spare, settings.ClaimsDir, log)
 	if err != nil {
 		return err
 	}
@@ -70,13 +71,18 @@ func serve(log *slog.Logger) error {
 	}
 	log.Info("sandboxd: ready", "stack", settings.Stack, "image", settings.Image, "adopted", manager.Count())
 	go manager.SweepUntil(ctx)
+	// The spare is made in the background: requests are served meanwhile,
+	// with containers made for them, and a daemon that cannot make one
+	// is retried without stopping the service.
+	go manager.KeepSpare(ctx)
 
 	server := &http.Server{
 		Addr:    settings.Listen,
 		Handler: api.Handler(manager, engine, key, log),
-		// No read or write timeout: a render's command holds its request
-		// for many minutes and a video file streams out for as long as it
-		// takes. Each call is bounded by its own limit or its caller.
+		// No read or write timeout: a long build's command holds its
+		// request for many minutes and a large file streams out for as
+		// long as it takes. Each call is bounded by its own limit or its
+		// caller.
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
@@ -88,8 +94,9 @@ func serve(log *slog.Logger) error {
 	case <-ctx.Done():
 	}
 	// Sandboxes are left running: the next start adopts them, so a restart
-	// of this service costs a chat none of its files. Calls in flight are
-	// given a moment to answer.
+	// of this service costs a chat none of its files. The spare is left
+	// too, keeping the image in use until the next start's spare replaces
+	// it. Calls in flight are given a moment to answer.
 	shutdown, cancelShutdown := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancelShutdown()
 	if err := server.Shutdown(shutdown); err != nil && !errors.Is(err, context.DeadlineExceeded) {

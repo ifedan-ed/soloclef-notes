@@ -35,31 +35,26 @@
 //   - The request bodies and the refusals the apps branch on (THREAD_BUSY
 //     and its relatives, in a "detail" object).
 //
-// # What this does better than the chat it replaces
+// # Guarantees
 //
 //   - Stop, "thread busy" and turn status work with any number of API
-//     processes (package turns). They were one process's memory.
-//   - The step limit is per turn. A thread used to stop answering for good
-//     after 120 model calls over its life.
+//     processes (package turns), not in one process's memory.
+//   - The step limit is per turn, so a long thread never stops answering
+//     for good.
 //   - Every tool runs without asking unless the person marked it "ask
 //     first", and a mark is a row read at the moment each call is decided,
 //     so a change in settings takes effect on the next call.
 //   - A decision is matched to the call it answers by id, never by its
 //     place in a list, and a set of decisions that does not answer exactly
 //     the waiting calls is refused whole.
-//   - The model searches the user's documents itself and sees the passages.
-//     It used to delegate every question to a specialist and answer from
-//     that specialist's summary.
+//   - The model searches the user's documents itself and sees the
+//     passages, rather than answering from another model's summary.
 //   - Nothing the model is shown on every call (the account's
-//     instructions, the date) is stored in the conversation; it is built
-//     per call. The memory block used to be appended to the thread again on
-//     every turn.
-//   - An approved call's result is saved on its card. The result used to be
-//     dropped, because the resumed turn writes a new message and the card
-//     is in the old one; after a reload an approved call looked
-//     interrupted for ever.
-//   - Each web result and each paper is its own cited source. A whole
-//     search used to be one citation.
+//     instructions, the date, the memory block) is stored in the
+//     conversation; it is built per call.
+//   - An approved call's result is saved on its card, so after a reload an
+//     approved call does not look interrupted.
+//   - Each web result and each paper is its own cited source.
 //   - A notebook chat's confinement is the server's: the notebook's
 //     enabled sources are read at each turn and are the hard limit of every
 //     search, an empty notebook reads nothing, and a mention outside the
@@ -69,15 +64,12 @@
 //     been removed is named to the person; no other model answers in its
 //     place (models.go).
 //   - Asking again cuts this engine's own transcript at the turn's mark
-//     and replaces the rows in one transaction (regenerate.go). It used to
-//     delete the old rows in a clean-up after the stream.
+//     and replaces the rows in one transaction (regenerate.go), never in a
+//     clean-up after the stream.
 //   - A long thread is summarised, so neither the cost of a question nor
-//     the size of the saved state grows without bound (summary.go). The
-//     summary used to tell the model its history "has been saved" to a
-//     file nothing wrote.
+//     the size of the saved state grows without bound (summary.go).
 //   - An account's connected apps can be called from the default,
-//     documents-only scope, asking first. They used to be denied there,
-//     which was everywhere, so they were never called.
+//     documents-only scope, asking first.
 //   - The memory the prompt shows can be written (package memory): the
 //     asker's own, and only theirs. A document edited elsewhere while an
 //     answer was being written is not overwritten by the answer's older
@@ -87,11 +79,10 @@
 //     transaction (mentions.go). A source its owner unticked is not
 //     ticked again by a mention.
 //   - The model menu leaves out what the proxy says is not a chat model:
-//     image, speech and embedding models (models.go, forChat). It used to
-//     list every name on the proxy.
+//     image, speech and embedding models (models.go, forChat).
 //   - A turn has a time limit. One that hangs frees its thread.
 //   - A stopped turn's stream ends properly (status, finish), and what had
-//     streamed is saved. It used to end mid-frame.
+//     streamed is saved, never cut mid-frame.
 package chat
 
 // The paths, as the apps call them.

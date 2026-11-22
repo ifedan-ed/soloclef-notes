@@ -175,7 +175,7 @@ func TestAFlashcardWriteThatIsRefused(t *testing.T) {
 			func(s *studio) { s.source.File.Key = "artifacts/7/31/primary/gone.json" },
 			http.MethodPatch, progressURL, mark,
 			500, "An internal error occurred. Please try again or report this issue if it persists."},
-		"a deck stored in a backend this tier does not read": {
+		"a deck stored in a backend the API does not read": {
 			func(s *studio) { s.source.File.Backend = "s3" }, http.MethodPatch, progressURL, mark,
 			500, "An internal error occurred. Please try again or report this issue if it persists."},
 		"the database goes down before the write": {

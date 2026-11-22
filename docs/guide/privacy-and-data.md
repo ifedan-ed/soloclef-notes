@@ -33,8 +33,9 @@ owner runs, so the owner decides which provider answers each job.
 | Add a search result or a web page | The page's address | The site that serves it. The server fetches the page itself. |
 | Use a tool of an MCP server you added | What the tool is given | That MCP server |
 | Pick files from Google Drive or Nextcloud | Nothing extra. The server fetches only the files you picked. | Google or your Nextcloud |
+| Let the assistant use your Nextcloud contacts, calendars or notes | What it reads of them, and what a change you approved writes | The model in use, and your Nextcloud |
 | Let the assistant read your mail | The text of the messages and attachments it reads | The model in use, and the vision model for pictures |
-| Press Send on a mail draft | The message as shown on the card | Your Stalwart mail server, which sends it |
+| Press Send on a mail draft | The message as shown on the card | The JMAP mail server of that mailbox, which sends it |
 | Connect an agent | Whatever the agent asks for, while API access is on | Your agent and its model provider |
 | Get a push on your phone | A short title, such as "Slide deck ready", and at most the notebook's name | Apple for an iPhone, Expo's push service for an Android phone |
 | Get an email from Soloclef | The email, including an automation's full result | The server's mail service, then your own mail provider |

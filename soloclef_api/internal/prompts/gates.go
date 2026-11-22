@@ -11,20 +11,19 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
 )
 
-// All four routes of this slice are gated the same way, so the gate lives here
+// All four routes of this package are gated the same way, so the gate lives here
 // rather than once per route.
 
-// requireSession is require_session_context, which is a *dependency* on all four
-// routes: these are a person's own prompts, so an API key and an agent are
-// refused in that tier's own words.
+// requireSession is the session gate on all four routes: these are a
+// person's own prompts, so an API key and an agent are refused in the gate's
+// own words.
 //
-// Being a dependency decides when it runs. FastAPI solves a route's
-// dependencies before it validates the route's own path parameters and body, so
+// It runs before the route's own path parameters and body are validated, so
 // an API key with a body that would not validate is told 403 and never 422 —
 // which is why the two write routes call this *before* reporting their
 // failures. The one thing that happens earlier still is a body that will not
-// decode, which FastAPI refuses before any dependency runs and this tier
-// forwards (internal/requestbody).
+// decode, which the body reader refuses before any route runs
+// (internal/requestbody).
 func requireSession(ctx huma.Context, errors errorenvelope.Writer, logger *slog.Logger,
 	response http.ResponseWriter, requestID, message string) (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(ctx.Context())
@@ -42,8 +41,8 @@ func requireSession(ctx huma.Context, errors errorenvelope.Writer, logger *slog.
 	return caller, true
 }
 
-// promptID reads the one path parameter the update and the delete share, as
-// FastAPI coerces it (internal/requestnumber).
+// promptID reads the one path parameter the update and the delete share
+// (internal/requestnumber).
 func promptID(ctx huma.Context) (int64, *errorenvelope.Failure, error) {
 	return requestnumber.Parse(ctx.Param("prompt_id"), "path", "prompt_id")
 }

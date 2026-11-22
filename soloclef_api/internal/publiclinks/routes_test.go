@@ -77,7 +77,7 @@ func (a answered) message(t *testing.T) string {
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(a.raw, &envelope); err != nil || envelope.Error.RequestID != "req_test" {
-		t.Fatalf("not this tier's envelope: %s", a.raw)
+		t.Fatalf("not the API's envelope: %s", a.raw)
 	}
 	return envelope.Error.Message
 }
@@ -230,7 +230,7 @@ func TestARevokeOfNothingIsNotFound(t *testing.T) {
 	}
 }
 
-// A failure nobody expected is the tier's 500, and a browser can read it.
+// A failure nobody expected is the API's 500, and a browser can read it.
 func TestAFailureKeepsItsCORSHeaders(t *testing.T) {
 	for _, route := range []struct{ verb, path string }{
 		{http.MethodGet, ListPath}, {http.MethodDelete, "/api/v1/snapshots/300"},

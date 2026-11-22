@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/callercredential"
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/toolerror"
 )
 
@@ -100,39 +100,39 @@ func Optional(name, value string) QueryParameter {
 }
 
 // Do sends a request and returns the parsed reply, or a toolerror.Error.
-func (c *Client) Do(ctx context.Context, call Call) (pythonjson.Value, error) {
+func (c *Client) Do(ctx context.Context, call Call) (orderedjson.Value, error) {
 	credential := callercredential.Credential(ctx)
 	if credential == "" {
 		credential = c.fallbackAPIKey
 	}
 	if credential == "" {
-		return pythonjson.Value{}, toolerror.New(
+		return orderedjson.Value{}, toolerror.New(
 			"No Soloclef Notes API key supplied. Send it as an 'Authorization: " +
-				"Bearer ss_pat_...' header (remote server), or set the " +
-				"SURFSENSE_API_KEY environment variable (stdio).")
+				"Bearer sc_pat_...' header (remote server), or set the " +
+				"SOLOCLEF_MCP_API_KEY environment variable (stdio).")
 	}
 
 	request, err := c.build(ctx, call, credential)
 	if err != nil {
-		return pythonjson.Value{}, toolerror.New(err.Error())
+		return orderedjson.Value{}, toolerror.New(err.Error())
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
-		return pythonjson.Value{}, toolerror.New(fmt.Sprintf(
+		return orderedjson.Value{}, toolerror.New(fmt.Sprintf(
 			"Could not reach Soloclef Notes at %s: %v. Confirm the backend is "+
-				"running and SURFSENSE_BASE_URL is correct.", c.apiBase, err))
+				"running and SOLOCLEF_MCP_BASE_URL is correct.", c.apiBase, err))
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return pythonjson.Value{}, toolerror.New(fmt.Sprintf(
+		return orderedjson.Value{}, toolerror.New(fmt.Sprintf(
 			"Could not reach Soloclef Notes at %s: %v. Confirm the backend is "+
-				"running and SURFSENSE_BASE_URL is correct.", c.apiBase, err))
+				"running and SOLOCLEF_MCP_BASE_URL is correct.", c.apiBase, err))
 	}
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		return parseBody(body), nil
 	}
-	return pythonjson.Value{}, toolerror.New(explainFailure(response.StatusCode, body))
+	return orderedjson.Value{}, toolerror.New(explainFailure(response.StatusCode, body))
 }
 
 func (c *Client) build(ctx context.Context, call Call, credential string) (*http.Request, error) {
@@ -169,12 +169,13 @@ func (c *Client) build(ctx context.Context, call Call, credential string) (*http
 		accept = call.Accept
 	}
 	request.Header.Set("Accept", accept)
-	// X-SurfSense-Client lets the backend tell API-key traffic that came
-	// through this server from a raw script, so "documents added via MCP" and
-	// "searches via MCP" stay queryable. The header name is server-to-server
-	// and must keep that exact spelling, which no rebrand may touch: a space is
-	// not a legal header-name character.
-	request.Header.Set("X-SurfSense-Client", "mcp")
+	// X-Soloclef-Client names the client a request comes from ("mcp" here,
+	// "app" from the phone app). It lets the backend tell API-key traffic
+	// that came through this server from a raw script, so "documents added
+	// via MCP" and "searches via MCP" stay queryable. The API reads this
+	// exact spelling (soloclef_api/internal/gatedanalytics), so it changes
+	// only in both places at once.
+	request.Header.Set("X-Soloclef-Client", "mcp")
 	request.Header.Set("Authorization", "Bearer "+credential)
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
@@ -182,8 +183,8 @@ func (c *Client) build(ctx context.Context, call Call, credential string) (*http
 	return request, nil
 }
 
-// encodeQuery writes the parameters in the order the call declared them, which
-// is the order httpx sends them in. url.Values.Encode would sort them, and a
+// encodeQuery writes the parameters in the order the call declared them.
+// url.Values.Encode would sort them, and a
 // request that reaches the backend in a different order is a different request
 // in a log, a cache key and a replayed capture.
 func encodeQuery(parameters []QueryParameter) string {
@@ -225,15 +226,15 @@ func encodeMultipart(fields []FormField, files []Upload) ([]byte, string, error)
 	return out.Bytes(), writer.Boundary(), nil
 }
 
-// parseBody mirrors the Python client: an empty body is nothing, a JSON body is
-// the parsed value, and anything else is the text as it stands.
-func parseBody(body []byte) pythonjson.Value {
+// parseBody reads a reply: an empty body is nothing, a JSON body is the parsed
+// value, and anything else (a Markdown export, say) is the text as it stands.
+func parseBody(body []byte) orderedjson.Value {
 	if len(body) == 0 {
-		return pythonjson.Value{Kind: pythonjson.Null}
+		return orderedjson.Value{Kind: orderedjson.Null}
 	}
-	value, err := pythonjson.DecodeAny(body)
+	value, err := orderedjson.DecodeAny(body)
 	if err != nil {
-		return pythonjson.Value{Kind: pythonjson.String, String: string(body)}
+		return orderedjson.Value{Kind: orderedjson.String, String: string(body)}
 	}
 	return value
 }
@@ -241,9 +242,9 @@ func parseBody(body []byte) pythonjson.Value {
 // encodeJSON writes a request body with member order preserved, so a payload
 // built as an ordered object reaches the backend in that order.
 func encodeJSON(payload any) ([]byte, error) {
-	value, err := pythonjson.FromGo(payload)
+	value, err := orderedjson.FromGo(payload)
 	if err != nil {
 		return nil, err
 	}
-	return []byte(pythonjson.Compact(value)), nil
+	return []byte(orderedjson.Compact(value)), nil
 }

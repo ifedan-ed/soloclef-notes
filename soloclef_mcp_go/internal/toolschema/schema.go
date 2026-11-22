@@ -7,9 +7,9 @@ import (
 
 // JSONSchema is the "inputSchema" a client reads from tools/list.
 //
-// Members are written through Go maps, whose marshalling sorts keys, because
-// the Python server's schema is sorted too: the two then agree byte for byte
-// rather than only after canonicalisation.
+// Members are written through Go maps, whose marshalling sorts keys, so the
+// schema is the same bytes on every run and testdata/tools_list.json can pin it
+// exactly.
 func (s Signature) JSONSchema() (json.RawMessage, error) {
 	properties := make(map[string]any, len(s.Parameters))
 	var required []string

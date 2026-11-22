@@ -33,11 +33,11 @@ func decodeFor(t *testing.T, raw []byte) *celery.Message {
 	return msg
 }
 
-// Celery's Redis transport has no broker ack. It emulates one with two keys:
-// a hash of in-flight payloads by delivery tag, and a sorted set scoring each
-// tag by when it was taken. Writing anything else would make a Python worker
-// blind to this worker's in-flight work.
-func TestClaimWritesTheSameTwoKeysCeleryDoes(t *testing.T) {
+// Redis has no broker ack. kombu's layout emulates one with two keys: a hash
+// of in-flight payloads by delivery tag, and a sorted set scoring each tag by
+// when it was taken. Messages already in flight are held there, so a claim
+// writes exactly those.
+func TestClaimWritesKombusTwoKeys(t *testing.T) {
 	rdb := testRedis(t)
 	ctx := testContext(t)
 	registry := NewRegistry(rdb, CeleryRegistryKeys(), DefaultConfig().VisibilityWindow)
@@ -95,8 +95,8 @@ func TestAckLeavesNoTraceOfTheClaim(t *testing.T) {
 	}
 }
 
-// Requeue is what a worker does with work it decided not to run. Celery pushes
-// it to the producer end of the list, so it waits behind everything already
+// Requeue is what a worker does with work it decided not to run. It goes to
+// the producer end of the list, so it waits behind everything already
 // queued rather than coming straight back.
 func TestRequeuePutsTheMessageBehindWorkAlreadyQueued(t *testing.T) {
 	rdb := testRedis(t)
@@ -137,7 +137,7 @@ func TestRequeuePutsTheMessageBehindWorkAlreadyQueued(t *testing.T) {
 func TestRestoreVisibleBringsBackAStaleClaimAndLeavesFreshOnesAlone(t *testing.T) {
 	rdb := testRedis(t)
 	ctx := testContext(t)
-	registry := NewRegistry(rdb, CeleryRegistryKeys(), KombuVisibilityWindow)
+	registry := NewRegistry(rdb, CeleryRegistryKeys(), MinVisibilityWindow)
 
 	stale := decodeFor(t, envelopeFor("tag-d", "probe.queue", 0))
 	fresh := decodeFor(t, envelopeFor("tag-e", "probe.queue", 0))
@@ -147,7 +147,7 @@ func TestRestoreVisibleBringsBackAStaleClaimAndLeavesFreshOnesAlone(t *testing.T
 		}
 	}
 	// Age one claim past the window, exactly as a dead worker's claim ages.
-	aged := float64(time.Now().Add(-2*KombuVisibilityWindow).UnixNano()) / float64(time.Second)
+	aged := float64(time.Now().Add(-2*MinVisibilityWindow).UnixNano()) / float64(time.Second)
 	if err := rdb.ZAdd(ctx, "unacked_index", redisMember("tag-d", aged)).Err(); err != nil {
 		t.Fatalf("ageing the claim: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestRestoreVisibleBringsBackAStaleClaimAndLeavesFreshOnesAlone(t *testing.T
 func TestARestoredMessageIsTakenNext(t *testing.T) {
 	rdb := testRedis(t)
 	ctx := testContext(t)
-	registry := NewRegistry(rdb, CeleryRegistryKeys(), KombuVisibilityWindow)
+	registry := NewRegistry(rdb, CeleryRegistryKeys(), MinVisibilityWindow)
 
 	if err := rdb.LPush(ctx, "probe.queue", "queued-after").Err(); err != nil {
 		t.Fatalf("seeding: %v", err)
@@ -181,7 +181,7 @@ func TestARestoredMessageIsTakenNext(t *testing.T) {
 	if err := registry.Claim(ctx, msg); err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
-	aged := float64(time.Now().Add(-2*KombuVisibilityWindow).UnixNano()) / float64(time.Second)
+	aged := float64(time.Now().Add(-2*MinVisibilityWindow).UnixNano()) / float64(time.Second)
 	if err := rdb.ZAdd(ctx, "unacked_index", redisMember("tag-f", aged)).Err(); err != nil {
 		t.Fatalf("ageing: %v", err)
 	}
@@ -203,13 +203,13 @@ func TestARestoredMessageIsTakenNext(t *testing.T) {
 func TestRenewKeepsALongJobsClaimOutOfTheRestoreWindow(t *testing.T) {
 	rdb := testRedis(t)
 	ctx := testContext(t)
-	registry := NewRegistry(rdb, CeleryRegistryKeys(), KombuVisibilityWindow)
+	registry := NewRegistry(rdb, CeleryRegistryKeys(), MinVisibilityWindow)
 
 	msg := decodeFor(t, envelopeFor("tag-g", "probe.queue", 0))
 	if err := registry.Claim(ctx, msg); err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
-	aged := float64(time.Now().Add(-2*KombuVisibilityWindow).UnixNano()) / float64(time.Second)
+	aged := float64(time.Now().Add(-2*MinVisibilityWindow).UnixNano()) / float64(time.Second)
 	if err := rdb.ZAdd(ctx, "unacked_index", redisMember("tag-g", aged)).Err(); err != nil {
 		t.Fatalf("ageing: %v", err)
 	}
@@ -230,8 +230,8 @@ func TestRenewKeepsALongJobsClaimOutOfTheRestoreWindow(t *testing.T) {
 func TestOnlyOneRestorerCanWinAMessage(t *testing.T) {
 	rdb := testRedis(t)
 	ctx := testContext(t)
-	first := NewRegistry(rdb, CeleryRegistryKeys(), KombuVisibilityWindow)
-	second := NewRegistry(rdb, CeleryRegistryKeys(), KombuVisibilityWindow)
+	first := NewRegistry(rdb, CeleryRegistryKeys(), MinVisibilityWindow)
+	second := NewRegistry(rdb, CeleryRegistryKeys(), MinVisibilityWindow)
 
 	msg := decodeFor(t, envelopeFor("tag-h", "probe.queue", 0))
 	if err := first.Claim(ctx, msg); err != nil {
@@ -255,10 +255,10 @@ func TestOnlyOneRestorerCanWinAMessage(t *testing.T) {
 
 // Kombu takes a lock before scanning for stale claims so a fleet of workers
 // does not all scan at once. We take the same lock, by the same name.
-func TestTheRestoreScanIsTakenUnderCelerysOwnLock(t *testing.T) {
+func TestTheRestoreScanIsTakenUnderKombusLock(t *testing.T) {
 	rdb := testRedis(t)
 	ctx := testContext(t)
-	registry := NewRegistry(rdb, CeleryRegistryKeys(), KombuVisibilityWindow)
+	registry := NewRegistry(rdb, CeleryRegistryKeys(), MinVisibilityWindow)
 
 	if err := rdb.Set(ctx, "unacked_mutex", "another-worker", time.Minute).Err(); err != nil {
 		t.Fatalf("seeding the lock: %v", err)
@@ -267,7 +267,7 @@ func TestTheRestoreScanIsTakenUnderCelerysOwnLock(t *testing.T) {
 	if err := registry.Claim(ctx, msg); err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
-	aged := float64(time.Now().Add(-2*KombuVisibilityWindow).UnixNano()) / float64(time.Second)
+	aged := float64(time.Now().Add(-2*MinVisibilityWindow).UnixNano()) / float64(time.Second)
 	if err := rdb.ZAdd(ctx, "unacked_index", redisMember("tag-i", aged)).Err(); err != nil {
 		t.Fatalf("ageing: %v", err)
 	}

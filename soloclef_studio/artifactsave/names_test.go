@@ -2,8 +2,8 @@ package artifactsave
 
 import "testing"
 
-// Moved here with the code it tests, from the API tier's deliverables
-// package (TestNames there keeps the file-name slug, which stays there).
+// The file-name slug is the API's deliverables package's, and TestNames
+// there tests it.
 func TestDocumentNamesAndHashes(t *testing.T) {
 	if got := documentName("a/b\\c\x00  d.", 1); got != "a b c d.md" {
 		t.Errorf("document name = %q", got)

@@ -16,8 +16,8 @@ type Outgoing struct {
 	From       Address
 	To, Cc     []Address
 	// Bcc is delivered to and left out of the copies the others receive:
-	// the server removes the header on delivery (checked against Stalwart
-	// in this package's end-to-end test).
+	// the server removes the header on delivery (checked against a real
+	// JMAP server in this package's end-to-end test).
 	Bcc     []Address
 	Subject string
 	// Body is the plain text, sent as it is: never markup.
@@ -83,7 +83,7 @@ func (c Client) Send(ctx context.Context, session Session, credential Credential
 	ctx, cancel := bound(ctx)
 	defer cancel()
 	if !session.CanSend {
-		return "", &Failure{Message: "This sign-in may not send mail on the server (for an app password, check its permissions in Stalwart)"}
+		return "", &Failure{Message: "This sign-in may not send mail on the server (check the app password's permissions on the mail server)"}
 	}
 	got, err := c.call(ctx, session, credential, submissionUsing,
 		invocation{"Mailbox/get", map[string]any{"accountId": session.AccountID, "ids": nil, "properties": []string{"id", "name", "role"}}, "m"},
@@ -181,7 +181,7 @@ func (c Client) Send(ctx context.Context, session Session, credential Credential
 		// Drafts do not fill with copies of a send that failed.
 		c.discardDraft(ctx, session, credential, createdEmail.ID)
 		if refused.Type == "forbidden" || refused.Type == "forbiddenToSend" || refused.Type == "forbiddenFrom" {
-			return "", &Failure{Message: "The mail server does not allow this sign-in to send this message (for an app password, check its permissions in Stalwart)"}
+			return "", &Failure{Message: "The mail server does not allow this sign-in to send this message (check the app password's permissions on the mail server)"}
 		}
 		return "", refusal(refused.Type, refused.Description)
 	}

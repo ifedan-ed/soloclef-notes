@@ -10,15 +10,14 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// The refusals below were minted inside the running Python tier by
-// fastapi_users.jwt.generate_jwt / PyJWT with the secret in testSecret, and
-// each was refused by fastapi_users.jwt.decode_jwt there too.
+// The fixed tokens below were signed with the secret in testSecret by an
+// independent JWT library, so they do not depend on the Go code under test.
 // Subject: 52fb3fe6-7da5-400b-8d36-5717af0b1b13, issued at 1762000000.
 //
-// tokenWithoutSignIn is the one the Python tier *accepted*: it names the
-// account and no sign-in. This tier refuses it since 2026-11-12, because
-// nothing could end such a token before its expiry. The tokens this tier
-// accepts are minted by signedToken below, as internal/signin mints them.
+// tokenWithoutSignIn names the account and no sign-in, as tokens minted
+// before 2026-11-12 did. The API refuses it, because nothing could end such
+// a token before its expiry. The tokens the API accepts are minted by
+// signedToken below, as internal/signin mints them.
 const (
 	testSecret   = "golden-fixture-secret-not-a-real-key"
 	testSubject  = "52fb3fe6-7da5-400b-8d36-5717af0b1b13"
@@ -40,7 +39,7 @@ func signedToken(secret string, changes jwt.MapClaims) string {
 	claims := jwt.MapClaims{
 		"sub": testSubject,
 		"sid": testSignIn,
-		"aud": tokenAudience,
+		"aud": TokenAudience,
 		"iat": int64(testIssuedAt),
 		"exp": time.Now().Add(time.Hour).Unix(),
 	}
@@ -84,12 +83,13 @@ func TestSessionTokenRefusesATokenThatCannotBeEndedOrIsNotGood(t *testing.T) {
 	reader := SessionToken{Secret: testSecret}
 
 	for name, token := range map[string]string{
-		"no sign-in (the Python tier's, or one from before 2026-11-12)": tokenWithoutSignIn,
+		"no sign-in (minted before 2026-11-12)":   tokenWithoutSignIn,
 		"no sign-in, minted here":                 signedToken(testSecret, jwt.MapClaims{"sid": nil}),
 		"a sign-in that is not an id":             signedToken(testSecret, jwt.MapClaims{"sid": "not-a-sign-in"}),
 		"a sign-in that is not text":              signedToken(testSecret, jwt.MapClaims{"sid": 42}),
 		"expired":                                 tokenExpired,
 		"another audience":                        tokenWrongAudience,
+		"the audience before soloclef:auth":       signedToken(testSecret, jwt.MapClaims{"aud": "fastapi-users:auth"}),
 		"no audience at all":                      tokenNoAudience,
 		"signed with other key":                   tokenOtherSecret,
 		"signed with other key, naming a sign-in": signedToken("another-secret", nil),
@@ -131,27 +131,26 @@ func TestSessionTokenReportsAForeignIssuer(t *testing.T) {
 	}
 }
 
-// Whether a token names an issuer is decided by reading it as PyJWT does: a
-// token it cannot read names none, and takes the session path to the same
-// 401. Each of these was found by asking both tiers and comparing the bytes,
-// not by reading the two libraries.
-func TestReadingTheIssuerAgreesWithPyJWTsOwnRead(t *testing.T) {
+// Whether a token names an issuer is decided by the lenient read
+// (decodeLenientBase64URL): a token it cannot read names none, and takes the
+// session path to the same 401.
+func TestReadingTheIssuerIsLenient(t *testing.T) {
 	cases := map[string]struct {
 		token  string
 		issuer string
 	}{
 		"an identity provider's token": {tokenForeignIssuer, "https://sso.example.com/application/o/app/"},
 		"this application's own token": {tokenValid, ""},
-		"the Python tier's own token":  {tokenWithoutSignIn, ""},
+		"a token with no sign-in":      {tokenWithoutSignIn, ""},
 		"a header with no alg at all":  {withHeader(t, tokenForeignIssuer, `{"typ":"JWT"}`), "https://sso.example.com/application/o/app/"},
 		"a kid that is not a string":   {withHeader(t, tokenForeignIssuer, `{"alg":"RS256","kid":7}`), ""},
 		"a kid that is a string":       {withHeader(t, tokenForeignIssuer, `{"alg":"RS256","kid":"a"}`), "https://sso.example.com/application/o/app/"},
-		// PyJWT discards the junk and reads the token, so this tier does too:
-		// it names an issuer, so it is refused without the session check.
-		"a signature padded out with junk":  {signatureOf(t, tokenForeignIssuer, "QUJD!!!"), "https://sso.example.com/application/o/app/"},
-		"a signature binascii will not pad": {signatureOf(t, tokenForeignIssuer, "QUJDRA!!"), ""},
-		"two segments":                      {"abc.def", ""},
-		"nothing that looks like a token":   {"nonsense", ""},
+		// The lenient read discards the junk and reads the token: it names
+		// an issuer, so it is refused without the session check.
+		"a signature padded out with junk": {signatureOf(t, tokenForeignIssuer, "QUJD!!!"), "https://sso.example.com/application/o/app/"},
+		"a signature that will not pad":    {signatureOf(t, tokenForeignIssuer, "QUJDRA!!"), ""},
+		"two segments":                     {"abc.def", ""},
+		"nothing that looks like a token":  {"nonsense", ""},
 	}
 	for name, test := range cases {
 		issuer, found := unverifiedIssuer(test.token)

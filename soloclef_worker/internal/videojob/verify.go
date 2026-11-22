@@ -16,9 +16,7 @@ import (
 	"strings"
 )
 
-// The checks a finished MP4 passes before it is kept
-// (app/artifacts/verification/formats/video.py, the Python worker's): one
-// video and one audio stream, at 1920 by 1080, the length planned, the
+// The checks a finished MP4 passes before it is kept: one video and one audio stream, at 1920 by 1080, the length planned, the
 // narration not ending early, and no slide blank. They run here, on the
 // file this worker just wrote, with ffprobe and ffmpeg.
 const (

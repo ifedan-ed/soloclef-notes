@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emailImapAccountSchema } from "@/features/email-imap-connect/api/email-imap-api";
+import { emailImapAccountSchema } from "@/features/mail-connect/api/email-imap-api";
 import {
 	MICROSOFT_MAIL_PARAM,
 	microsoftMailOutcome,
-	outlookHintKey,
 	returnPathWithoutOutcome,
-} from "@/features/email-imap-connect/lib/microsoft-mail-outcome";
+} from "@/features/mail-connect/lib/microsoft-mail-outcome";
 
 const base = {
 	id: "abc-123",
@@ -71,10 +70,4 @@ test("the page to come back to keeps its own query but not a previous outcome", 
 		"/dashboard/settings/connectors?q=mail"
 	);
 	assert.equal(returnPathWithoutOutcome({ pathname: "/dashboard/3", search: "" }), "/dashboard/3");
-});
-
-test("the Outlook hint points at the button only when the server can connect Microsoft", () => {
-	assert.equal(outlookHintKey(true), "outlook_hint_microsoft");
-	assert.equal(outlookHintKey(false), "outlook_hint");
-	assert.equal(outlookHintKey(undefined), null);
 });

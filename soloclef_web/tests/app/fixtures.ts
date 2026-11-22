@@ -24,7 +24,7 @@ function cachedToken(): string | null {
 		const raw = JSON.parse(fs.readFileSync(AUTH_STATE_PATH, "utf8")) as {
 			cookies?: { name: string; value: string }[];
 		};
-		return raw.cookies?.find((c) => c.name === "surfsense_session")?.value ?? null;
+		return raw.cookies?.find((c) => c.name === "soloclef_session")?.value ?? null;
 	} catch {
 		return null;
 	}

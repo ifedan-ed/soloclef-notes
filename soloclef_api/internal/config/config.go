@@ -1,12 +1,11 @@
 // Package config reads this service's settings from the environment.
 //
 // Every value that could name a server — the address to listen on, the
-// database, the Python tier — is required and has no default, because a default
-// here would be this estate's own deployment written into code the repository
-// ships (custom/README.md, "This server's own settings"). The auth settings
-// that must agree with the Python tier mirror that tier's own defaults, so a
-// deployment that leaves them unset gets the same behaviour on both tiers
-// rather than a guess.
+// database, the queue — is required and has no default, because a default
+// here would be one deployment written into code the repository ships. The
+// few settings that do have a default (cookie attributes, the brand name,
+// the pool size) have one that every deployment shares. The cookie names are
+// not settings at all (SessionCookie, RefreshCookie).
 package config
 
 import (
@@ -16,14 +15,26 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
+	"git.danvics.com/danvics/soloclef/soloclef_errorreports/dsn"
 )
 
 const prefix = "SOLOCLEF_API_"
 
+// The session and refresh cookies' names. The proxy matches them by name
+// (docker/proxy-go/routes.caddy), so changing one here signs every browser
+// out and needs the proxy's pattern changed in the same deploy.
+const (
+	SessionCookie = "soloclef_session"
+	RefreshCookie = "soloclef_refresh"
+)
+
 type Config struct {
 	// ListenAddress is host:port; a dev build is expected to bind loopback.
 	ListenAddress string
-	// FileStorageBackend mirrors the Python tier's FILE_STORAGE_BACKEND: the
+	// FileStorageBackend is FILE_STORAGE_BACKEND: the
 	// backend new files are written to, "local" or "s3". Required, with no
 	// default, so a replica never silently uses a store nobody named.
 	//
@@ -43,12 +54,11 @@ type Config struct {
 	// is a logged 500. Nothing is inferred: the settings being present never
 	// changes which backend is the configured one.
 	FileStorageBackend string
-	// FileStorageLocalPath is where, inside this process, the volume the
-	// Python tier mounts at FILE_STORAGE_LOCAL_PATH is mounted -- read-only
-	// is enough.
+	// FileStorageLocalPath is where, inside this process, the local file
+	// volume is mounted (FILE_STORAGE_LOCAL_PATH); read-only is enough.
 	FileStorageLocalPath string
-	// The bucket, mirroring the Python tier's six FILE_STORAGE_S3_* settings
-	// one for one (app/file_storage/settings.py). None has a default. With
+	// The bucket: the six FILE_STORAGE_S3_* settings, which the worker reads
+	// under the same names (soloclef_filestore). None has a default. With
 	// the "local" backend and none of the six set they are not read at all,
 	// and the secret files are not opened. With any one of them set, all six
 	// are required: a bucket described by half is somebody's mistake, and it
@@ -71,7 +81,7 @@ type Config struct {
 	// plain-value variable beside them to fall back on.
 	FileStorageS3AccessKey string
 	FileStorageS3SecretKey string
-	// DatabaseURL is a libpq/pgx URL for the same database the Python tier uses.
+	// DatabaseURL is a libpq/pgx URL for the application database.
 	//
 	// Its password is said once, in one of two places, and the deployment
 	// chooses which: inside DATABASE_URL, or in the file
@@ -84,47 +94,48 @@ type Config struct {
 	DatabaseURL string
 	// DatabaseMaxConnections caps this replica's share of Postgres.
 	DatabaseMaxConnections int32
-	// SessionSecret is the Python tier's SECRET_KEY: the HS256 key its access
-	// tokens are signed with. Nothing is verifiable without it. It is given
+	// SessionSecret is the HS256 key this app's access tokens are signed
+	// with. Nothing is verifiable without it. It is given
 	// as SESSION_SECRET or as the file SESSION_SECRET_FILE names: exactly
 	// one of the two, for the reason the database password is.
 	SessionSecret string
-	// SessionCookieName mirrors the Python tier's SESSION_COOKIE_NAME.
+	// SessionCookieName is the cookie a browser's session token travels in:
+	// always SessionCookie. It is a constant, not a setting, because the
+	// proxy in front of the API matches the cookie by name
+	// (docker/proxy-go/routes.caddy), and a setting it cannot follow would
+	// only let the two drift apart.
 	SessionCookieName string
-	// MinIssuedAt mirrors the Python tier's MIN_ISSUED_AT: tokens issued before
+	// MinIssuedAt is MIN_ISSUED_AT: tokens issued before
 	// this unix second are refused, which is how every session is ended at once.
 	MinIssuedAt int64
-	// RedisURL is the Python tier's REDIS_APP_URL: the same server and the same
-	// database, because the rate limit counter is shared with that tier rather
-	// than kept twice (internal/ratelimit) — and because the event bus's
-	// stream lives on it too, so an event published here is one the Python
-	// dispatcher reads (app/event_bus/stream/publisher.py reads the same
-	// setting; internal/eventstream).
+	// RedisURL is the Valkey database every replica shares: the rate limit
+	// counter (internal/ratelimit), so a client's budget is one budget
+	// whichever replica answers, and the event stream (internal/eventstream).
 	RedisURL string
-	// CeleryBrokerURL is the Python tier's CELERY_BROKER_URL: the broker a
-	// write's background work is enqueued on (internal/celeryqueue). It is a
-	// setting of its own rather than RedisURL above, because they are two
-	// settings there: the same server today, and a queue published to the
-	// wrong database is work no worker will ever see.
+	// CeleryBrokerURL is CELERY_BROKER_URL: the Valkey database a write's
+	// background work is enqueued on for the worker (internal/celeryqueue;
+	// the queue speaks Celery's message protocol, hence the name). It is a
+	// setting of its own rather than RedisURL above because the worker reads
+	// its own broker setting: the same server today, and a queue published
+	// to the wrong database is work no worker will ever see.
 	CeleryBrokerURL string
-	// CeleryDefaultQueue is CELERY_TASK_DEFAULT_QUEUE, which the connectors
-	// and heavy queue names are built from, exactly as app/celery_app.py
-	// builds them.
+	// CeleryDefaultQueue is CELERY_DEFAULT_QUEUE, which the connectors and
+	// heavy queue names are built from, as the worker builds them.
 	CeleryDefaultQueue string
-	// BrandName mirrors app.brand.BRAND_NAME: the product's name as the
+	// BrandName is BRAND_NAME: the product's name as the
 	// assistant and the mail use it.
 	BrandName string
-	// PostHogAPIKey mirrors POSTHOG_API_KEY. Empty is valid and means this
-	// deployment has telemetry off, as there: nothing is queued and nothing is
+	// PostHogAPIKey is POSTHOG_API_KEY. Empty is valid and means this
+	// deployment has telemetry off: nothing is queued and nothing is
 	// sent (internal/gatedanalytics).
 	PostHogAPIKey string
-	// PostHogHost mirrors POSTHOG_HOST. It is required whenever the key is set
+	// PostHogHost is POSTHOG_HOST. It is required whenever the key is set
 	// and has no default, because a default here would be a vendor's address
 	// written into code this repository ships.
 	PostHogHost string
 
-	// The speech service the podcasts use, mirroring the Python tier's TTS_*
-	// settings of the same names (soloclef_assistant/voices). TTSService is
+	// The speech service the podcasts use: the TTS_* settings, which the
+	// worker reads under the same names (soloclef_assistant/voices). TTSService is
 	// "<roster>/<model>", the model being what the LiteLLM proxy is asked
 	// for; it is empty on a deployment with no podcasts. Nothing here is
 	// checked: voices.New validates the four together at startup and refuses
@@ -134,25 +145,23 @@ type Config struct {
 	TTSServiceAPIBase string
 	TTSServiceAPIKey  string
 	TTSPodcastVoices  []string
-	// ErrorReportURL is app.exceptions.ISSUES_URL, which every error envelope
-	// carries: this deployment's own contact page.
+	// ErrorReportURL is the address every error envelope carries as the place
+	// to report a problem: this deployment's own contact page.
 	ErrorReportURL string
-	// AllowedOrigins is the list app.py builds from NEXT_FRONTEND_URL, so a
-	// cross-origin read gets the same CORS headers back. Empty is valid: a
-	// deployment with no address of its own allows only loopback, as there.
+	// AllowedOrigins is ALLOWED_ORIGINS, the origins a cross-origin read gets
+	// CORS headers for (internal/corsmirror). Empty is valid: a deployment
+	// with no address of its own allows only loopback.
 	AllowedOrigins []string
-	// CSRFAllowedOrigins mirrors CSRF_ALLOWED_ORIGINS: the origins a
+	// CSRFAllowedOrigins is CSRF_ALLOWED_ORIGINS: the origins a
 	// cookie-authenticated write may come from besides this deployment's own
 	// two addresses and its own host (internal/csrforigin).
 	CSRFAllowedOrigins []string
-	// PublicURL mirrors SURFSENSE_PUBLIC_URL and FrontendURL mirrors
-	// NEXT_FRONTEND_URL, which falls back to the public one there and does so
-	// here. Only their origins are read, and only by the CSRF check; empty is
-	// valid and contributes none, exactly as an unset one does there.
+	// PublicURL is PUBLIC_URL and FrontendURL is FRONTEND_URL, which falls
+	// back to the public one. Only their origins are read by the CSRF check;
+	// empty is valid and contributes none.
 	//
 	// FrontendURL is read by a response as well: every public share link's
-	// public_url is this address with its trailing slashes stripped, exactly
-	// as app/services/public_chat_service.py builds it
+	// public_url is this address with its trailing slashes stripped
 	// (internal/publiclinks).
 	PublicURL   string
 	FrontendURL string
@@ -179,9 +188,8 @@ type Config struct {
 	// OIDCProviderName is OIDC_PROVIDER_NAME, the `oauth_account.oauth_name`
 	// every identity this sign-in links is stored under. It is said, not
 	// defaulted: changing it orphans every link already made, so a
-	// deployment names the value its rows carry (the Python tier's default
-	// was "authentik"), and a guess would silently make new accounts for
-	// people who already have one.
+	// deployment names the value its rows carry, and a guess would silently
+	// make new accounts for people who already have one.
 	//
 	// FrontendURL above is required with it too: a finished or refused
 	// sign-in sends the browser back to the web app.
@@ -203,9 +211,8 @@ type Config struct {
 	// single sign-on", which the app is then given too.
 	//
 	// OIDCDisplayName is OIDC_DISPLAY_NAME, required: the provider as a
-	// sentence names it ("Example SSO can't be reached right now"). The
-	// Python tier cut it out of the button's words; a name is not something
-	// to guess from a label, so it is said.
+	// sentence names it ("Example SSO can't be reached right now"). A name
+	// is not something to guess from the button's words, so it is said.
 	//
 	// OIDCAppRedirects is OIDC_APP_REDIRECTS, the phone app's return
 	// addresses (comma-separated, "soloclef://auth"): the only places an
@@ -215,7 +222,7 @@ type Config struct {
 	OIDCButtonLabel  string
 	OIDCDisplayName  string
 	OIDCAppRedirects []string
-	// SMTPEnabled says whether this tier sends mail, which today is the
+	// SMTPEnabled says whether the API sends mail, which today is the
 	// password-reset link and nothing else (internal/signin). Required,
 	// exactly "true" or "false": with it off a reset is refused in so many
 	// words rather than answered as if a mail were on its way.
@@ -248,36 +255,25 @@ type Config struct {
 	// E2ESeedSecret is what every /__e2e__ request must carry. Read only
 	// when the routes are on, and required then; it has no default.
 	E2ESeedSecret string
-	// RefreshCookieName mirrors REFRESH_COOKIE_NAME (same default). It is the
-	// second cookie `clear_session` deletes, so a deployment that renames it
-	// and does not tell this tier would leave a browser holding a refresh
-	// cookie after the account was deleted
-	// (internal/accountprofile.CookiePolicy).
+	// RefreshCookieName is the refresh cookie's name: always RefreshCookie,
+	// a constant for the reason SessionCookieName is one. It is the second
+	// cookie the account delete clears (internal/accountprofile.CookiePolicy).
 	RefreshCookieName string
-	// CookieDomain mirrors COOKIE_DOMAIN (`or None`, so empty means no Domain
-	// attribute at all) and SessionCookieSameSite and
-	// SessionCookieSecurePolicy mirror SESSION_COOKIE_SAMESITE and
-	// SESSION_COOKIE_SECURE_POLICY, both lower-cased as that config
-	// lower-cases them. All three are written into the Set-Cookie bytes the
-	// account delete answers with, which is the only route of this tier that
+	// CookieDomain is COOKIE_DOMAIN (empty means no Domain attribute at
+	// all), and SessionCookieSameSite and SessionCookieSecurePolicy are
+	// SESSION_COOKIE_SAMESITE and SESSION_COOKIE_SECURE_POLICY, both
+	// lower-cased. All three are written into the Set-Cookie headers the
+	// account delete answers with, which is the only route of the API that
 	// writes one.
 	CookieDomain              string
 	SessionCookieSameSite     string
 	SessionCookieSecurePolicy string
-	// DisableNewAgentStack mirrors SOLOCLEF_DISABLE_NEW_AGENT_STACK, which
-	// the agent flags route answers (internal/agentflags). It is read as
-	// app/agents/chat/multi_agent_chat/shared/feature_flags.py read it —
-	// stripped, lower-cased, and one of `1`, `true`, `yes` or `on` — with
-	// that module's own default. (SOLOCLEF_ENABLE_PERMISSION is gone: the
-	// tool permissions it hid are read by the chat on every deployment, so
-	// hiding their routes only hid the way to change them.)
-	//
-	// One edge differs and cannot be closed from here: a variable that is
-	// *present but empty* is False there and the default here, because Go's
-	// environment accessor cannot tell an empty value from an unset one. Every
-	// other setting in this file has the same limitation.
+	// DisableNewAgentStack is DISABLE_NEW_AGENT_STACK, which the agent flags
+	// route answers (internal/agentflags): stripped, lower-cased, and one of
+	// `1`, `true`, `yes` or `on`; off when unset. A variable that is present
+	// but empty reads as unset, as every setting in this file does.
 	DisableNewAgentStack bool
-	// The chat (internal/chat), which this tier runs itself: the model, the
+	// The chat (internal/chat), which the API runs itself: the model, the
 	// search over indexed documents, the outside sources, and the bounds of
 	// one turn. Every one of these is required unless it says otherwise, and
 	// none has a default. An address or a model name written here would be
@@ -286,7 +282,7 @@ type Config struct {
 	// nobody agreed to.
 	//
 	// LiteLLMURL is the model proxy's OpenAI-compatible root, ending in /v1.
-	// It is the only way this tier reaches a model: no provider is ever
+	// It is the only way the API reaches a model: no provider is ever
 	// called directly, so there is no provider URL or provider key here.
 	// LiteLLMKey is the *contents* of the file LITELLM_KEY_FILE names, read
 	// as the bucket's two secrets are: a mounted file, never a plain value.
@@ -315,7 +311,7 @@ type Config struct {
 	// whether the best candidates are scored again against the full vectors
 	// and QdrantSearchOversampling how many times the wanted number are
 	// fetched for that. The three booleans and numbers are measured choices
-	// about one collection (custom/docs/vector-store.md), so they are that
+	// about one collection, measured against its own data, so they are that
 	// deployment's to state: exactly "true" or "false", and a number that
 	// is at least 1.
 	QdrantSearchHNSWEf       int
@@ -328,6 +324,22 @@ type Config struct {
 	NCBITool   string
 	NCBIEmail  string
 	NCBIAPIKey string
+	// BrowserbaseMode is whose Browserbase account the chat's browser
+	// reader (browse_page, pages drawn by JavaScript) and the research
+	// box's renders use: server, user or off (BROWSERBASE_KEY_MODE,
+	// required, no default). In server mode BrowserbaseAPIKey (the contents
+	// of BROWSERBASE_API_KEY_FILE) and BrowserbaseProjectID are required
+	// and are everyone's account; in user and off modes both must be empty
+	// (user: each account connects its own in Connectors).
+	BrowserbaseMode      keymode.Mode
+	BrowserbaseAPIKey    string
+	BrowserbaseProjectID string
+	// WebSearch is Exa's and Tavily's key mode (EXA_KEY_MODE and
+	// TAVILY_KEY_MODE, server or user, required) and, in server mode, the
+	// server's key (EXA_API_KEY_FILE, TAVILY_API_KEY_FILE, which must be
+	// empty in user mode). The mode decides alone: a server-mode provider
+	// never reads an account's key, a user-mode one never the server's.
+	WebSearch map[websearch.Provider]websearch.ProviderSetting
 	// ChatMaxSteps is how many steps (model calls and the tool calls they
 	// ask for) one turn may take, and ChatMaxTurn how long it may run, read
 	// from CHAT_MAX_TURN_SECONDS.
@@ -431,17 +443,7 @@ type Config struct {
 	MicrosoftMailClientSecret string
 	MicrosoftMailTenant       string
 	MicrosoftMailRedirectURI  string
-	// The two settings Stalwart's sign-in for a JMAP mailbox needs
-	// (internal/jmapconnect). Optional, as a pair: a deployment that sets
-	// neither offers JMAP mailboxes by app password only, and says so.
-	// JMAPMailClientID is the https address this tier serves its client
-	// metadata document at (its path is jmapconnect.ClientDocumentPath):
-	// Stalwart takes that address as the app's client id and reads the
-	// redirect URI from the document. JMAPMailRedirectURI is that redirect
-	// URI, whose path is jmapconnect.CallbackPath.
-	JMAPMailClientID    string
-	JMAPMailRedirectURI string
-	// MCPOAuthRedirectURI is MCP_OAUTH_REDIRECT_URI: this tier's callback
+	// MCPOAuthRedirectURI is MCP_OAUTH_REDIRECT_URI: the API's callback
 	// for an MCP server's OAuth sign-in as the world reaches it, the public
 	// address of /api/v1/connectors/mcp/oauth/callback. Empty, no sign-in
 	// is offered and the form says so; set, FRONTEND_URL is required too,
@@ -450,6 +452,28 @@ type Config struct {
 	// address; one that does not must have it registered for the client id
 	// a person types.
 	MCPOAuthRedirectURI string
+	// ErrorReportsEnabled is ERROR_REPORTS_ENABLED, required, exactly "true"
+	// or "false": whether errors go to a Sentry-compatible collector such as
+	// GlitchTip. With it on, the API reports its own errors (every line it
+	// logs at ERROR, a request's panic included) and relays the website's
+	// and the app's (internal/errorrelay); with it off none of the settings
+	// below is read, the relay's routes answer 404 and GET /api/v1/errors
+	// tells both clients to send nothing.
+	//
+	// The three DSNs are the *contents* of the files
+	// ERROR_REPORTS_WEB_DSN_FILE, ERROR_REPORTS_APP_DSN_FILE and
+	// ERROR_REPORTS_SERVER_DSN_FILE name, one collector project each, all
+	// required with reporting on. The website's and the app's never leave
+	// this process: their code is public, so a key shipped in it would be
+	// too. ErrorReportsEnvironment is ERROR_REPORTS_ENVIRONMENT, what every
+	// report is filed under, required with it on. FRONTEND_URL is required
+	// with it on as well: its origin is the only one the website's reports
+	// are taken from.
+	ErrorReportsEnabled     bool
+	ErrorReportsEnvironment string
+	ErrorReportsWebDSN      string
+	ErrorReportsAppDSN      string
+	ErrorReportsServerDSN   string
 	// ShutdownGrace is how long in-flight requests have after a signal.
 	ShutdownGrace time.Duration
 	// LogLevel is debug, info, warn or error.
@@ -487,9 +511,9 @@ func Load(env func(string) string) (Config, error) {
 	}
 
 	// The three below are for settings with no default. `number` above takes
-	// a fallback because the settings it reads mirror the Python tier's own
-	// defaults; the chat's settings mirror nothing, so a missing one is
-	// reported and a wrong one is reported with what it has to be.
+	// a fallback for the two settings with a value every deployment shares
+	// (the pool size, and MIN_ISSUED_AT's "no cut-off"); for these a missing
+	// one is reported and a wrong one is reported with what it has to be.
 	requiredWhole := func(name string) int {
 		text := required(name)
 		if text == "" {
@@ -579,33 +603,29 @@ func Load(env func(string) string) (Config, error) {
 		CeleryBrokerURL:        required("CELERY_BROKER_URL"),
 		CeleryDefaultQueue:     required("CELERY_DEFAULT_QUEUE"),
 		DatabaseMaxConnections: int32(number("DATABASE_MAX_CONNECTIONS", "10")),
-		// app/config: SESSION_COOKIE_NAME, MIN_ISSUED_AT.
-		SessionCookieName: optional("SESSION_COOKIE_NAME", "surfsense_session"),
-		// app/brand.py, same default.
-		BrandName:         optional("BRAND_NAME", "Soloclef Notes"),
-		PostHogAPIKey:     optional("POSTHOG_API_KEY", ""),
-		PostHogHost:       strings.TrimRight(optional("POSTHOG_HOST", ""), "/"),
-		TTSService:        optional("TTS_SERVICE", ""),
-		TTSServiceAPIBase: optional("TTS_SERVICE_API_BASE", ""),
+		SessionCookieName:      SessionCookie,
+		BrandName:              optional("BRAND_NAME", "Soloclef Notes"),
+		PostHogAPIKey:          optional("POSTHOG_API_KEY", ""),
+		PostHogHost:            strings.TrimRight(optional("POSTHOG_HOST", ""), "/"),
+		TTSService:             optional("TTS_SERVICE", ""),
+		TTSServiceAPIBase:      optional("TTS_SERVICE_API_BASE", ""),
 		// The proxy's key for speech, as a value or (in a deployment that
 		// mounts its secrets) as the file it is in.
 		TTSServiceAPIKey: optionalPlainOrFile("TTS_SERVICE_API_KEY"),
 		TTSPodcastVoices: splitList(optional("TTS_PODCAST_VOICES", "")),
 		MinIssuedAt:      number("MIN_ISSUED_AT", "0"),
-		// app/auth/csrf.py's _allowed_origins and app/config: the same three
-		// inputs, with NEXT_FRONTEND_URL's own fallback below.
+		// The CSRF check's three inputs, with FRONTEND_URL's fallback to
+		// PUBLIC_URL below.
 		CSRFAllowedOrigins: splitList(optional("CSRF_ALLOWED_ORIGINS", "")),
 		PublicURL:          optional("PUBLIC_URL", ""),
 		FrontendURL:        optional("FRONTEND_URL", ""),
-		// app/config: REFRESH_COOKIE_NAME, COOKIE_DOMAIN (`or None`),
-		// SESSION_COOKIE_SAMESITE and SESSION_COOKIE_SECURE_POLICY, with the
-		// same defaults and the same lower-casing.
-		RefreshCookieName:         optional("REFRESH_COOKIE_NAME", "surfsense_refresh"),
+		// The refresh cookie's fixed name and the cookie attributes,
+		// lower-cased.
+		RefreshCookieName:         RefreshCookie,
 		CookieDomain:              optional("COOKIE_DOMAIN", ""),
 		SessionCookieSameSite:     strings.ToLower(optional("SESSION_COOKIE_SAMESITE", "lax")),
 		SessionCookieSecurePolicy: strings.ToLower(optional("SESSION_COOKIE_SECURE_POLICY", "auto")),
-		// feature_flags.py's _env_bool, with that module's own defaults.
-		DisableNewAgentStack: truth(env, "DISABLE_NEW_AGENT_STACK", false),
+		DisableNewAgentStack:      truth(env, "DISABLE_NEW_AGENT_STACK", false),
 		// The chat's settings (see the fields). TrimRight on the two
 		// addresses for the reason POSTHOG_HOST has it: a path is appended
 		// to each, and "…/v1/" would make "…/v1//chat/completions".
@@ -648,10 +668,9 @@ func Load(env func(string) string) (Config, error) {
 		MicrosoftMailClientID:     optional("MICROSOFT_MAIL_CLIENT_ID", ""),
 		MicrosoftMailClientSecret: secretFile("MICROSOFT_MAIL_CLIENT_SECRET_FILE"),
 		MicrosoftMailTenant:       optional("MICROSOFT_MAIL_TENANT", ""),
-		JMAPMailClientID:          optional("JMAP_MAIL_CLIENT_ID", ""),
-		JMAPMailRedirectURI:       optional("JMAP_MAIL_REDIRECT_URI", ""),
 		MicrosoftMailRedirectURI:  optional("MICROSOFT_MAIL_REDIRECT_URI", ""),
 		MCPOAuthRedirectURI:       optional("MCP_OAUTH_REDIRECT_URI", ""),
+		ErrorReportsEnabled:       requiredSwitch("ERROR_REPORTS_ENABLED"),
 	}
 
 	if config.FrontendURL == "" {
@@ -673,6 +692,52 @@ func Load(env func(string) string) (Config, error) {
 	webAddress("MCP_OAUTH_REDIRECT_URI", config.MCPOAuthRedirectURI)
 	if config.MCPOAuthRedirectURI != "" && config.FrontendURL == "" {
 		problems = append(problems, prefix+"MCP_OAUTH_REDIRECT_URI is set and FRONTEND_URL is not: the sign-in's callback has nowhere to send the person")
+	}
+
+	// A key mode's server-only settings: required in server mode, and
+	// refused when given in another, where nothing would read them and a
+	// reader of the settings would think they were in use.
+	serverOnly := func(modeName string, mode keymode.Mode, names ...string) {
+		if mode == keymode.Server || mode == "" {
+			return
+		}
+		for _, name := range names {
+			if strings.TrimSpace(env(prefix+name)) != "" {
+				problems = append(problems, prefix+name+" must be empty when "+prefix+modeName+" is "+string(mode))
+			}
+		}
+	}
+	keyMode := func(name string, allowOff bool) keymode.Mode {
+		if strings.TrimSpace(env(prefix+name)) == "" {
+			problems = append(problems, prefix+name+" is required")
+			return ""
+		}
+		mode, err := keymode.Parse(prefix+name, env(prefix+name), allowOff)
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+		return mode
+	}
+
+	// Browserbase: the server's account in server mode, nothing else read
+	// otherwise.
+	config.BrowserbaseMode = keyMode("BROWSERBASE_KEY_MODE", true)
+	if config.BrowserbaseMode == keymode.Server {
+		config.BrowserbaseAPIKey = requiredSecretFile("BROWSERBASE_API_KEY_FILE")
+		config.BrowserbaseProjectID = strings.TrimSpace(required("BROWSERBASE_PROJECT_ID"))
+	}
+	serverOnly("BROWSERBASE_KEY_MODE", config.BrowserbaseMode, "BROWSERBASE_API_KEY_FILE", "BROWSERBASE_PROJECT_ID")
+
+	// Exa and Tavily, provider by provider.
+	config.WebSearch = map[websearch.Provider]websearch.ProviderSetting{}
+	for _, provider := range websearch.Providers {
+		upper := strings.ToUpper(string(provider))
+		setting := websearch.ProviderSetting{Mode: keyMode(upper+"_KEY_MODE", false)}
+		if setting.Mode == keymode.Server {
+			setting.ServerKey = requiredSecretFile(upper + "_API_KEY_FILE")
+		}
+		serverOnly(upper+"_KEY_MODE", setting.Mode, upper+"_API_KEY_FILE")
+		config.WebSearch[provider] = setting
 	}
 
 	// Single sign-on, whole when it is switched on and unread when it is off.
@@ -734,6 +799,32 @@ func Load(env func(string) string) (Config, error) {
 	}
 	if config.OIDCEnabled || config.SMTPEnabled {
 		webAddress("FRONTEND_URL", config.FrontendURL)
+	}
+
+	// Error reports, whole when they are switched on and unread when they
+	// are off.
+	if config.ErrorReportsEnabled {
+		config.ErrorReportsEnvironment = required("ERROR_REPORTS_ENVIRONMENT")
+		collectorProject := func(name string) string {
+			path := required(name)
+			if path == "" {
+				return ""
+			}
+			value, problem := dsn.ReadFile(path)
+			if problem != "" {
+				problems = append(problems, prefix+name+" names "+strconv.Quote(path)+", which "+problem)
+			}
+			return value
+		}
+		config.ErrorReportsWebDSN = collectorProject("ERROR_REPORTS_WEB_DSN_FILE")
+		config.ErrorReportsAppDSN = collectorProject("ERROR_REPORTS_APP_DSN_FILE")
+		config.ErrorReportsServerDSN = collectorProject("ERROR_REPORTS_SERVER_DSN_FILE")
+		if config.FrontendURL == "" {
+			problems = append(problems, prefix+"FRONTEND_URL is required when "+prefix+"ERROR_REPORTS_ENABLED is true: the website's reports are taken from its origin only")
+		} else if !(config.OIDCEnabled || config.SMTPEnabled) {
+			// Checked below already when either of those is on.
+			webAddress("FRONTEND_URL", config.FrontendURL)
+		}
 	}
 
 	// The sandbox, whole when it is switched on and unread when it is off.
@@ -900,8 +991,8 @@ func readSecretFile(path string) (secret, problem string) {
 	return secret, ""
 }
 
-// truth is feature_flags.py's `_env_bool`: the value stripped, lower-cased, and
-// one of `1`, `true`, `yes` or `on`.
+// truth reads a loose boolean switch: the value stripped, lower-cased, and
+// one of `1`, `true`, `yes` or `on`; anything else is false.
 func truth(env func(string) string, name string, fallback bool) bool {
 	raw := strings.TrimSpace(env(prefix + name))
 	if raw == "" {

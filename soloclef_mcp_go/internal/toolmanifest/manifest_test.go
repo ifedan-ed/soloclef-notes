@@ -15,8 +15,8 @@ import (
 // manifest is the tools/list this server publishes. The tool names, parameter
 // names and descriptions in it are the contract a client has in its
 // configuration, so this file is the specification and this test is what
-// proves nothing moved by accident. It was first captured from the Python
-// server; it changes now only on purpose, together with connect-your-agent.mdx.
+// proves nothing moved by accident. It changes only on purpose, together with
+// connect-your-agent.mdx.
 const manifest = "testdata/tools_list.json"
 
 func TestPublishedSurfaceIsTheManifest(t *testing.T) {

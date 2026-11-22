@@ -3,8 +3,8 @@
 // Two transports share one build. Over stdio, a client launches one process per
 // user and the key comes from the environment, so it is required there. Over
 // streamable HTTP, one process serves many users, each passing its own key per
-// request or signing in through the identity provider from claude.ai or ChatGPT;
-// the transport's identity middleware enforces either.
+// request, which the transport's identity middleware checks with the API before
+// it answers anything.
 //
 // For stdio, stdout is the protocol channel, so every log line goes to stderr.
 package main
@@ -16,11 +16,12 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/httptransport"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keycheck"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/mcpserver"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/settings"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/toolmanifest"
@@ -47,36 +48,39 @@ func run(arguments []string) error {
 		}
 	}
 
-	configuration := settings.FromEnvironment()
+	configuration, err := settings.FromEnvironment()
+	if err != nil {
+		return err
+	}
 	server, _, err := mcpserver.Build(configuration)
 	if err != nil {
 		return err
 	}
 
-	transport := strings.TrimSpace(os.Getenv("SURFSENSE_MCP_TRANSPORT"))
-	if transport == "" {
-		transport = "stdio"
-	}
-	switch transport {
-	case "streamable-http", "http":
+	// settings has already refused any other transport.
+	if configuration.Transport == settings.TransportHTTP {
 		return serveHTTP(server, configuration)
-	case "stdio":
-		if configuration.APIKey == "" {
-			return fmt.Errorf(
-				"SURFSENSE_API_KEY is required for stdio transport. Create an API " +
-					"key in Soloclef Notes (Settings -> API) and pass it via the " +
-					"SURFSENSE_API_KEY environment variable.")
-		}
-		return server.Run(context.Background(), &mcp.StdioTransport{})
-	default:
-		return fmt.Errorf("unknown transport %q", transport)
 	}
+	if configuration.APIKey == "" {
+		return fmt.Errorf(
+			"%s is required for stdio transport. Create an API key in Soloclef "+
+				"Notes (Settings -> API) and pass it via the %s environment variable.",
+			settings.APIKeyVariable, settings.APIKeyVariable)
+	}
+	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
+
+// keyCheckTimeout bounds the API's answer to whether a key works.
+const keyCheckTimeout = 10 * time.Second
 
 func serveHTTP(server *mcp.Server, configuration settings.Settings) error {
 	address := net.JoinHostPort(configuration.Host, fmt.Sprintf("%d", configuration.Port))
+	// A key check is one small read; it gets its own short bound rather than
+	// the tool calls' long one, so a slow API refuses a connect in seconds
+	// instead of holding an agent's initialize for minutes.
+	keys := keycheck.New(configuration.APIBase(), keyCheckTimeout, time.Now)
 	slog.Info("serving MCP over streamable HTTP", "address", address)
-	return http.ListenAndServe(address, httptransport.Build(server))
+	return http.ListenAndServe(address, httptransport.Build(server, keys))
 }
 
 func dumpTools() error {

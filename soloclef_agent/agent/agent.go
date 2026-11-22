@@ -9,8 +9,8 @@
 //
 // Behaviour around the loop's two actions is a hook: a function handed the
 // model call or the tool call and the next step, stacked in the order of a
-// slice (see hooks.go). That replaces the Python chat's twenty-six numbered
-// middleware slots. There is no compile step: New checks a handful of fields
+// slice (see hooks.go), not numbered middleware slots whose order lives in a
+// list. There is no compile step: New checks a handful of fields
 // and builds two small maps, so an agent is cheap enough to build per turn
 // from that turn's own prompt, tools and permissions, and nothing about a
 // user needs caching between turns. BenchmarkNew measures it.

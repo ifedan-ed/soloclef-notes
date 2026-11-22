@@ -16,6 +16,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/agentrules"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/addsources"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
 // adding stands in for the research import: it records who asked to add
@@ -77,10 +78,10 @@ func TestANotebooksChatCanAddSourcesToItsNotebook(t *testing.T) {
 		t.Errorf("the step display's line: %+v", line)
 	}
 
-	// With PubMed picked it is still offered: "search PubMed and add the
-	// best two" is one request.
-	if names, _, _ = shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "all", PreferredTool: "pubmed"}, script); has(names, addsources.ToolName, "pubmed_search") != 2 {
-		t.Errorf("a notebook message that picked PubMed was offered %v", names)
+	// Offered beside the searches that find what it adds: "search PubMed
+	// and add the best two" is one request.
+	if names, _, _ = shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "documents"}, script); has(names, addsources.ToolName, "pubmed_search", "web_crawl") != 3 {
+		t.Errorf("a notebook chat was offered %v", names)
 	}
 	// Switched off in the composer, it is not.
 	if names, _, _ = shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "documents", DisabledTools: []string{addsources.ToolName}}, script); has(names, addsources.ToolName) != 0 {
@@ -170,39 +171,28 @@ func TestAddSourcesCanBeMarkedAskFirst(t *testing.T) {
 	t.Error("add_sources is not on the settings page")
 }
 
-// A notebook's chat searches the scholarly indexes with nothing picked
-// (Daniel, 2026-11-14), and is told to search its sources first. The web
-// (the account's own paid key) and the page reader still wait for a pick,
-// and a run nobody attends gets neither.
-func TestANotebooksChatSearchesPapersWithoutAPick(t *testing.T) {
+// A notebook's chat has the outside sources every chat has, and is told
+// to search its sources first and to add what answers the question; a run
+// nobody attends keeps to its notebook.
+func TestANotebooksChatSearchesOutsideAfterItsSources(t *testing.T) {
 	script := modeltest.NewScript(modeltest.Reply{Text: "ok"}, modeltest.Reply{Text: "ok"}, modeltest.Reply{Text: "ok"},
 		modeltest.Reply{Text: "ok"}, modeltest.Reply{Text: "ok"})
 	data := newRows()
-	assembled, _, _, _ := production(t, script, script, data, checkpoint.NewMemory(), connected{})
+	assembled, _, _, _ := production(t, script, script, data, checkpoint.NewMemory(), connected{websearch.Exa: true})
 	assembled.Sources = &adding{}
-
-	// A plain chat limited to documents gets no scholarly search.
-	if names, _, _ := shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "documents"}, script); has(names, "pubmed_search") != 0 {
-		t.Errorf("a plain chat limited to documents was offered %v", names)
-	}
 
 	data.about.Notebook = &Notebook{ID: 5, Title: "Biology", DocumentIDs: []int64{12}}
 	names, system, _ := shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "documents"}, script)
-	if has(names, "pubmed_search") != 1 {
-		t.Errorf("a notebook's chat with nothing picked was offered %v", names)
+	if has(names, "pubmed_search", "exa_web_search", "web_crawl", addsources.ToolName) != 4 {
+		t.Errorf("a notebook's chat was offered %v", names)
 	}
-	for _, name := range names {
-		if strings.HasPrefix(name, "exa_") || strings.HasPrefix(name, "tavily_") || name == "web_crawl" {
-			t.Errorf("a notebook's chat with nothing picked was offered the web's %s", name)
-		}
-	}
-	for _, said := range []string{"Search the notebook first", "reach outside the notebook", "add the papers that answer the question with add_sources"} {
+	for _, said := range []string{"Search the notebook first", "reach outside the notebook", "Add the papers and pages that answer the question with add_sources"} {
 		if !strings.Contains(system, said) {
 			t.Errorf("the prompt lacks %q:\n%s", said, system)
 		}
 	}
 	// A run nobody attends keeps the tools it was made with.
-	if names, _, _ = shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "documents", Unattended: &assembly.Unattended{NotebookID: 5}}, script); has(names, "pubmed_search") != 0 {
+	if names, _, _ = shown(t, assembled, Turn{ThreadID: 1, UserID: ada, Scope: "all", Unattended: &assembly.Unattended{NotebookID: 5}}, script); has(names, "pubmed_search", "exa_web_search", "web_crawl") != 0 {
 		t.Errorf("an unattended notebook turn was offered %v", names)
 	}
 	data.about.Notebook = nil

@@ -63,7 +63,7 @@ func newWorld(t *testing.T) *world {
 	api := humago.New(mux, huma.DefaultConfig("test", "0.0.1"))
 	Routes{Marks: Store{Pool: pool}, Errors: errorenvelope.Writer{ReportURL: "https://notes.example/contact"}, Logger: logger}.Register(api)
 	w := &world{t: t, pool: pool, method: principal.MethodSession}
-	// The caller is whoever the tier's gate resolved; here, a header.
+	// The caller is whoever the API's gate resolved; here, a header.
 	withCaller := http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if caller := request.Header.Get("X-Test-Caller"); caller != "" {
 			request = request.WithContext(principal.WithPrincipal(request.Context(), principal.Principal{UserID: caller, Method: w.method}))

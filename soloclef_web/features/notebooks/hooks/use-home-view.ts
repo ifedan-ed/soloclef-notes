@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type HomeView = "grid" | "list";
-const KEY = "surfsense:notebooks-home-view";
+const KEY = "soloclef:notebooks-home-view";
 
 /** Grid or list on the notebooks home; remembered per browser, best effort. */
 export function useHomeView() {

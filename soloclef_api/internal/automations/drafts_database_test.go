@@ -109,7 +109,7 @@ func TestADraftIsCreatedOnceByItsOwner(t *testing.T) {
 	}
 
 	// The chat's check is the route's own: the same problems, in the same
-	// words, including what only this tier can vouch for.
+	// words, including what only the API can vouch for.
 	var bobsNotebook int64
 	if err := pool.QueryRow(ctx, `INSERT INTO notebooks (user_id, title) VALUES ($1, 'Bob''s') RETURNING id`, bob).Scan(&bobsNotebook); err != nil {
 		t.Fatal(err)

@@ -19,11 +19,10 @@ import (
 )
 
 // The knowledge-base specialist is offered in every chat, a notebook's
-// included (the web and the phone chat only in notebooks), and not for a
-// message with a source picked, which asked for that source. Where it is
+// included (the web and the phone chat only in notebooks). Where it is
 // offered, the prompt says what it is for, and the step display has its
 // line.
-func TestTheKnowledgeBaseSpecialistIsOfferedUnlessASourceIsPicked(t *testing.T) {
+func TestTheKnowledgeBaseSpecialistIsOfferedInEveryChat(t *testing.T) {
 	ask := func(data *rows, turn Turn) (tools []string, system string, built Built) {
 		t.Helper()
 		script := modeltest.NewScript(modeltest.Reply{Text: "ok"})
@@ -62,8 +61,8 @@ func TestTheKnowledgeBaseSpecialistIsOfferedUnlessASourceIsPicked(t *testing.T) 
 		t.Errorf("the step display has no line for the specialist or its tools: %+v", built.Activities)
 	}
 
-	if tools, system, _ := ask(newRows(), Turn{ThreadID: 1, UserID: ada, Scope: "all", PreferredTool: "exa"}); has(tools) || strings.Contains(system, "<knowledge_base>") {
-		t.Errorf("a message with a source picked: %v", tools)
+	if tools, system, _ := ask(newRows(), Turn{ThreadID: 1, UserID: ada, Scope: "all"}); !has(tools) || !strings.Contains(system, "<knowledge_base>") {
+		t.Errorf("a chat with the web: %v", tools)
 	}
 	notebook := newRows()
 	notebook.about.Notebook = &Notebook{ID: 5, Title: "Biology", DocumentIDs: []int64{12}}

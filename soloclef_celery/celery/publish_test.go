@@ -6,11 +6,10 @@ import (
 	"time"
 )
 
-// The captured envelope is the contract in both directions: phase 1 proved the
-// decoder reads what Celery's client writes, and this proves the encoder
-// writes it. Byte for byte, because a beat tick is published for a *Python*
-// worker to consume and the only way to know the spelling is right is to
-// spell it.
+// The captured envelope, written by Celery's own client, is the contract in
+// both directions: the decoder reads it, and this proves the encoder writes
+// it byte for byte, so every producer's messages are in the one spelling
+// already on the queue.
 func TestEncodeReproducesTheCapturedLiveEnvelope(t *testing.T) {
 	raw, err := Encode(Task{
 		Name:         "probe.wire_format",
@@ -38,7 +37,7 @@ func TestEncodeRoundTripsThroughTheDecoder(t *testing.T) {
 		Name:        "evict_etl_cache",
 		ID:          "00000000-0000-4000-8000-000000000001",
 		RootID:      "00000000-0000-4000-8000-000000000001",
-		RoutingKey:  "surfsense",
+		RoutingKey:  "notes",
 		DeliveryTag: "00000000-0000-4000-8000-000000000002",
 		Expires:     due.Add(10 * time.Minute),
 		ETA:         due,
@@ -50,7 +49,7 @@ func TestEncodeRoundTripsThroughTheDecoder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
-	if msg.Task != "evict_etl_cache" || msg.Queue != "surfsense" {
+	if msg.Task != "evict_etl_cache" || msg.Queue != "notes" {
 		t.Errorf("task %q on %q", msg.Task, msg.Queue)
 	}
 	if len(msg.Args) != 0 || len(msg.Kwargs) != 0 {
@@ -65,7 +64,7 @@ func TestEncodeRoundTripsThroughTheDecoder(t *testing.T) {
 }
 
 // An eta or expires is written the way Python's datetime.isoformat writes one,
-// because a Celery worker parses these headers with its own parser.
+// the protocol's spelling, which the decoder reads back as RFC 3339.
 func TestEncodeWritesTimesAsPythonIsoformat(t *testing.T) {
 	raw, err := Encode(Task{
 		Name: "t", ID: "i", RootID: "i", RoutingKey: "q", DeliveryTag: "d",

@@ -103,7 +103,7 @@ func TestRegisterRefusesAnIncompleteSetOfDependencies(t *testing.T) {
 			if err := Register(api, dependencies); err == nil {
 				t.Fatal("registered anyway")
 			}
-			// Refused before anything was mounted: a tier that started with
+			// Refused before anything was mounted: an API that started with
 			// half of these routes would answer 500 on the other half.
 			if len(api.OpenAPI().Paths) != 0 {
 				t.Errorf("%d paths were mounted before the refusal", len(api.OpenAPI().Paths))

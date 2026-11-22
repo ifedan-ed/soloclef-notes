@@ -24,11 +24,11 @@
 //     stack's seed secret, compared in constant time. The secret has no
 //     default: a stack that switches the routes on names its own.
 //   - They are not in the served-route list, so they are outside the rate
-//     limiter (which is the point of the token route) and outside the
-//     parity inventory: they are not routes of the product.
+//     limiter (which is the point of the token route): they are not routes
+//     of the product.
 //
-// The Python tier kept its seed routes in a tests tree that its image left
-// out. One Go binary serves both, so the switch and the secret do that job.
+// The production image is the same binary, so the switch and the secret are
+// what keep the routes out of production.
 //
 // # What a seed writes
 //
@@ -36,8 +36,8 @@
 // or address the request names, and files in the stack's own file store
 // under the keys the product uses. The viewers under test then read a
 // seeded output exactly as they read a generated one. The files are fixed
-// fixtures compiled in (fixtures/); the Python built them on each request
-// with ffmpeg and four document libraries, which the API image does not
+// fixtures compiled in (fixtures/), because building them on each request
+// would need ffmpeg and document libraries, which the API image does not
 // carry.
 package e2eseed
 

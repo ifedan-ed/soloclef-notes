@@ -12,9 +12,9 @@ import (
 // setting the two flags kombu's Channel._do_restore_message sets, so a worker
 // receiving it a second time can tell.
 //
-// The envelope is decoded and re-encoded, which reorders its keys. That is
-// what the Python transport does to the same message, and nothing reads the
-// envelope as bytes, so the content is what has to survive — not the spelling.
+// The envelope is decoded and re-encoded, which reorders its keys. Nothing
+// reads the envelope as bytes, so the content is what has to survive — not
+// the spelling.
 func markRedelivered(raw []byte) ([]byte, error) {
 	var payload map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &payload); err != nil {
@@ -51,12 +51,9 @@ func markRedelivered(raw []byte) ([]byte, error) {
 
 // restoreKey names the Redis list a message goes back to.
 //
-// Celery publishes these tasks through the anonymous exchange with the queue
-// as the routing key, and kombu's own _lookup answers the anonymous exchange
-// with the routing key itself, so the routing key the producer recorded is the
-// queue. The priority picks which of that queue's lists. Deriving it this way
-// rather than reading the binding table is checked against kombu in
-// celery_interop_test.go.
+// Every producer publishes through the anonymous exchange with the queue as
+// the routing key, so the routing key the producer recorded is the queue. The
+// priority picks which of that queue's lists. No binding table is read.
 func restoreKey(routingKey string, priority int) (string, error) {
 	if routingKey == "" {
 		return "", errors.New("broker: message has no routing key to be restored to")

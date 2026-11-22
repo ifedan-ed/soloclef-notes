@@ -30,13 +30,13 @@
 //     files is not a decision for an API key or an agent.
 //   - No answer carries the poll token, the app password or its ciphertext.
 //
-// # What changed from the Python
+// # Writes and limits
 //
 //   - The connection is found and replaced with the account's row locked,
 //     so two sign-ins finishing at once make one connection, not two.
 //   - Disconnecting names the owner in the statement; another account's
 //     connection is 404, not 403, so an id says nothing about who has one.
-//   - No per-route attempt counters: the tier's own rate limit covers these
+//   - No per-route attempt counters: the API's own rate limit covers these
 //     routes, and the only server they can be pointed at is the operator's.
 package nextcloudconnect
 

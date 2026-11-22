@@ -4,13 +4,11 @@ import (
 	"reflect"
 	"testing"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// The vectors came out of the model itself — UserUpdate, with
-// `extra="forbid"` and `display_name`/`avatar_url` declared — rather than off
-// pydantic's documentation, because the thing in question is the order two
-// kinds of failure come in:
+// The order two kinds of failure come in, for a body with `display_name` and
+// `avatar_url` declared and extras refused:
 //
 //	{"nope": 1}                                -> nope
 //	{"display_name": 5, "nope": 1, "zz": 2}    -> display_name, nope, zz
@@ -47,7 +45,7 @@ func TestRefuseExtrasReportsEveryUndeclaredKeyAfterTheDeclaredFields(t *testing.
 		},
 	} {
 		t.Run(each.name, func(t *testing.T) {
-			object := pythonjson.NewObject()
+			object := wirejson.NewObject()
 			for _, key := range each.body {
 				object.Set(key, "x")
 			}
@@ -72,7 +70,7 @@ func TestRefuseExtrasReportsEveryUndeclaredKeyAfterTheDeclaredFields(t *testing.
 // which is the contract the call sites have to keep. This is that order asked
 // as one model.
 func TestADeclaredFieldsFailureComesBeforeAnExtras(t *testing.T) {
-	object := pythonjson.NewObject()
+	object := wirejson.NewObject()
 	object.Set("nope", int64(1))
 	object.Set("display_name", int64(5))
 
@@ -92,11 +90,11 @@ func TestADeclaredFieldsFailureComesBeforeAnExtras(t *testing.T) {
 	}
 }
 
-// A `str` field with a default is three answers and not two: pydantic does not
-// validate a default it supplied, so an absent field skips the length check
+// A text field with a default is three answers and not two: a default is not
+// validated, so an absent field skips the length check
 // that an empty string fails.
 func TestTextOrReadsADefaultWithoutValidatingIt(t *testing.T) {
-	absent := NewModel(pythonjson.NewObject())
+	absent := NewModel(wirejson.NewObject())
 	if got := absent.TextOr("pattern", "*", 1, 255); got != "*" {
 		t.Errorf("an absent field = %q, want the fallback", got)
 	}
@@ -104,7 +102,7 @@ func TestTextOrReadsADefaultWithoutValidatingIt(t *testing.T) {
 		t.Errorf("an absent field was refused: %v", absent.Failures())
 	}
 
-	nulled := pythonjson.NewObject()
+	nulled := wirejson.NewObject()
 	nulled.Set("pattern", nil)
 	null := NewModel(nulled)
 	null.TextOr("pattern", "*", 1, 255)
@@ -112,7 +110,7 @@ func TestTextOrReadsADefaultWithoutValidatingIt(t *testing.T) {
 		t.Errorf("an explicit null = %v, want %q", null.Failures(), NotAString)
 	}
 
-	emptied := pythonjson.NewObject()
+	emptied := wirejson.NewObject()
 	emptied.Set("pattern", "")
 	empty := NewModel(emptied)
 	empty.TextOr("pattern", "*", 1, 255)

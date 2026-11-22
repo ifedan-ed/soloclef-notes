@@ -5,11 +5,11 @@ import (
 	"unicode/utf8"
 )
 
-// Text reads a required `str` field with pydantic's own length constraints.
+// Text reads a required text field with length constraints.
 //
-// A missing field, a null and a number are all refused: pydantic does not read
-// a string out of anything but a string. The length is counted in characters
-// rather than bytes, because Python's len() of a str counts code points.
+// A missing field, a null and a number are all refused: a string is read out
+// of nothing but a string. The length is counted in characters (code points)
+// rather than bytes, so a limit means the same in every script.
 func (m *Model) Text(name string, minLength, maxLength int) string {
 	value, present := m.body.Get(name)
 	if !present {
@@ -25,8 +25,8 @@ func (m *Model) Text(name string, minLength, maxLength int) string {
 	return text
 }
 
-// OptionalText reads a `str | None` field whose default is None: absent and
-// null are both None, and anything that is not a string is refused.
+// OptionalText reads a text-or-null field: absent and null are both nil, and
+// anything that is not a string is refused.
 func (m *Model) OptionalText(name string, maxLength int) *string {
 	value, present := m.body.Get(name)
 	if !present || value == nil {
@@ -41,9 +41,9 @@ func (m *Model) OptionalText(name string, maxLength int) *string {
 	return &text
 }
 
-// checkLength applies pydantic's min_length and max_length, and reports
-// whether the value passed both — which is what a field that also carries a
-// pattern needs, since pydantic checks the two lengths before the pattern
+// checkLength applies the minimum and maximum length, and reports whether
+// the value passed both — which is what a field that also carries a pattern
+// needs, since the two lengths are checked before the pattern
 // (internal/requestbody/pattern.go).
 func (m *Model) checkLength(name, text string, minLength, maxLength int) bool {
 	length := utf8.RuneCountInString(text)
@@ -58,7 +58,7 @@ func (m *Model) checkLength(name, text string, minLength, maxLength int) bool {
 	return true
 }
 
-// characters words a length the way pydantic words it, which pluralises: the
+// characters words a length, which pluralises: the
 // refusal for an empty name reads "at least 1 character".
 func characters(count int) string {
 	if count == 1 {

@@ -12,9 +12,10 @@ import (
 //
 //	SOLOCLEF_TOKENIZER=/path/to/tokenizer.json go test ./chonkie/
 //
-// Get it out of the running backend with:
+// Copy it out of the indexer image with:
 //
-//	docker compose cp backend:/app/tokenizer/tokenizer.json /tmp/tokenizer.json
+//	docker run --rm --entrypoint cat soloclefgo-indexer:local \
+//	  /opt/tokenizers/bge-m3/tokenizer.json > /tmp/tokenizer.json
 func tokenizerPath(t *testing.T) string {
 	t.Helper()
 	path := os.Getenv("SOLOCLEF_TOKENIZER")
@@ -38,8 +39,8 @@ func open(t *testing.T) *Tokenizer {
 }
 
 func TestCoreVersionIsThePinnedOne(t *testing.T) {
-	// The pin exists so Go merges where Python merges. If this changes, the
-	// Python side's chonkie-core has to change with it, or neither should.
+	// The pin exists so the merge lands where the stored chunks' merge
+	// landed. Changing it moves boundaries and needs a reindex argument.
 	if got := CoreVersion(); got != "0.9.2" {
 		t.Fatalf("CoreVersion() = %q, want 0.9.2", got)
 	}
@@ -47,7 +48,7 @@ func TestCoreVersionIsThePinnedOne(t *testing.T) {
 
 func TestCountMatchesTheKnownAnswer(t *testing.T) {
 	tok := open(t)
-	// Measured against Python on 2026-11-10 with this exact vocabulary.
+	// Measured with chonkie on 2026-11-10 with this exact vocabulary.
 	for _, c := range []struct {
 		text string
 		want int
@@ -62,67 +63,6 @@ func TestCountMatchesTheKnownAnswer(t *testing.T) {
 		if got != c.want {
 			t.Errorf("Count(%q) = %d, want %d", c.text, got, c.want)
 		}
-	}
-}
-
-func TestSplitTokensCutsEveryNTokens(t *testing.T) {
-	tok := open(t)
-	text := strings.Repeat("The patient presented with fever and a raised white count. ", 200)
-	pieces, err := tok.SplitTokens(text, 512)
-	if err != nil {
-		t.Fatalf("SplitTokens: %v", err)
-	}
-	if len(pieces) < 2 {
-		t.Fatalf("got %d pieces, expected the text to need several", len(pieces))
-	}
-	// Every piece but the last is the ceiling exactly.
-	for i, piece := range pieces[:len(pieces)-1] {
-		n, err := tok.Count(piece)
-		if err != nil {
-			t.Fatalf("Count(piece %d): %v", i, err)
-		}
-		if n != 512 {
-			t.Errorf("piece %d is %d tokens, want 512", i, n)
-		}
-	}
-}
-
-// TestSplitTokensDoesNotRoundTrip records a property of this level that is
-// easy to assume away and costly to assume wrongly.
-//
-// Decoding a BGE-M3 token slice does NOT give back the text it came from.
-// The vocabulary is SentencePiece: its decoder renders the metaspace marker as
-// a space and has no representation for a newline at all, so a decode turns
-// every "\n" into " " and loses a space at some piece boundaries. On the live
-// corpus this is visible: ",\n\n20\n---\n" comes back as ", 20 --- ".
-//
-// This is chonkie's behaviour, not this binding's -- the decoded pieces were
-// checked byte for byte against Python's on a 246,503-character document and
-// were identical. So it is reproduced here rather than corrected: the Python
-// side writes these chunks to the database, and a Go chunker that "fixed" them
-// would disagree with the corpus it has to match.
-//
-// What it means for callers: a chunk from this level is not a substring of its
-// document, so it cannot be located in the document by searching for it. On
-// the live corpus 1 chunk of 1,597 is in this state. The level is only reached
-// by a run of over 512 tokens holding no paragraph break, sentence end,
-// punctuation mark or space, so it is rare -- but it is silent, which is the
-// part worth a test.
-func TestSplitTokensDoesNotRoundTrip(t *testing.T) {
-	tok := open(t)
-	// One "word" long enough to reach the last level, with newlines in it.
-	text := strings.Repeat("a\n", 2000)
-	pieces, err := tok.SplitTokens(text, 512)
-	if err != nil {
-		t.Fatalf("SplitTokens: %v", err)
-	}
-	joined := strings.Join(pieces, "")
-	if joined == text {
-		t.Fatal("the decode round-tripped; if chonkie has changed this, the " +
-			"comment above and the callers that rely on it need revisiting")
-	}
-	if strings.Contains(joined, "\n") {
-		t.Error("expected every newline to be rendered as a space by the decoder")
 	}
 }
 
@@ -249,17 +189,17 @@ func TestAClosedTokenizerRefusesWorkRatherThanCrashing(t *testing.T) {
 	if _, err := tok.Count("hello"); err == nil {
 		t.Error("expected a closed tokenizer to refuse Count")
 	}
-	if _, err := tok.SplitTokens("hello", 8); err == nil {
-		t.Error("expected a closed tokenizer to refuse SplitTokens")
+	if _, err := tok.SplitOffsets("hello", 8); err == nil {
+		t.Error("expected a closed tokenizer to refuse SplitOffsets")
 	}
 }
 
 func TestEmptyAndTinyInputs(t *testing.T) {
 	tok := open(t)
-	if pieces, err := tok.SplitTokens("", 512); err != nil || len(pieces) != 0 {
-		t.Errorf("SplitTokens(\"\") = %v, %v; want no pieces and no error", pieces, err)
+	if pieces, err := tok.SplitTokensVerbatim("", 512); err != nil || len(pieces) != 0 {
+		t.Errorf("SplitTokensVerbatim(\"\") = %v, %v; want no pieces and no error", pieces, err)
 	}
-	if _, err := tok.SplitTokens("hello", 0); err == nil {
+	if _, err := tok.SplitOffsets("hello", 0); err == nil {
 		t.Error("expected size 0 to be refused")
 	}
 	if merged, counts, err := MergeSplits(nil, nil, 512); err != nil || merged != nil || counts != nil {
@@ -300,7 +240,8 @@ var theTextThatBreaksDecoding = strings.Repeat("a,\n\n20\n---\n", 400)
 
 func TestSplitOffsetsLosesNothing(t *testing.T) {
 	tok := open(t)
-	// The property SplitTokens does not have: the pieces are the text.
+	// The property chonkie's decoding last level does not have: the pieces
+	// are the text.
 	for name, text := range map[string]string{
 		"newlines":   theTextThatBreaksDecoding,
 		"no breaks":  strings.Repeat("abcdefghij", 900),
@@ -320,31 +261,13 @@ func TestSplitOffsetsLosesNothing(t *testing.T) {
 	}
 }
 
-func TestSplitOffsetsFixesWhatSplitTokensLoses(t *testing.T) {
+// TestSplitOffsetsKeepsTheText is the property chonkie's own decoding last
+// level lacks: every piece of a newline-heavy text is in the document, at the
+// offsets it claims.
+func TestSplitOffsetsKeepsTheText(t *testing.T) {
 	tok := open(t)
 	text := theTextThatBreaksDecoding
 
-	// The old way: every newline becomes a space, so the pieces are not in
-	// the document at all. This is chonkie's behaviour, reproduced, not a
-	// defect of this binding -- Python does the same on the same input.
-	decoded, err := tok.SplitTokens(text, 512)
-	if err != nil {
-		t.Fatalf("SplitTokens: %v", err)
-	}
-	foundDecoded := 0
-	for _, piece := range decoded {
-		if strings.Contains(text, piece) {
-			foundDecoded++
-		}
-	}
-	if foundDecoded == len(decoded) {
-		t.Fatalf("SplitTokens returned %d pieces and all of them are in the "+
-			"text -- the corruption this test is about did not happen, so "+
-			"either the tokenizer or chonkie changed and the Python side "+
-			"needs looking at too", len(decoded))
-	}
-
-	// The new way: every piece is in the document, at a known place.
 	pieces, err := tok.SplitTokensVerbatim(text, 512)
 	if err != nil {
 		t.Fatalf("SplitTokensVerbatim: %v", err)

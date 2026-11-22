@@ -74,11 +74,8 @@ func (p PostgresRows) FolderIn(ctx context.Context, folderID int64, userID strin
 // the folders the paths name, a document per file and each document's file
 // row. It commits before any index job is queued.
 //
-// The Python route committed the top folder, answered, and left the rest
-// to a queued task that made the folders and documents one file at a time,
-// each in a transaction of its own. A task that died partway left half a
-// folder with nothing to say so. Here a request's folders and files are
-// recorded together or not at all.
+// A request's folders and files are recorded together or not at all, so a
+// failure partway never leaves half a folder with nothing to say so.
 func (p PostgresRows) RecordFolder(ctx context.Context, batch FolderBatch) (FolderRecorded, error) {
 	return database.Write(ctx, p.Pool, func(ctx context.Context, tx pgx.Tx, _ *database.Effects) (FolderRecorded, error) {
 		queries := New(tx)

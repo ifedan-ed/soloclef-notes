@@ -3,7 +3,7 @@ package documents
 import (
 	"testing"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The status poll says what a processing document is waiting on, and says
@@ -16,7 +16,7 @@ func TestTheStatusPollCarriesTheStageOfAProcessingDocument(t *testing.T) {
 			`{"state":"processing","reason":null,"stage":"parsing"}`},
 		{"waiting to be tried again", `{"state": "processing", "stage": "retrying", "attempt": 2}`,
 			`{"state":"processing","reason":null,"stage":"retrying"}`},
-		{"processing with no stage, as the Python pipeline writes it", `{"state": "processing"}`,
+		{"processing with no stage", `{"state": "processing"}`,
 			`{"state":"processing","reason":null}`},
 		// The worker removes the stage when a document ends; a stage left
 		// on a finished document by anything else is not reported.
@@ -34,7 +34,7 @@ func TestTheStatusPollCarriesTheStageOfAProcessingDocument(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rendered, err := pythonjson.Marshal(status)
+			rendered, err := wirejson.Marshal(status)
 			if err != nil {
 				t.Fatal(err)
 			}

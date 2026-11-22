@@ -10,9 +10,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Lister reads the list.
@@ -28,7 +28,7 @@ type ListRoute struct {
 }
 
 // Register adds the operation. `thread_id` is not declared to Huma, so that
-// a value that is not a whole number is refused with this tier's own 422
+// a value that is not a whole number is refused with the API's own 422
 // envelope (internal/requestnumber) rather than with Huma's; it is read off
 // the query string.
 func (r ListRoute) Register(api huma.API) {
@@ -94,7 +94,7 @@ func (r ListRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	body, err := pythonjson.Marshal(BuildList(rows))
+	body, err := wirejson.Marshal(BuildList(rows))
 	if err != nil {
 		failed("could not render the artifact list", err)
 		return
@@ -102,5 +102,5 @@ func (r ListRoute) serve(ctx huma.Context) {
 	// `response.headers["Cache-Control"]`, which only a response the route
 	// returned carries: no refusal above has it.
 	response.Header().Set("Cache-Control", privateNoStore)
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

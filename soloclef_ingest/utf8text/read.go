@@ -1,10 +1,10 @@
 // Package utf8text reads a text file from storage into one UTF-8 string, or
 // says why it is not text.
 //
-// The Python tier decoded with errors="replace" and, for CSV and HTML, fell
-// back to Latin-1, which accepts every byte. Both turn a file in the wrong
-// encoding into quietly wrong text: every "é" becomes "Ã©" or U+FFFD, the
-// document indexes, and search misses it. Here the encoding is either
+// It neither replaces undecodable bytes nor falls back to Latin-1, which
+// accepts every byte. Both turn a file in the wrong encoding into quietly
+// wrong text: every "é" becomes "Ã©" or U+FFFD, the document indexes, and
+// search misses it. Here the encoding is either
 // declared by the file (a byte-order mark) or it is UTF-8, and anything else
 // is refused with a reason the person can act on.
 package utf8text

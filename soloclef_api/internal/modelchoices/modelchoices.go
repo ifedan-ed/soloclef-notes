@@ -29,12 +29,10 @@
 //     infographics are drawn by code. Migration 00026 removed the choices
 //     accounts had stored for one.)
 //
-// # What replaced the Python tier's shapes
+// # A choice is a proxy name
 //
-// The Python routes stored integer ids of `models` rows, with 0 for "auto"
-// and negative ids for the operator's file, and the studio setting carried a
-// fallback model per output type that was tried when the first one failed.
-// None of that is here. An id is a proxy name. There is no fallback model:
+// An id is the name the model proxy lists a model under: not a row id, and
+// no "auto" or operator's-file sentinel. There is no fallback model:
 // a job whose model fails says so, because an output quietly written by a
 // model nobody chose is a wrong answer that looks right.
 //

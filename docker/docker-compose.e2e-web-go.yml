@@ -1,4 +1,4 @@
-# The web Playwright suite's stack, on the Go services.
+# The web Playwright suite's stack.
 #
 # An overlay, never run alone and never by hand:
 #
@@ -9,11 +9,11 @@
 #   docker compose -p soloclefgo-e2e --env-file docker/e2e-web-go/settings.env \
 #     -f docker/docker-compose.go.yml -f docker/docker-compose.e2e-web-go.yml ...
 #
-# The first file is the Go stack exactly as a deployment runs it: the same
+# The first file is the stack exactly as a deployment runs it: the same
 # services, images, start-up checks and settings. That is the point: a test
 # stack that restated the application in a compose file of its own could
 # drift from what is deployed, so this one adds to the real file only what a
-# browser test needs and the Go stack does not have:
+# browser test needs and the stack does not have:
 #
 #   - the test routes under /__e2e__, switched on for the API, with a seed
 #     secret. This file is the only place that says "true";

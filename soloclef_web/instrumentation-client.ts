@@ -10,10 +10,17 @@ const PLATFORM = "web";
 async function initPostHog() {
 	try {
 		if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
+		// The key and the host go together: events go only where this
+		// deployment says, so a key without a host is a build mistake.
+		if (!process.env.NEXT_PUBLIC_POSTHOG_HOST) {
+			console.error(
+				"NEXT_PUBLIC_POSTHOG_KEY is set without NEXT_PUBLIC_POSTHOG_HOST; analytics is off"
+			);
+			return;
+		}
 
 		posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
-			api_host: "https://assets.surfsense.com",
-			ui_host: "https://us.posthog.com",
+			api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
 			defaults: "2026-01-30",
 			capture_pageview: "history_change",
 			capture_pageleave: true,

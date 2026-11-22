@@ -2,19 +2,18 @@
 // attachment, a file in the person's Nextcloud or Google Drive. Bytes in,
 // Markdown out, or a reason in words the model can pass on.
 //
-// It is the indexing pipeline's parsers put to a second use, the way the
-// Python tier read an email attachment (connectors/email_imap/
-// attachments.py): a PDF, a Word file, a PowerPoint or an EPUB goes to the
-// parser the connection chose (selection.Registry: the same routing, the
-// same "this parser does not read that" as an upload), a picture goes to
+// It is the indexing pipeline's parsers put to a second use: a PDF, a Word
+// file, a PowerPoint or an EPUB goes to the parser the connection chose
+// (selection.Registry: the same routing, the same "this parser does not
+// read that" as an upload), a picture goes to
 // the account's vision model (package vision), and text is read as text.
 // Nothing is stored and nothing is indexed: the text is the tool call's
 // result and goes nowhere else.
 //
 // # The bounds
 //
-// They are the Python reader's, and properties of a chat turn rather than
-// of a deployment, so they are constants:
+// They are properties of a chat turn rather than of a deployment, so they
+// are constants:
 //
 //   - a file over MaxFileBytes is not read at all (the caller checks the
 //     size it is told before it downloads, so the bytes never come);
@@ -28,16 +27,14 @@
 //   - one parse or description has parseTimeout;
 //   - the text given back is cut at MaxChars, and says so.
 //
-// # Better than the Python
+// # Choices
 //
-//   - The parser is the connection's choice, as for an upload: the Python
-//     read every attachment with pymupdf4llm whatever was chosen.
+//   - The parser is the connection's choice, as for an upload.
 //   - A picture is described by the account's own vision model when it
-//     chose one, and else the deployment's; the Python had one per
-//     workspace.
+//     chose one, and else the deployment's.
 //   - A failure is a reason the model can act on ("this parser does not
-//     read .xls; it reads …", "no vision model is set") instead of None
-//     and a missing preview.
+//     read .xls; it reads …", "no vision model is set"), never an empty
+//     result.
 package fileread
 
 import (
@@ -63,8 +60,8 @@ import (
 
 // The bounds (the package comment says why each is what it is).
 const (
-	// MaxFileBytes is the largest file read: the Python reader's limit on
-	// an attachment, applied to every file a chat tool reads.
+	// MaxFileBytes is the largest file read, applied to every file a chat
+	// tool reads.
 	MaxFileBytes = 25 << 20
 	// MaxChars is the most text given back, about fifty thousand tokens.
 	MaxChars = 200_000

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, Info } from "lucide-react";
+import { Check, Info } from "lucide-react";
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { PeriodicSyncConfig } from "../../components/periodic-sync-config";
 import { VisionLLMConfig } from "../../components/vision-llm-config";
 import type { IndexingConfigState } from "../../constants/connector-constants";
-import { getConnectorDisplayName } from "../../tabs/all-connectors-tab";
+import { connectorDisplayName as getConnectorDisplayName } from "../../utils/connector-search";
 import { getConnectorConfigComponent } from "../index";
 
 const VISION_LLM_CONNECTOR_TYPES = new Set<string>(["GOOGLE_DRIVE_CONNECTOR"]);
@@ -24,13 +24,11 @@ interface IndexingConfigurationViewProps {
 	frequencyMinutes: string;
 	enableVisionLlm: boolean;
 	isStartingIndexing: boolean;
-	isFromOAuth?: boolean;
 	onPeriodicEnabledChange: (enabled: boolean) => void;
 	onFrequencyChange: (frequency: string) => void;
 	onEnableVisionLlmChange: (enabled: boolean) => void;
 	onConfigChange?: (config: Record<string, unknown>) => void;
 	onStartIndexing: () => void;
-	onSkip: () => void;
 }
 
 export const IndexingConfigurationView: FC<IndexingConfigurationViewProps> = ({
@@ -40,13 +38,11 @@ export const IndexingConfigurationView: FC<IndexingConfigurationViewProps> = ({
 	frequencyMinutes,
 	enableVisionLlm,
 	isStartingIndexing,
-	isFromOAuth = false,
 	onPeriodicEnabledChange,
 	onFrequencyChange,
 	onEnableVisionLlmChange,
 	onConfigChange,
 	onStartIndexing,
-	onSkip,
 }) => {
 	// Get connector-specific config component
 	const ConnectorConfigComponent = useMemo(
@@ -101,18 +97,7 @@ export const IndexingConfigurationView: FC<IndexingConfigurationViewProps> = ({
 					isScrolled && "shadow-sm"
 				)}
 			>
-				{/* Back button - only show if not from OAuth */}
-				{!isFromOAuth && (
-					<Button
-						variant="ghost"
-						type="button"
-						onClick={onSkip}
-						className="mb-6 h-auto w-fit justify-start gap-2 px-0 py-0 text-xs text-muted-foreground hover:bg-transparent hover:text-accent-foreground sm:text-sm"
-					>
-						<ArrowLeft data-icon="inline-start" />
-						Back to connectors
-					</Button>
-				)}
+				{/* No Back: the view sits in a sheet, whose close returns to the page. */}
 
 				{/* Success header */}
 				<div className="flex gap-4 mb-6">

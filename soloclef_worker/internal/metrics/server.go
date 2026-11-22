@@ -12,7 +12,7 @@ import (
 
 // MetricsPath is where a scrape looks. The host's other exporters all serve
 // /metrics, and the Go services on it serve it on :9464, so the convention is
-// matched rather than invented (custom/docs/go-worker.md).
+// matched rather than invented.
 const MetricsPath = "/metrics"
 
 // Collector fills one scrape from one source.

@@ -10,17 +10,11 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 )
 
-// writeFailure is this slice's 500, and it is **always** the one without CORS
-// headers.
+// writeFailure is this module's 500, and it is **always** the one without
+// CORS headers (internal/corsmirror.Suppress): the response carries no
+// Access-Control-* headers at all, so a cross-origin page cannot read it.
 //
-// app/routes/prompts_routes.py has no `except Exception` anywhere in it, so no
-// failure of any of its six routes is answered by Starlette's
-// ExceptionMiddleware. Every one reaches ServerErrorMiddleware, which is the
-// outermost middleware of all and therefore outside CORSMiddleware, so the
-// response carries no Access-Control-* headers at all
-// (internal/corsmirror.Suppress; custom/docs/go-api-tier.md, divergence 5).
-//
-// That is one rule for the whole slice rather than a decision per route, so
+// That is one rule for the whole module rather than a decision per route, so
 // there is one helper.
 func writeFailure(ctx huma.Context, errors errorenvelope.Writer, logger *slog.Logger,
 	response http.ResponseWriter, requestID, reason string, cause error, message string) {

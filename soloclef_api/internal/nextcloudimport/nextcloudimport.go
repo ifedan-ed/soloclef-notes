@@ -38,34 +38,28 @@
 //     other: the indexing worker reads the stored original with the parser
 //     on the row.
 //
-// # Better than the code it replaces
+// # How it behaves
 //
-//   - The Python job downloaded each file to a temporary file, read the
-//     whole of it into memory to store it, and treated a failure to keep
-//     the original as something to log and carry on from. Here a download
-//     is one stream into the store, counted and digested as it passes, and
-//     a document is not indexed unless its original is stored.
-//   - The parser was written into a metadata blob that only the Python
-//     pipeline read, and could be one of two words. It is the document's
-//     own `parser` column now, one of the four parsers, checked against the
-//     same registry the worker routes by.
-//   - A document whose job died was "in flight" for ever: picking the file
-//     again linked the stuck row and did nothing. A document that has been
-//     waiting for its download longer than StaleAfter is queued again
+//   - A download is one stream into the store, counted and digested as it
+//     passes, never a temporary file read whole into memory, and a
+//     document is not indexed unless its original is stored.
+//   - The parser is the document's own `parser` column, one of the four
+//     parsers, checked against the same registry the worker routes by.
+//   - A document whose job died is not "in flight" for ever: one that has
+//     been waiting for its download longer than StaleAfter is queued again
 //     (store.go, "Stuck downloads").
 //   - A reply to a redirect is never followed, and the app password is sent
-//     only to the server the deployment names; both were true before and
-//     are tests now (in soloclef_connectors/nextcloud, with the client).
+//     only to the server the deployment names (tested in
+//     soloclef_connectors/nextcloud, with the client).
 //   - A failed file carries a reason written for the person looking at the
-//     list; the Python reason was the exception's text.
+//     list, not an exception's text.
 //
-// # What is deliberately not carried over
+// # Duplicates
 //
-// The Python job compared the parsed text with every other document's and,
-// on a match, deleted the new document and linked the old one. That needs
-// the text, which this tier never has: parsing is the worker's. A file that
-// is the same Nextcloud file (same account and path) is still recognised,
-// by identity and etag, before anything is downloaded.
+// A file is not compared with other documents by its parsed text: that
+// needs the text, which the API never has (parsing is the worker's). A
+// file that is the same Nextcloud file (same account and path) is
+// recognised, by identity and etag, before anything is downloaded.
 package nextcloudimport
 
 import "time"
@@ -88,14 +82,14 @@ const MaxImportFiles = 200
 const maxPickedItems = 500
 
 // maxFolderDepth is how deep a folder chain may be in an account's tree
-// (the folders slice's limit). A deeper Nextcloud tree folds its extra
+// (internal/folders' limit). A deeper Nextcloud tree folds its extra
 // levels into the deepest folder allowed.
 const maxFolderDepth = 8
 
 // StaleAfter is how long a document may wait for its download before it is
 // taken to have been abandoned (the process that owed it was killed) and is
 // queued again by the next import or refresh that names it. It is far
-// longer than any download this tier allows to stall, so a download that is
+// longer than any download the API allows to stall, so a download that is
 // really running is never started twice.
 const StaleAfter = 15 * time.Minute
 

@@ -54,10 +54,9 @@ import (
 // return address is not on the list is answered here, because there is
 // nowhere safe to send it.
 //
-// What it does better than the Python: the codes live only in Valkey, shared
-// by every replica, and a Valkey that is down fails the sign-in with a
-// reason, where the Python fell back to one process's memory and then
-// refused the exchange whenever another replica served it.
+// The codes live only in Valkey, shared by every replica, and a Valkey that
+// is down fails the sign-in with a reason: a code kept in one process's
+// memory would be refused whenever another replica served the exchange.
 
 // The app's two paths, beside the website's.
 const (
@@ -126,7 +125,7 @@ func appCodeKey(code string) string {
 
 // ValkeyAppCodes keeps the codes in the deployment's Valkey, so the replica
 // that serves the exchange need not be the one that served the callback. It
-// connects on first use, like the tier's other Valkey users.
+// connects on first use, like the API's other Valkey users.
 type ValkeyAppCodes struct {
 	option valkey.ClientOption
 

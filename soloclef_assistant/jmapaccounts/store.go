@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,44 +18,30 @@ type Rows interface {
 	Accounts(ctx context.Context, ownerID string) ([]Account, error)
 	// account is one mailbox with its sealed credentials, or ErrNoAccount.
 	account(ctx context.Context, ownerID, accountID string) (stored, error)
-	// refreshing locks the mailbox, hands its row to renew, and writes the
-	// sealed credentials renew returns ("" writes nothing) before the lock
-	// is let go. It returns the row as it stands after.
-	refreshing(ctx context.Context, ownerID, accountID string, renew func(stored) (string, error)) (stored, error)
-	// MarkReconnect flags a mailbox whose credential the server refused.
+	// MarkReconnect flags a mailbox whose password the server refused.
 	MarkReconnect(ctx context.Context, ownerID, accountID string) error
-	// SetCanSend records what a test found about sending.
-	SetCanSend(ctx context.Context, ownerID, accountID string, canSend bool) error
+	// RecordTest records a test: failure "" is a pass, which also records
+	// canSend; a failure leaves what the last pass found. It returns the
+	// time recorded, or ErrNoAccount.
+	RecordTest(ctx context.Context, ownerID, accountID, failure string, canSend *bool) (time.Time, error)
 	// Save connects a mailbox, or connects one again: the owner's mailbox
 	// of the same user on the same server is replaced in place (its id and
-	// added date kept) and its previous row returned, for its grant to be
-	// revoked.
-	Save(ctx context.Context, ownerID string, mailbox NewMailbox) (Account, *Removed, error)
-	// Remove deletes a mailbox, its drafts with it, and returns what its
-	// grant needs to be revoked; ErrNoAccount when there was none.
-	Remove(ctx context.Context, ownerID, accountID string) (Removed, error)
+	// added date kept).
+	Save(ctx context.Context, ownerID string, mailbox NewMailbox) (Account, error)
+	// Remove deletes a mailbox, its drafts with it; ErrNoAccount when
+	// there was none.
+	Remove(ctx context.Context, ownerID, accountID string) error
 }
 
-// NewMailbox is a mailbox being connected, its credentials already sealed.
+// NewMailbox is a mailbox being connected, its app password already sealed.
 type NewMailbox struct {
 	// Label is what the person called it; "" keeps a reconnected
 	// mailbox's label, and names a new one by its username.
-	Label              string
-	ServerURL          string
-	Username           string
-	Auth               string
-	OAuthClientID      string
-	TokenEndpoint      string
-	RevocationEndpoint string
-	Sealed             string
-	CanSend            bool
-}
-
-// Removed is a mailbox that was removed or replaced: what revoking its
-// grant at the server needs, still sealed.
-type Removed struct {
-	OwnerID string
-	row     stored
+	Label     string
+	ServerURL string
+	Username  string
+	Sealed    string
+	CanSend   bool
 }
 
 // Store is Rows over the pool.
@@ -70,25 +57,35 @@ func (s Store) Accounts(ctx context.Context, ownerID string) ([]Account, error) 
 	out := make([]Account, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, Account{ID: row.ID, Label: row.Label, ServerURL: row.ServerUrl, Username: row.Username,
-			Auth: row.Auth, CanSend: row.CanSend, NeedsReconnect: row.NeedsReconnect, CreatedAt: row.CreatedAt})
+			CanSend: row.CanSend, NeedsReconnect: row.NeedsReconnect, LastTested: when(row.LastTestedAt),
+			LastTestError: text(row.LastTestError), CreatedAt: row.CreatedAt})
 	}
 	return out, nil
+}
+
+// text and when read a nullable column as its zero value.
+func text(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func when(value *time.Time) time.Time {
+	if value == nil {
+		return time.Time{}
+	}
+	return *value
 }
 
 // fromRow is a full row, from any of the queries that select one (sqlc
 // gives each its own type with the same fields).
 func fromRow(row AccountOfOwnerRow) stored {
-	text := func(value *string) string {
-		if value == nil {
-			return ""
-		}
-		return *value
-	}
 	return stored{
-		Account: Account{ID: row.ID, Label: row.Label, ServerURL: row.ServerUrl, Username: row.Username, Auth: row.Auth,
-			CanSend: row.CanSend, NeedsReconnect: row.NeedsReconnect, CreatedAt: row.CreatedAt},
-		OAuthClientID: text(row.OauthClientID), TokenEndpoint: text(row.TokenEndpoint),
-		RevocationEndpoint: text(row.RevocationEndpoint), Sealed: row.Credentials,
+		Account: Account{ID: row.ID, Label: row.Label, ServerURL: row.ServerUrl, Username: row.Username,
+			CanSend: row.CanSend, NeedsReconnect: row.NeedsReconnect, LastTested: when(row.LastTestedAt),
+			LastTestError: text(row.LastTestError), CreatedAt: row.CreatedAt},
+		Sealed: row.Credentials,
 	}
 }
 
@@ -125,42 +122,21 @@ func (s Store) account(ctx context.Context, ownerID, accountID string) (stored, 
 	return fromRow(row), nil
 }
 
-func (s Store) refreshing(ctx context.Context, ownerID, accountID string, renew func(stored) (string, error)) (stored, error) {
-	if !isUUID(accountID) {
-		return stored{}, ErrNoAccount
-	}
-	var out stored
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		queries := New(tx)
-		row, err := queries.LockAccountOfOwner(ctx, LockAccountOfOwnerParams{ID: accountID, UserID: ownerID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoAccount
-		}
-		if err != nil {
-			return err
-		}
-		out = fromRow(AccountOfOwnerRow(row))
-		sealed, err := renew(out)
-		if err != nil || sealed == "" {
-			return err
-		}
-		if _, err := queries.WriteCredentials(ctx, WriteCredentialsParams{Credentials: sealed, ID: accountID, UserID: ownerID}); err != nil {
-			return err
-		}
-		out.Sealed, out.NeedsReconnect = sealed, false
-		return nil
-	})
-	return out, err
-}
-
 func (s Store) MarkReconnect(ctx context.Context, ownerID, accountID string) error {
 	_, err := New(s.Pool).MarkReconnect(ctx, MarkReconnectParams{ID: accountID, UserID: ownerID})
 	return err
 }
 
-func (s Store) SetCanSend(ctx context.Context, ownerID, accountID string, canSend bool) error {
-	_, err := New(s.Pool).SetCanSend(ctx, SetCanSendParams{CanSend: canSend, ID: accountID, UserID: ownerID})
-	return err
+func (s Store) RecordTest(ctx context.Context, ownerID, accountID, failure string, canSend *bool) (time.Time, error) {
+	if !isUUID(accountID) {
+		return time.Time{}, ErrNoAccount
+	}
+	tested, err := New(s.Pool).RecordTest(ctx, RecordTestParams{LastTestError: optional(failure), CanSend: canSend,
+		ID: accountID, UserID: ownerID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrNoAccount
+	}
+	return when(tested), err
 }
 
 // errOwnerGone is a save for an account removed meanwhile.
@@ -173,9 +149,8 @@ func optional(text string) *string {
 	return &text
 }
 
-func (s Store) Save(ctx context.Context, ownerID string, mailbox NewMailbox) (Account, *Removed, error) {
+func (s Store) Save(ctx context.Context, ownerID string, mailbox NewMailbox) (Account, error) {
 	var saved Account
-	var previous *Removed
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		queries := New(tx)
 		// The owner's row is the lock: two connects of one mailbox at once
@@ -201,52 +176,50 @@ func (s Store) Save(ctx context.Context, ownerID string, mailbox NewMailbox) (Ac
 			}
 			created, err := queries.InsertAccount(ctx, InsertAccountParams{
 				ID: id, UserID: ownerID, Label: label, ServerUrl: mailbox.ServerURL, Username: mailbox.Username,
-				Auth: mailbox.Auth, OauthClientID: optional(mailbox.OAuthClientID), TokenEndpoint: optional(mailbox.TokenEndpoint),
-				RevocationEndpoint: optional(mailbox.RevocationEndpoint), Credentials: mailbox.Sealed, CanSend: mailbox.CanSend,
+				Credentials: mailbox.Sealed, CanSend: mailbox.CanSend,
 			})
 			if err != nil {
 				return err
 			}
 			saved = Account{ID: id, Label: label, ServerURL: mailbox.ServerURL, Username: mailbox.Username,
-				Auth: mailbox.Auth, CanSend: mailbox.CanSend, CreatedAt: created}
+				CanSend: mailbox.CanSend, LastTested: when(created.LastTestedAt), CreatedAt: created.CreatedAt}
 			return nil
 		case err != nil:
 			return err
 		}
 		old := fromRow(AccountOfOwnerRow(held))
-		previous = &Removed{OwnerID: ownerID, row: old}
-		if err := queries.ReplaceAccount(ctx, ReplaceAccountParams{
-			Label: optional(mailbox.Label), Auth: mailbox.Auth, OauthClientID: optional(mailbox.OAuthClientID),
-			TokenEndpoint: optional(mailbox.TokenEndpoint), RevocationEndpoint: optional(mailbox.RevocationEndpoint),
-			Credentials: mailbox.Sealed, CanSend: mailbox.CanSend, ID: old.ID, UserID: ownerID,
-		}); err != nil {
+		tested, err := queries.ReplaceAccount(ctx, ReplaceAccountParams{
+			Label: optional(mailbox.Label), Credentials: mailbox.Sealed, CanSend: mailbox.CanSend, ID: old.ID, UserID: ownerID,
+		})
+		if err != nil {
 			return err
 		}
 		saved = old.Account
 		if mailbox.Label != "" {
 			saved.Label = mailbox.Label
 		}
-		saved.Auth, saved.CanSend, saved.NeedsReconnect = mailbox.Auth, mailbox.CanSend, false
+		saved.CanSend, saved.NeedsReconnect = mailbox.CanSend, false
+		saved.LastTested, saved.LastTestError = when(tested), ""
 		return nil
 	})
 	if err != nil {
-		return Account{}, nil, err
+		return Account{}, err
 	}
-	return saved, previous, nil
+	return saved, nil
 }
 
-func (s Store) Remove(ctx context.Context, ownerID, accountID string) (Removed, error) {
+func (s Store) Remove(ctx context.Context, ownerID, accountID string) error {
 	if !isUUID(accountID) {
-		return Removed{}, ErrNoAccount
+		return ErrNoAccount
 	}
-	row, err := New(s.Pool).DeleteAccountOfOwner(ctx, DeleteAccountOfOwnerParams{ID: accountID, UserID: ownerID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Removed{}, ErrNoAccount
-	}
+	removed, err := New(s.Pool).DeleteAccountOfOwner(ctx, DeleteAccountOfOwnerParams{ID: accountID, UserID: ownerID})
 	if err != nil {
-		return Removed{}, err
+		return err
 	}
-	return Removed{OwnerID: ownerID, row: fromRow(AccountOfOwnerRow(row))}, nil
+	if removed == 0 {
+		return ErrNoAccount
+	}
+	return nil
 }
 
 // newUUID is a random UUID (version 4), made here and not by the column's

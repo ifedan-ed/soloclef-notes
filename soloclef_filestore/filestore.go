@@ -1,12 +1,11 @@
 // Package filestore reads and writes the objects in Soloclef's file store.
 //
-// The Python tier writes every durable blob -- an uploaded original, an
-// artifact's file, a video slide's narration -- through one small object-store
-// contract (app/file_storage): an opaque key in, bytes out. Each database row
-// that owns a blob records the key and the name of the backend that holds it.
-// This package is that contract for the Go tiers: it is what lets a route
-// stream a file, and the worker read an uploaded original, without asking
-// Python for the bytes.
+// Every durable blob -- an uploaded original, an artifact's file, a video
+// slide's narration -- goes through one small object-store contract: an
+// opaque key in, bytes out. Each database row that owns a blob records the
+// key and the name of the backend that holds it. This package is that
+// contract for every process: the API writes and streams files through it,
+// and the worker reads an uploaded original through it to index it.
 //
 // # What a key is
 //
@@ -23,8 +22,7 @@
 //
 // # Which backends exist
 //
-// Two, and they are the two the Python tier writes to
-// (app/file_storage/factory.py):
+// Two:
 //
 //   - "local": a directory tree on a volume the tiers share, where the object
 //     for a key is the file at root/key (local.go).
@@ -59,8 +57,8 @@ import (
 )
 
 // The names the backends are recorded under in the `storage_backend` column
-// of every row that owns a blob. They are the Python tier's own
-// (app/file_storage/settings.py): a row is the contract between the tiers.
+// of every row that owns a blob. They are stored data and never change: a
+// row written long ago must still name a backend that exists.
 const (
 	LocalBackend = "local"
 	S3Backend    = "s3"
@@ -98,9 +96,8 @@ type Info struct {
 	// on disk has no type -- and the S3 backend reports whatever the writer
 	// sent with the upload, which is nothing for an object brought over by
 	// the copy command. So callers take the type from the row that owns the
-	// blob (`mime_type`), exactly as the Python tier does, and treat this
-	// field as information. Nothing here sniffs or guesses one from the
-	// key's extension.
+	// blob (`mime_type`) and treat this field as information. Nothing here
+	// sniffs or guesses one from the key's extension.
 	ContentType string
 }
 
@@ -133,13 +130,13 @@ type Store interface {
 // process keeps one place it reads settings from.
 type Settings struct {
 	// Backend names the configured store, the one new files are written to:
-	// the same value as the Python tier's FILE_STORAGE_BACKEND, "local" or
-	// "s3". It is required and has no default, so nobody discovers
-	// afterwards which one a replica was silently using.
+	// FILE_STORAGE_BACKEND, "local" or "s3". It is required and has no
+	// default, so nobody discovers afterwards which one a replica was
+	// silently using.
 	Backend string
 	// LocalRoot is the directory the local backend's objects live under: the
-	// path, inside this process's own filesystem, of the same volume the
-	// Python tier mounts at its FILE_STORAGE_LOCAL_PATH. Required when
+	// path, inside this process's own filesystem, of the volume every process
+	// that stores files mounts (FILE_STORAGE_LOCAL_PATH). Required when
 	// Backend is "local". When Backend is "s3" it may be left empty, and
 	// then rows recorded "local" are refused; given, they are read from it.
 	LocalRoot string
@@ -149,9 +146,9 @@ type Settings struct {
 	S3 S3Settings
 }
 
-// S3Settings mirrors the Python tier's six FILE_STORAGE_S3_* settings, one
-// field each. None has a default: an endpoint, a bucket or a region written
-// here would be one deployment's own values shipped to every other.
+// S3Settings holds the six FILE_STORAGE_S3_* settings, one field each. None
+// has a default: an endpoint, a bucket or a region written here would be one
+// deployment's own values shipped to every other.
 type S3Settings struct {
 	// Endpoint is a scheme and a host, with a port if there is one:
 	// "https://objects.example.com" or "http://minio:9000". The scheme is

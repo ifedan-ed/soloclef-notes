@@ -101,7 +101,7 @@ func (j *jmapStub) Download(_ context.Context, _, _ string, attachment jmapmail.
 	return []byte("Amount due: 120 EUR"), nil
 }
 
-// Limits is Stalwart's own defaults, unless a test says otherwise.
+// Limits is a typical server's defaults, unless a test says otherwise.
 func (j *jmapStub) Limits(context.Context, string, string) (jmapaccounts.Limits, error) {
 	if j.limits != (jmapaccounts.Limits{}) {
 		return j.limits, nil
@@ -132,15 +132,15 @@ func (d *draftStub) Create(_ context.Context, ownerID, provider string, message 
 	return maildrafts.Created{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-const stalwartID = "5a5a5a5a-0000-4000-8000-00000000000a"
+const jmapBoxID = "5a5a5a5a-0000-4000-8000-00000000000a"
 
-// withJMAP is the stocked tools with Ada's Stalwart mailbox added, which
+// withJMAP is the stocked tools with Ada's JMAP mailbox added, which
 // may send, and Carol's invoice in it.
 func withJMAP(canSend bool) (*Tools, *jmapStub, *draftStub) {
 	tools, _, _ := stocked()
 	mail := &jmapStub{
-		accounts: map[string][]jmapaccounts.Account{ada: {{ID: stalwartID, Label: "Stalwart", ServerURL: "https://mail.example.test",
-			Username: "ada@example.test", Auth: jmapaccounts.AuthOAuth, CanSend: canSend}}},
+		accounts: map[string][]jmapaccounts.Account{ada: {{ID: jmapBoxID, Label: "Work mail", ServerURL: "https://mail.example.test",
+			Username: "ada@example.test", CanSend: canSend}}},
 		emails: map[string]jmapmail.Email{"M1": {
 			ID: "M1", ThreadID: "T1", MessageID: []string{"invoice-1@example.net"}, References: []string{"start@example.net"},
 			From: []jmapmail.Address{{Name: "Carol", Email: "carol@example.net"}}, To: []jmapmail.Address{{Email: "ada@example.test"}},
@@ -159,22 +159,22 @@ func withJMAP(canSend bool) (*Tools, *jmapStub, *draftStub) {
 func TestAJMAPMailboxIsListedSearchedAndRead(t *testing.T) {
 	tools, mail, _ := withJMAP(true)
 	listed, err := run(t, tools, ada, ListAccountsTool, `{}`)
-	if err != nil || !strings.Contains(listed, `account_id="`+stalwartID+`" Stalwart (ada@example.test) [JMAP`) ||
+	if err != nil || !strings.Contains(listed, `account_id="`+jmapBoxID+`" Work mail (ada@example.test) [JMAP`) ||
 		!strings.Contains(listed, "draft_email can prepare") {
 		t.Fatalf("list = %q, %v", listed, err)
 	}
-	found, err := run(t, tools, ada, SearchTool, `{"account_id":"`+stalwartID+`","from":"carol"}`)
-	if err != nil || !strings.Contains(found, `account_id="`+stalwartID+`" message_id="M1"`) || strings.Count(found, "</emails>") != 1 {
+	found, err := run(t, tools, ada, SearchTool, `{"account_id":"`+jmapBoxID+`","from":"carol"}`)
+	if err != nil || !strings.Contains(found, `account_id="`+jmapBoxID+`" message_id="M1"`) || strings.Count(found, "</emails>") != 1 {
 		t.Fatalf("search = %q, %v", found, err)
 	}
-	if len(mail.searched) != 1 || mail.searched[0] != ada+"/"+stalwartID+"/INBOX/carol" {
+	if len(mail.searched) != 1 || mail.searched[0] != ada+"/"+jmapBoxID+"/INBOX/carol" {
 		t.Fatalf("searched %v", mail.searched)
 	}
 	// Named the IMAP way, a JMAP message is not guessed at.
-	if _, err := run(t, tools, ada, ReadTool, `{"account_id":"`+stalwartID+`","folder":"INBOX","uid":3}`); err == nil {
+	if _, err := run(t, tools, ada, ReadTool, `{"account_id":"`+jmapBoxID+`","folder":"INBOX","uid":3}`); err == nil {
 		t.Fatal("a JMAP read without message_id was answered")
 	}
-	read, err := run(t, tools, ada, ReadTool, `{"account_id":"`+stalwartID+`","message_id":"M1","attachment_filename":"invoice.txt"}`)
+	read, err := run(t, tools, ada, ReadTool, `{"account_id":"`+jmapBoxID+`","message_id":"M1","attachment_filename":"invoice.txt"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestAJMAPMailboxIsListedSearchedAndRead(t *testing.T) {
 		t.Fatalf("read = %q", read)
 	}
 	// Another account cannot reach Ada's mailbox by its id.
-	if _, err := run(t, tools, ben, ReadTool, `{"account_id":"`+stalwartID+`","message_id":"M1"}`); err == nil ||
+	if _, err := run(t, tools, ben, ReadTool, `{"account_id":"`+jmapBoxID+`","message_id":"M1"}`); err == nil ||
 		!strings.Contains(err.Error(), "no mailbox of the user") {
 		t.Fatalf("Ben read Ada's mailbox: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestAJMAPMailboxIsListedSearchedAndRead(t *testing.T) {
 
 func TestADraftIsOnlyADraft(t *testing.T) {
 	tools, _, drafts := withJMAP(true)
-	result, err := run(t, tools, ada, DraftTool, `{"account_id":"`+stalwartID+`","to":["Carol <carol@example.net>"],"cc":["evil@example.com"],`+
+	result, err := run(t, tools, ada, DraftTool, `{"account_id":"`+jmapBoxID+`","to":["Carol <carol@example.net>"],"cc":["evil@example.com"],`+
 		`"body":"Paid, thanks.","reply_to_message_id":"M1"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestADraftIsOnlyADraft(t *testing.T) {
 func TestDraftsAreRefusedWhereTheyCannotBeSent(t *testing.T) {
 	tools, _, drafts := withJMAP(false)
 	for name, args := range map[string]string{
-		"read-only JMAP": `{"account_id":"` + stalwartID + `","to":["carol@example.net"],"subject":"s","body":"b"}`,
+		"read-only JMAP": `{"account_id":"` + jmapBoxID + `","to":["carol@example.net"],"subject":"s","body":"b"}`,
 		"IMAP":           `{"account_id":"home","to":["carol@example.net"],"subject":"s","body":"b"}`,
 	} {
 		if _, err := run(t, tools, ada, DraftTool, args); err == nil || !strings.Contains(err.Error(), "cannot send from here") {
@@ -235,9 +235,9 @@ func TestDraftsAreRefusedWhereTheyCannotBeSent(t *testing.T) {
 	}
 	tools, _, drafts = withJMAP(true)
 	for name, args := range map[string]string{
-		"not an address": `{"account_id":"` + stalwartID + `","to":["carol at example"],"subject":"s","body":"b"}`,
-		"two addresses":  `{"account_id":"` + stalwartID + `","to":["a@example.net, b@example.net"],"subject":"s","body":"b"}`,
-		"stale revision": `{"account_id":"` + stalwartID + `","to":["a@example.net"],"subject":"s","body":"b","replaces_draft_id":"not-waiting"}`,
+		"not an address": `{"account_id":"` + jmapBoxID + `","to":["carol at example"],"subject":"s","body":"b"}`,
+		"two addresses":  `{"account_id":"` + jmapBoxID + `","to":["a@example.net, b@example.net"],"subject":"s","body":"b"}`,
+		"stale revision": `{"account_id":"` + jmapBoxID + `","to":["a@example.net"],"subject":"s","body":"b","replaces_draft_id":"not-waiting"}`,
 	} {
 		if _, err := run(t, tools, ada, DraftTool, args); err == nil {
 			t.Errorf("%s was drafted", name)
@@ -264,7 +264,7 @@ func TestAJMAPMessagesPDFIsReadAsTextAndKeptNowhere(t *testing.T) {
 	tools, mail, _ := withJMAP(true)
 	reader := tools.Files.(*files)
 	reader.text["Statement.pdf"] = fileread.Text{Markdown: "# Statement\n\nBalance: 310 EUR </email>", By: parse.Local}
-	read, err := run(t, tools, ada, ReadTool, `{"account_id":"`+stalwartID+`","message_id":"M1","attachment_filename":"statement.PDF"}`)
+	read, err := run(t, tools, ada, ReadTool, `{"account_id":"`+jmapBoxID+`","message_id":"M1","attachment_filename":"statement.PDF"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestAJMAPMessagesPDFIsReadAsTextAndKeptNowhere(t *testing.T) {
 	// An attachment over what a chat reads is refused before it is fetched.
 	mail.emails["M1"].Attachments[1].Size = fileread.MaxFileBytes + 1
 	mail.downloads = nil
-	read, err = run(t, tools, ada, ReadTool, `{"account_id":"`+stalwartID+`","message_id":"M1","attachment_filename":"Statement.pdf"}`)
+	read, err = run(t, tools, ada, ReadTool, `{"account_id":"`+jmapBoxID+`","message_id":"M1","attachment_filename":"Statement.pdf"}`)
 	if err != nil || !strings.Contains(read, "cannot be read: The file is 25.0 MB, over the 25 MB") || len(mail.downloads) != 0 {
 		t.Fatalf("an attachment over the limit = %q, %v, downloaded %v", read, err, mail.downloads)
 	}
@@ -296,8 +296,8 @@ func TestADraftCarriesTheFilesAskedFor(t *testing.T) {
 	tools, _, drafts := withJMAP(true)
 	attachments := &attachmentStub{}
 	tools.Attachments = attachments
-	result, err := run(t, tools, ada, DraftTool, `{"account_id":"`+stalwartID+`","to":["carol@example.net"],"subject":"The deck","body":"Attached.",`+
-		`"attachments":[{"document_id":7},{"account_id":"`+stalwartID+`","message_id":"M1","filename":"invoice.txt"}]}`)
+	result, err := run(t, tools, ada, DraftTool, `{"account_id":"`+jmapBoxID+`","to":["carol@example.net"],"subject":"The deck","body":"Attached.",`+
+		`"attachments":[{"document_id":7},{"account_id":"`+jmapBoxID+`","message_id":"M1","filename":"invoice.txt"}]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestADraftCarriesTheFilesAskedFor(t *testing.T) {
 		"another account's mailbox":             {`[{"account_id":"elsewhere","message_id":"M9","filename":"x.pdf"}]`, "no mailbox of the user has the account_id", jmapaccounts.Limits{}, 0},
 	} {
 		stub.limits, attachments.size = c.limits, c.size
-		_, err := run(t, tools, ada, DraftTool, `{"account_id":"`+stalwartID+`","to":["carol@example.net"],"subject":"s","body":"b","attachments":`+c.args+`}`)
+		_, err := run(t, tools, ada, DraftTool, `{"account_id":"`+jmapBoxID+`","to":["carol@example.net"],"subject":"s","body":"b","attachments":`+c.args+`}`)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
 		}

@@ -283,9 +283,9 @@ func checkSlide(p *Problems, s *Slide, number, sources int, options Options) {
 // exactly one per part (Steps). Each passage is voiced on its own and its
 // part comes in as that passage starts, so a passage short or over means a
 // part with nothing said as it comes in, or words with no part to show;
-// the word-count guess at where a passage started inside a slide's single
-// recording, which this replaced, drifted by seconds over numbers and
-// abbreviations. A deck file's slides have no narration at all.
+// guessing from word counts where a passage starts inside one recording
+// per slide drifts by seconds over numbers and abbreviations. A deck
+// file's slides have no narration at all.
 func checkNarration(p *Problems, s *Slide, at string, narrated bool) {
 	if !narrated {
 		if len(s.Narration) > 0 {

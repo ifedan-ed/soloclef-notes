@@ -13,9 +13,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Marks is what the routes need of the database; Store in a deployment.
@@ -96,7 +96,7 @@ func (r Routes) list(ctx huma.Context) {
 		r.failed(c, "could not render the tools", err)
 		return
 	}
-	pythonjson.Send(c.response, http.StatusOK, body)
+	wirejson.Send(c.response, http.StatusOK, body)
 }
 
 func (r Routes) set(ctx huma.Context) {
@@ -120,7 +120,7 @@ func (r Routes) set(ctx huma.Context) {
 	case err != nil:
 		r.failed(c, "could not change the mark", err)
 	default:
-		pythonjson.SendNoContent(c.response)
+		wirejson.SendNoContent(c.response)
 	}
 }
 

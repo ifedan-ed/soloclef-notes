@@ -30,7 +30,7 @@ const MinCharactersPerChunk = 24
 // leftmost-first, so a position where two of them match is cut by the one
 // listed first.
 //
-// Read out of the running backend rather than copied from documentation:
+// Read out of chonkie itself rather than copied from its documentation:
 //
 //	python -c "from chonkie.types import RecursiveRules
 //	for lv in RecursiveRules().levels: print(lv.delimiters, lv.whitespace, lv.include_delim)"
@@ -89,7 +89,7 @@ func (l level) splitSpans(text string) ([]chonkie.Span, error) {
 //
 // So this counts runes, exactly as chonkie does, rather than bytes. Counting
 // bytes here would look more careful and would send a level to a different
-// splitter than Python sends it to, which is a different set of boundaries.
+// splitter than chonkie sends it to, which is a different set of boundaries.
 func (l level) hasMultiByteDelimiter() bool {
 	for _, delimiter := range l.delimiters {
 		if utf8.RuneCountInString(delimiter) > 1 {

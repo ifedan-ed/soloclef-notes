@@ -14,9 +14,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/mcpserver"
 )
 
@@ -37,7 +37,7 @@ const nameLimit = 100
 // readBody decodes the buffered body to an object. A nil object with no
 // failures cannot happen; a non-nil error is a body that reached the route
 // without the buffering middleware having seen it.
-func readBody(ctx huma.Context) (*pythonjson.Object, []errorenvelope.Failure, error) {
+func readBody(ctx huma.Context) (*wirejson.Object, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(ctx.Header("Content-Type"), requestbody.Buffered(ctx.Context()))
 	if err != nil {
 		return nil, nil, err
@@ -57,7 +57,7 @@ func bodyFailure(message string, path ...string) errorenvelope.Failure {
 // column's width, and storable. present is false when the body has no
 // `name` (or a null one), which a create refuses and an edit reads as
 // "leave it".
-func readName(body *pythonjson.Object, problems *[]errorenvelope.Failure) (name string, present bool) {
+func readName(body *wirejson.Object, problems *[]errorenvelope.Failure) (name string, present bool) {
 	value, named := body.Get("name")
 	if !named || value == nil {
 		return "", false
@@ -87,8 +87,8 @@ func readName(body *pythonjson.Object, problems *[]errorenvelope.Failure) (name 
 // chat discovers them at the account's next turn, which the counter moved
 // below makes a cold one.
 //
-// Changed from the Python: a second server with a name the account already
-// uses is refused (409) and not quietly renamed "name (2)".
+// A second server with a name the account already uses is refused (409),
+// not quietly renamed "name (2)".
 type ServerCreateRoute struct {
 	Writes ServerWrites
 	Policy ServerPolicy
@@ -130,7 +130,7 @@ func (r ServerCreateRoute) serve(ctx huma.Context) {
 	}
 	var (
 		name     string
-		incoming *pythonjson.Object
+		incoming *wirejson.Object
 	)
 	if body != nil {
 		var named bool
@@ -205,7 +205,7 @@ func (r ServerCreateRoute) serve(ctx huma.Context) {
 
 // readServerConfigField takes `server_config` out of a body: an object.
 // Absent or null is a failure only where required says so.
-func readServerConfigField(body *pythonjson.Object, problems []errorenvelope.Failure, required bool) (*pythonjson.Object, []errorenvelope.Failure) {
+func readServerConfigField(body *wirejson.Object, problems []errorenvelope.Failure, required bool) (*wirejson.Object, []errorenvelope.Failure) {
 	value, present := body.Get("server_config")
 	if !present || value == nil {
 		if required {
@@ -213,7 +213,7 @@ func readServerConfigField(body *pythonjson.Object, problems []errorenvelope.Fai
 		}
 		return nil, problems
 	}
-	object, isObject := value.(*pythonjson.Object)
+	object, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return nil, append(problems, bodyFailure(requestbody.NotADictionary, "server_config"))
 	}
@@ -233,7 +233,7 @@ func answerServer(failed failures, response http.ResponseWriter, status int, ser
 		failed.uncaught(bodyUnwritten, err)
 		return
 	}
-	pythonjson.Send(response, status, body)
+	wirejson.Send(response, status, body)
 }
 
 // serverEditor is the one edit of an MCP server's name and settings,
@@ -259,7 +259,7 @@ type refusedEdit struct {
 // own and the write is one statement that sets one key, so whatever else
 // the config gained while the form was open is kept (queries.sql,
 // UpdateServer).
-func (e serverEditor) apply(ctx context.Context, ownerID string, row Connection, name *string, incoming *pythonjson.Object) (updated *Connection, refused *refusedEdit, err error) {
+func (e serverEditor) apply(ctx context.Context, ownerID string, row Connection, name *string, incoming *wirejson.Object) (updated *Connection, refused *refusedEdit, err error) {
 	var column []byte
 	if incoming != nil {
 		settings, refusal := readServerSettings(incoming)
@@ -358,7 +358,7 @@ func (r ServerUpdateRoute) serve(ctx huma.Context) {
 	problems = append(problems, bodyProblems...)
 	var (
 		name     *string
-		incoming *pythonjson.Object
+		incoming *wirejson.Object
 	)
 	if body != nil {
 		if text, named := readName(body, &problems); named {

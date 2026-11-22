@@ -50,7 +50,7 @@ func (r Routes) now() time.Time {
 	return r.Now().UTC()
 }
 
-// Enqueuer publishes one task for the worker tier.
+// Enqueuer publishes one task for the worker.
 type Enqueuer interface {
 	Enqueue(ctx context.Context, message produce.Message) (string, error)
 }

@@ -9,9 +9,8 @@
 // "$3 and $5" stays money. Delimiters left without their pair (a title cut in
 // the middle of a formula) are dropped.
 //
-// The backend has the same rules (app/workspace_notes/readable_text.py) and
-// the phone app a copy held to this file (soloclef_mobile/src/lib/render/
-// mathAsText.ts); a change here changes them too.
+// The phone app has a copy held to this file (soloclef_mobile/src/lib/render/
+// mathAsText.ts); a change here changes it too.
 
 const GREEK: Record<string, string> = {
 	alpha: "α",
@@ -352,8 +351,7 @@ const HELD = /\ue000(\d+)\ue001/g;
  * closing one follows, so its time grows with the square of the length: a
  * 400,000-character note of bare \[ held the tab for 18 s when its row's
  * preview was drawn. Every caller shows only the opening words (a title, a
- * preview), so 2,000 is plenty. The backend's MATH_TEXT_MAX_CHARS is the
- * same, and so must the phone app's copy be.
+ * preview), so 2,000 is plenty. The phone app's copy must use the same.
  */
 export const MATH_TEXT_MAX_CHARS = 2000;
 

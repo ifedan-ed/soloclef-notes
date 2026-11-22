@@ -8,8 +8,7 @@ import { isConnectorIndexingMetadata } from "@/contracts/types/inbox.types";
 /**
  * Timeout thresholds for stuck task detection
  *
- * These align with the backend Celery configuration:
- * - HARD_TIMEOUT: 8 hours (task_time_limit=28800 in Celery)
+ * - HARD_TIMEOUT: 8 hours, far longer than any indexing run takes.
  *   Any task running longer than this is definitely dead.
  *
  * - STALE_THRESHOLD: 15 minutes without notification updates

@@ -10,12 +10,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_mail/mailer"
 )
 
-// The request body is compared with the bytes the Python sender produced once
-// httpx had encoded it, because the encoding is httpx's own
-// (ensure_ascii=False, compact separators) and Go's encoder disagrees with it
-// on the HTML in every message body. The fixtures in
-// testdata/python_request_body.json were recorded from it when the sender
-// moved to Go.
+// The request body is compared with recorded bytes (testdata/
+// request_body.json), because its encoding (raw UTF-8, compact separators)
+// is not Go's encoder's, which disagrees on the HTML in every message body.
 
 type bodyFixture struct {
 	Name    string `json:"name"`
@@ -38,8 +35,8 @@ type bodyFixture struct {
 	ContentLength string `json:"content_length"`
 }
 
-func TestTheRequestBodyIsTheBytesPythonSends(t *testing.T) {
-	raw, err := os.ReadFile("testdata/python_request_body.json")
+func TestTheRequestBodyIsTheRecordedBytes(t *testing.T) {
+	raw, err := os.ReadFile("testdata/request_body.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,18 +74,18 @@ func TestTheRequestBodyIsTheBytesPythonSends(t *testing.T) {
 
 			got := requestBody(message, f.Sender)
 			if got != f.Expected {
-				t.Errorf("not the bytes Python sends\n go: %s\n py: %s", got, f.Expected)
+				t.Errorf("not the recorded bytes\n got:  %s\n want: %s", got, f.Expected)
 			}
 			if length := strconv.Itoa(len(got)); length != f.ContentLength {
-				t.Errorf("Content-Length %s, Python sends %s", length, f.ContentLength)
+				t.Errorf("Content-Length %s, want %s", length, f.ContentLength)
 			}
 		})
 	}
 }
 
 func TestTheIdempotencyKeyIsNotSent(t *testing.T) {
-	// It is carried on the message and read by nothing, here as in Python. The
-	// API takes no such field, so inventing one would be a request smtp2go has
+	// It is carried on the message and read by nothing. The API takes no
+	// such field, so inventing one would be a request smtp2go has
 	// not been asked about -- and would quietly change what a retry does.
 	body := requestBody(mailer.Message{
 		To: "person@queue.test", Subject: "s", TextBody: "t",

@@ -40,12 +40,10 @@ type Limits struct {
 // may switch the vision model on (they, or the deployment, have one). That
 // is the one row read; everything else is said from memory.
 //
-// # Better than the route it replaces
+// # What it lists
 //
-// The Python route offered two choices, "local" and "cloud", where "cloud"
-// meant whichever single service one setting named. This one lists all four
-// parsers, each with whether it is configured and what it reads, and the
-// default by name. The registry is built once at start-up, so the body is
+// All four parsers, each with whether it is configured and what it reads,
+// and the default by name. The registry is built once at start-up, so the body is
 // encoded once in each of its two forms (vision or not) and each request is
 // one read of the caller's vision choice and a write.
 type CapabilitiesRoute struct {

@@ -109,7 +109,7 @@ func TestAPersonsSaveIsHeldToTheLimitOfWhatIsStored(t *testing.T) {
 }
 
 // The assistant's save is unchanged: the chat's tool is still told to write
-// sections (TestSaveAnswersWhatThePythonTierAnswered holds the rest of it).
+// sections (TestSaveAnswersTheDocumentTable holds the rest of it).
 func TestTheAssistantsSaveStillRefusesPlainText(t *testing.T) {
 	got := Save("I teach chemistry", "")
 	if got.Write || got.Refusal != "Memory must be markdown with at least one ## heading." {

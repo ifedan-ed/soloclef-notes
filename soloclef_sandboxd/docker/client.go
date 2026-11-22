@@ -1,10 +1,10 @@
 // Package docker is the part of Docker's Engine API this service uses, spoken
 // directly on the daemon's Unix socket: create, start, list and remove a
-// container, check an image, and run a process in a container with its
+// container, rename one, check an image, and run a process in a container with its
 // standard streams attached (exec.go).
 //
 // Why not Docker's Go SDK: it is dozens of modules (OpenTelemetry, gRPC,
-// containerd types) for these eight calls, each of which is one JSON request.
+// containerd types) for this handful of calls, each of which is one JSON request.
 // The API is versioned in the path, so pinning a version (apiVersion) keeps the
 // shapes below stable across daemon upgrades the same way the SDK would.
 package docker
@@ -138,9 +138,20 @@ func (c *Client) Ping(ctx context.Context) error {
 	return c.call(ctx, http.MethodGet, "/_ping", nil, nil, nil)
 }
 
-// ImageExists checks that the daemon has an image by that reference. The
-// service builds nothing and pulls nothing: the stack builds the sandbox
-// image, and a missing one is a deployment error to report at start.
-func (c *Client) ImageExists(ctx context.Context, reference string) error {
-	return c.call(ctx, http.MethodGet, "/images/"+url.PathEscape(reference)+"/json", nil, nil, nil)
+// ImageID answers the id of the image a reference names now. The service
+// builds nothing and pulls nothing: the stack builds the sandbox image, and
+// a missing one (IsNotFound) is a deployment error to report at start. The
+// id is how the warm spare is known to be of the image a reference names
+// at the moment it is handed out, and not of an earlier build.
+func (c *Client) ImageID(ctx context.Context, reference string) (string, error) {
+	var image struct {
+		ID string `json:"Id"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/images/"+url.PathEscape(reference)+"/json", nil, nil, &image); err != nil {
+		return "", err
+	}
+	if image.ID == "" {
+		return "", fmt.Errorf("docker: image %s has no id", reference)
+	}
+	return image.ID, nil
 }

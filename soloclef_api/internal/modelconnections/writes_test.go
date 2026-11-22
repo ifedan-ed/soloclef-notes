@@ -386,7 +386,7 @@ SELECT setval('connections_id_seq', 100);`)
 		!strings.Contains(extra, "headers_sealed") || !strings.Contains(extra, `"region": "us"`) {
 		t.Errorf("after the update extra is %s, %v: the headers must survive a save that could not have sent them", extra, err)
 	}
-	// The key cannot be removed: this tier calls the endpoint with it, so a
+	// The key cannot be removed: the API calls the endpoint with it, so a
 	// connection without one could only fail.
 	if status, body = send(t, hers, http.MethodPut, "/api/v1/model-connections/1", `{"api_key":null}`); status != http.StatusUnprocessableEntity || !strings.Contains(body, "needs the endpoint's API key") {
 		t.Errorf("removing her key = %d %s", status, body)

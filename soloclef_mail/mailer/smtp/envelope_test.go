@@ -19,11 +19,9 @@ func TestTheAddressIsTakenOutOfTheHeaderValue(t *testing.T) {
 }
 
 func TestAnAddressNeedingSmtputf8IsRefusedRatherThanSentDifferently(t *testing.T) {
-	// smtplib would send it with raw UTF-8 headers over SMTPUTF8, or raise if
-	// the server does not advertise it. This transport does neither, so it
-	// refuses -- the one message the two senders do not treat the same, and
-	// the only one where this sender delivers nothing that the Python one
-	// might have delivered.
+	// Sending it would need SMTPUTF8 and raw UTF-8 headers, which this
+	// transport does not speak, so it refuses rather than send a message
+	// spelt differently from every other.
 	if err := ascii("notes@queue.test", "rené@queue.test"); err == nil {
 		t.Error("a non-ASCII recipient was accepted")
 	}

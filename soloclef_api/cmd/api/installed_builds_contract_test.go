@@ -393,7 +393,10 @@ func sendCase(client *http.Client, address, path string, c contractCase, session
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
 	}
-	// What the app sends on every request (lib/api/client.ts).
+	// What the installed builds send on every request (their
+	// lib/api/client.ts). The API reads nothing from this header any more;
+	// it is sent here because those builds still send it, and it must not
+	// change any answer. Newer builds send X-Soloclef-Client: app instead.
 	request.Header.Set("X-SurfSense-Client-Platform", "mobile")
 	switch {
 	case c.Bearer != "":
@@ -461,6 +464,10 @@ func contractSettings(t *testing.T) config.Config {
 		"CHAT_MAX_STEPS":                 "4",
 		"CHAT_MAX_TURN_SECONDS":          "30",
 		"SANDBOX_ENABLED":                "false",
+		"BROWSERBASE_KEY_MODE":           "off",
+		"EXA_KEY_MODE":                   "user",
+		"TAVILY_KEY_MODE":                "user",
+		"ERROR_REPORTS_ENABLED":          "false",
 		"SIGNUP_ALLOWED":                 "false",
 		"OIDC_ENABLED":                   "false",
 		"SMTP_ENABLED":                   "false",

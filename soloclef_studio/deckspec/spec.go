@@ -8,7 +8,7 @@
 // model writes an outline of typed slides, trusted code lays every slide
 // out in a fixed theme, and the text is sized to its box while it is
 // drawn. Soloclef's version is its own, written for Soloclef: typed Go
-// structs instead of Python's dicts, slide kinds a study deck needs
+// structs, slide kinds a study deck needs
 // (timelines, numbers, processes, comparisons), citations to the
 // notebook's sources, and narration per slide for the video that is drawn
 // from the same deck.

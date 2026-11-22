@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// exchangeTimeout bounds the one call this tier makes to the provider on a
+// exchangeTimeout bounds the one call the API makes to the provider on a
 // person's behalf while their browser waits.
 const exchangeTimeout = 10 * time.Second
 
@@ -31,7 +31,7 @@ var defaultHTTPClient = &http.Client{
 // exchangeCode trades the callback's code for the provider's ID token.
 //
 // The provider's access and refresh tokens come back in the same answer and
-// are dropped: this tier never calls the provider again for the person, so
+// are dropped: the API never calls the provider again for the person, so
 // it has no use for them and stores neither.
 func exchangeCode(ctx context.Context, client *http.Client, endpoint string, settings Settings, verifier, code string) (string, error) {
 	form := url.Values{

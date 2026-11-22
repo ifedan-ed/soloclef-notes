@@ -11,9 +11,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestnumber"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Owners says whether an account has a document.
@@ -114,12 +114,12 @@ func (r Route) serve(ctx huma.Context) {
 		slog.String("request_id", requestID), slog.Int64("document_id", documentID),
 		slog.Duration("took", time.Since(started)))
 
-	body, err := pythonjson.Marshal(Message())
+	body, err := wirejson.Marshal(Message())
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the answer", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 func (r Route) fail(ctx huma.Context, response http.ResponseWriter, requestID, reason string, cause error) {

@@ -7,7 +7,7 @@ import {
 	type SourcePicks,
 } from "../lib/research-source-picks";
 
-const KEY = "surfsense:notebook-research-sources";
+const KEY = "soloclef:notebook-research-sources";
 
 function readRemembered(): SourcePicks {
 	if (typeof window === "undefined") return initialSourcePicks;

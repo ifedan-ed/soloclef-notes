@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Lister reads an account's connections and their models: the statements of
@@ -90,10 +90,10 @@ func (r ConnectionsRoute) serve(ctx huma.Context) {
 		failed("a row could not be rendered", err)
 		return
 	}
-	body, err := pythonjson.Marshal(items)
+	body, err := wirejson.Marshal(items)
 	if err != nil {
 		failed("could not render the model connections", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }

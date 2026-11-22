@@ -13,8 +13,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mcptools"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/mcpserver"
 )
@@ -47,9 +47,8 @@ const testNeedsSignIn = "Sign in to this server first: the test connects with yo
 // or the key was wrong, is the same 200 with the same sentence. Why it
 // failed is in the log.
 //
-// Changed from the Python: a `connector_id` that is not the caller's
-// server is 404 instead of being ignored, and the tool list is followed
-// past its first page.
+// A `connector_id` that is not the caller's server is 404, not ignored, and
+// the tool list is followed past its first page.
 type ServerTestRoute struct {
 	Rows   Rows
 	Policy ServerPolicy
@@ -108,7 +107,7 @@ func (r ServerTestRoute) serve(ctx huma.Context) {
 	}
 	// `connector_id` is taken out before the settings are read strictly.
 	var saved *number
-	settingsBody := pythonjson.NewObject()
+	settingsBody := wirejson.NewObject()
 	if body != nil {
 		for _, key := range body.Keys() {
 			value, _ := body.Get(key)
@@ -119,7 +118,7 @@ func (r ServerTestRoute) serve(ctx huma.Context) {
 			if value == nil {
 				continue
 			}
-			digits, isNumber := value.(pythonjson.RawInt)
+			digits, isNumber := value.(wirejson.RawInt)
 			if !isNumber {
 				problems = append(problems, bodyFailure("connector_id must be a number", "connector_id"))
 				continue
@@ -219,7 +218,7 @@ func (r ServerTestRoute) serve(ctx huma.Context) {
 		failed.uncaught(bodyUnwritten, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, rendered)
+	wirejson.Send(response, http.StatusOK, rendered)
 }
 
 // tokens is a saved OAuth server's current tokens for a test, renewed
@@ -302,5 +301,5 @@ func (r PolicyRoute) serve(ctx huma.Context) {
 		failed.uncaught(bodyUnwritten, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, rendered)
+	wirejson.Send(response, http.StatusOK, rendered)
 }

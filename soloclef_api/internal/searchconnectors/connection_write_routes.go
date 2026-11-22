@@ -14,9 +14,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // This file is the two generic writes: making a connection that needs no
@@ -34,11 +34,11 @@ import (
 // `accounts` (what a read shows of them is a reduction; writing it back
 // would replace the stored credentials with it) and `auth_expired`.
 //
-// # What changed from the Python
+// # Rules
 //
 //   - Only a web-pages connection is made here. A Drive, a Nextcloud, a
 //     mailbox and an MCP server each hold a sign-in and are made by their
-//     own flow; Python let this route make a Drive row with no grant.
+//     own flow, so no row is ever made without its grant.
 //   - Whether a connection can be indexed is its type's, not the request's.
 //   - The schedule's next run is the server's. A request cannot set it.
 //   - Making a connection whose name the account already uses returns that
@@ -49,7 +49,7 @@ import (
 var madeElsewhere = map[string]string{
 	serverTypeTag:            notAServerHere,
 	"NEXTCLOUD_CONNECTOR":    "Connect Nextcloud with the Connect button in Connectors",
-	mailboxType:              "Add mailboxes from Connectors > Email (IMAP)",
+	mailboxType:              "Add mailboxes from Connectors > Mail",
 	"GOOGLE_DRIVE_CONNECTOR": "Connect Google Drive with the Connect button in Connectors",
 }
 
@@ -85,13 +85,13 @@ type ConnectionWrites interface {
 // writableSettings sifts a request's `config` for a connection of this
 // type: the settings to merge into the stored config, or the refusal.
 // status is 0 when it is accepted.
-func writableSettings(connectionType string, config *pythonjson.Object) (settings *pythonjson.Object, status int, refusal string) {
+func writableSettings(connectionType string, config *wirejson.Object) (settings *wirejson.Object, status int, refusal string) {
 	if holdsUnstorable(config, 0) {
 		return nil, http.StatusUnprocessableEntity, settingsUnstored
 	}
 	allowed := publicKeys[connectionType]
 	var refused []string
-	settings = pythonjson.NewObject()
+	settings = wirejson.NewObject()
 	for _, key := range config.Keys() {
 		switch {
 		case !allowed[key]:
@@ -128,7 +128,7 @@ func holdsUnstorable(value any, level int) bool {
 				return true
 			}
 		}
-	case *pythonjson.Object:
+	case *wirejson.Object:
 		for _, key := range held.Keys() {
 			item, _ := held.Get(key)
 			if cannotBeStored(key) || holdsUnstorable(item, level+1) {
@@ -214,7 +214,7 @@ func (r ConnectionCreateRoute) serve(ctx huma.Context) {
 	}
 	var (
 		name, connectionType string
-		config               = pythonjson.NewObject()
+		config               = wirejson.NewObject()
 		vision, periodic     bool
 		minutes              *int64
 	)
@@ -260,7 +260,7 @@ func (r ConnectionCreateRoute) serve(ctx huma.Context) {
 		r.Errors.Write(response, http.StatusUnprocessableEntity, refusal, requestID)
 		return
 	}
-	column, err := pythonjson.Marshal(settings)
+	column, err := wirejson.Marshal(settings)
 	if err != nil {
 		failed.caught("could not encode the connection's settings", err)
 		return
@@ -381,7 +381,7 @@ func (r ConnectionUpdateRoute) serve(ctx huma.Context) {
 		r.Errors.Write(response, http.StatusBadRequest, typeUnchangeable, requestID)
 		return
 	}
-	var settings *pythonjson.Object
+	var settings *wirejson.Object
 	if config.Value != nil {
 		if _, names := config.Value.Get("server_config"); names && !row.IsServer() {
 			r.Errors.Write(response, http.StatusBadRequest, notAServerHere, requestID)
@@ -419,7 +419,7 @@ func (r ConnectionUpdateRoute) serve(ctx huma.Context) {
 	edit := ConnectionEdit{Name: name, EnableVisionLLM: vision.Value,
 		PeriodicIndexingEnabled: plan.enabled, IndexingFrequencyMinutes: plan.minutes, NextScheduledAt: plan.next}
 	if settings != nil && settings.Len() > 0 {
-		if edit.Settings, err = pythonjson.Marshal(settings); err != nil {
+		if edit.Settings, err = wirejson.Marshal(settings); err != nil {
 			failed.caught("could not encode the connection's settings", err)
 			return
 		}
@@ -442,7 +442,7 @@ func (r ConnectionUpdateRoute) serve(ctx huma.Context) {
 
 // serveServer is the edit of an MCP server that came through this route.
 func (r ConnectionUpdateRoute) serveServer(ctx huma.Context, failed failures, caller principal.Principal,
-	row Connection, name *string, settings *pythonjson.Object, periodic requestbody.MaybeTruth) {
+	row Connection, name *string, settings *wirejson.Object, periodic requestbody.MaybeTruth) {
 	if !caller.IsSession() {
 		r.Errors.Write(failed.response, http.StatusForbidden, sessionRequired, failed.requestID)
 		return
@@ -451,10 +451,10 @@ func (r ConnectionUpdateRoute) serveServer(ctx huma.Context, failed failures, ca
 		r.Errors.Write(failed.response, http.StatusUnprocessableEntity, notIndexable, failed.requestID)
 		return
 	}
-	var incoming *pythonjson.Object
+	var incoming *wirejson.Object
 	if settings != nil {
 		if value, named := settings.Get("server_config"); named {
-			object, isObject := value.(*pythonjson.Object)
+			object, isObject := value.(*wirejson.Object)
 			if !isObject {
 				r.Errors.Write(failed.response, http.StatusUnprocessableEntity, settingsNotObject, failed.requestID)
 				return

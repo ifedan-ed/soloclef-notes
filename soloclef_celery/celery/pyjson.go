@@ -9,13 +9,12 @@ import (
 	"unicode/utf8"
 )
 
-// Celery's envelopes are written by Python's json.dumps through kombu, and
-// Python's defaults are not Go's: a member is separated by ", " and a key from
-// its value by ": ", and every rune outside printable ASCII is escaped
-// (ensure_ascii). The spelling matters here because an envelope this worker
-// publishes is compared byte for byte against one Celery published
-// (publish_test.go) — that comparison is the only evidence that what goes on
-// the queue is what a Python worker expects to find there.
+// The envelope's JSON is spelled the way Celery's own client spells it, with
+// Python's json.dumps defaults, which are not Go's: a member is separated by
+// ", " and a key from its value by ": ", and every rune outside printable
+// ASCII is escaped (ensure_ascii). Messages already queued are in this
+// spelling, and keeping one spelling means the same call always publishes
+// the same bytes (publish_test.go pins them).
 //
 // Everything below covers the JSON types an envelope carries: null, bool,
 // string, integer, float, array and object. Anything else is an error rather
@@ -27,8 +26,8 @@ type pyField struct {
 	value string
 }
 
-// pyObject is a JSON object in the order its fields were added, which is the
-// order Python writes a dict in.
+// pyObject is a JSON object in the order its fields were added, so the
+// protocol's fixed field orders survive encoding.
 type pyObject []pyField
 
 func (o pyObject) add(key, value string) pyObject {
@@ -78,10 +77,6 @@ func pyJSON(value any) (string, error) {
 			parts = append(parts, encoded)
 		}
 		return "[" + strings.Join(parts, ", ") + "]", nil
-	case Mapping:
-		// An object whose key order is the call site's rather than sorted
-		// (ordered_mapping.go).
-		return v.json()
 	case map[string]any:
 		object := pyObject{}
 		for _, key := range sortedKeys(v) {
@@ -127,9 +122,8 @@ func pyString(s string) string {
 				high, low := utf16.EncodeRune(r)
 				fmt.Fprintf(&out, `\u%04x\u%04x`, high, low)
 			case r == utf8.RuneError:
-				// A byte that is not UTF-8 at all. Python raises here; this
-				// worker publishes the replacement character rather than
-				// refuse a task name it was given.
+				// A byte that is not UTF-8 at all. Publish the replacement
+				// character rather than refuse a task name we were given.
 				out.WriteString(`�`)
 			default:
 				fmt.Fprintf(&out, `\u%04x`, r)
@@ -141,8 +135,8 @@ func pyString(s string) string {
 }
 
 // pyRepr is Python's repr, which is what Celery stores in the argsrepr and
-// kwargsrepr headers. Nothing reads them but a human and Flower, and they are
-// reproduced because the envelope is compared byte for byte.
+// kwargsrepr headers. Nothing reads them but a human reading the queue; they
+// are part of the protocol 2 envelope, so they are written.
 func pyRepr(value any) (string, error) {
 	switch v := value.(type) {
 	case nil:
@@ -172,8 +166,6 @@ func pyRepr(value any) (string, error) {
 			parts = append(parts, encoded)
 		}
 		return "[" + strings.Join(parts, ", ") + "]", nil
-	case Mapping:
-		return v.repr()
 	case map[string]any:
 		parts := make([]string, 0, len(v))
 		for _, key := range sortedKeys(v) {
@@ -240,9 +232,8 @@ func pyReprString(s string) string {
 }
 
 // sortedKeys orders an object's keys so the same value always encodes the same
-// way. Python writes a dict in insertion order, which a Go map does not have;
-// no envelope this worker publishes carries more than one key per object, so
-// the two cannot disagree in practice.
+// way: a Go map has no order of its own, and one call must always publish the
+// same bytes.
 func sortedKeys(of map[string]any) []string {
 	keys := make([]string, 0, len(of))
 	for key := range of {

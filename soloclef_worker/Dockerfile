@@ -1,7 +1,6 @@
 # The worker (cmd/worker): one Go binary, the ffmpeg it voices and joins
 # podcasts and videos with, and the resvg it draws a video's frames with.
-# No Python: every job body runs in Go now (internal/jobs), so the 5 GB
-# backend image this used to be built on is gone from it.
+# Every job body is in the binary (internal/jobs), so nothing else is needed.
 #
 # The build context is the REPOSITORY ROOT, not this directory: the worker
 # requires its sibling modules through relative replaces, so they have to be
@@ -32,6 +31,7 @@ COPY soloclef_worker/go.mod soloclef_worker/go.sum soloclef_worker/
 COPY soloclef_chunker/go.mod soloclef_chunker/
 # No go.sum: the module requires nothing outside the standard library.
 COPY soloclef_connectors/go.mod soloclef_connectors/
+COPY soloclef_errorreports/go.mod soloclef_errorreports/go.sum soloclef_errorreports/
 COPY soloclef_filestore/go.mod soloclef_filestore/go.sum soloclef_filestore/
 COPY soloclef_ingest/go.mod soloclef_ingest/go.sum soloclef_ingest/
 COPY soloclef_notify/go.mod soloclef_notify/go.sum soloclef_notify/
@@ -50,6 +50,8 @@ COPY soloclef_assistant soloclef_assistant
 COPY soloclef_automations soloclef_automations
 # How a Drive grant is opened and renewed (internal/drivesync).
 COPY soloclef_connectors soloclef_connectors
+# The worker's own errors from its log, for the collector (shared with the API).
+COPY soloclef_errorreports soloclef_errorreports
 COPY soloclef_filestore soloclef_filestore
 # The parsers a run's mail and Drive tools read a fetched file with
 # (soloclef_ingest/parserconfig).

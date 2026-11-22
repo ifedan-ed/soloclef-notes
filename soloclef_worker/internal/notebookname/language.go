@@ -5,15 +5,15 @@ import (
 	"unicode"
 )
 
-// The language a title must be written in, and a check that it was
-// (app/quick_tasks/language.py). A quick model told only "in the
+// The language a title must be written in, and a check that it was. A quick
+// model told only "in the
 // material's language" drifted into Chinese on an English paper, so the
 // prompt names the language outright, and a reply in the wrong script is
 // asked for once more.
 //
 // Scripts are told apart by their letters. Within the Latin script the
-// Python tier asked langdetect; here the common short words of each
-// language this app's users write in are counted, which is all a title's
+// common short words of each language this app's users write in are
+// counted, rather than running a language detector: which is all a title's
 // language needs, and English is the answer when nothing stands out.
 
 const defaultLanguage = "en"

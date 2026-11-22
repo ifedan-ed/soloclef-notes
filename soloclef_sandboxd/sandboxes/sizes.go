@@ -8,7 +8,7 @@ import (
 )
 
 // ParseCPU reads a CPU limit in the spelling the settings use, which is
-// Kubernetes' (and was the OpenSandbox server's): a number of CPUs ("2",
+// Kubernetes': a number of CPUs ("2",
 // "1.5") or thousandths of one ("500m"). It answers Docker's unit, billionths
 // of a CPU.
 func ParseCPU(text string) (int64, error) {
@@ -30,14 +30,14 @@ func ParseCPU(text string) (int64, error) {
 }
 
 // memoryUnits are the suffixes a memory limit may carry: binary units, as
-// the settings have always been written ("6Gi"), and plain bytes.
+// the settings are written ("6Gi"), and plain bytes.
 var memoryUnits = []struct {
 	suffix string
 	bytes  int64
 }{{"Ti", 1 << 40}, {"Gi", 1 << 30}, {"Mi", 1 << 20}, {"Ki", 1 << 10}}
 
 // minimumMemory is Docker's own floor for a memory limit, raised to what the
-// image needs to start a Python interpreter at all.
+// image needs to start its interpreter at all.
 const minimumMemory = 64 << 20
 
 // ParseMemory reads a memory limit ("6Gi", "512Mi", or bytes) as bytes.

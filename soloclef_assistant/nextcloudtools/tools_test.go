@@ -102,6 +102,7 @@ func setUp(t *testing.T) world {
 		Rows: rows{configs: map[string]string{ada: string(config)}}, Files: read, Credentials: credentials,
 		Transport: cloud.Transport(),
 		Timing:    nextcloud.Timing{Listing: 5 * time.Second, Stall: 2 * time.Second, MaxRetryWait: 10 * time.Millisecond},
+		Now:       func() time.Time { return time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC) },
 		Logger:    slog.New(slog.DiscardHandler),
 	}
 	if err := tools.Check(); err != nil {

@@ -26,7 +26,7 @@ and comes with a web app, an iPhone app and an MCP server for AI agents.
 | [Studio](guide/studio.md) | Reports, slide decks, data tables, mind maps, infographics, flashcards, quizzes, audio overviews and video overviews. Documents are checked for layout before they are saved. |
 | [Notes](guide/notes.md) | Keep answers, write your own, and let a notebook's chat read them. |
 | [Automations](guide/automations.md) | Tasks that run on a schedule and save or email their result. |
-| [Email](guide/email.md) | The assistant reads your IMAP, Microsoft or Stalwart mailbox. It drafts messages, and nothing is sent until you press Send. |
+| [Email](guide/email.md) | The assistant reads your JMAP, IMAP or Microsoft mailbox. It drafts messages, and nothing is sent until you press Send. |
 | [Connectors](guide/connections.md) | Google Drive, Nextcloud, mailboxes, Exa and Tavily with your own key, and any MCP server. |
 | [Models](guide/models.md) | The server's models, or your own OpenAI-compatible service with your own key. |
 | [Notifications](guide/notifications.md) | An inbox and phone pushes, with a switch per kind and quiet hours. |
@@ -44,9 +44,8 @@ goes through your proxy, so you choose the providers and set the budgets.
 | Page | What it covers |
 | --- | --- |
 | [Install](self-hosting.md) | Requirements, settings, secrets, the first start, https and the first account |
-| [Optional features](optional-features.md) | Single sign-on, email, Google Drive, Microsoft and Stalwart mail, phone pushes, Studio sandboxes and hosted parsers |
+| [Optional features](optional-features.md) | Single sign-on, email, Google Drive, Microsoft mail, phone pushes, Studio sandboxes, hosted parsers and error reports |
 | [Updating and backups](operations.md) | Upgrading, what to back up, and restoring |
 | [Settings reference](settings-reference.md) | Every setting in `docker/.env.go`, by topic |
 
-Soloclef is under the Apache License 2.0. It started as a fork of
-[SurfSense](https://github.com/MODSetter/SurfSense).
+Soloclef is under the Apache License 2.0.

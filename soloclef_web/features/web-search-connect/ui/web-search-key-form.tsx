@@ -15,11 +15,15 @@ interface WebSearchKeyFormProps {
 	/** The provider's refusal, in its sentence, shown under the field. */
 	error: string | null;
 	autoFocus?: boolean;
-	onSubmit: (apiKey: string) => void;
+	/** The key, and for a provider that needs one (Browserbase) the project id. */
+	onSubmit: (apiKey: string, projectId?: string) => void;
 	onCancel?: () => void;
 }
 
-/** The one field a provider needs: its API key, checked with the provider when submitted. */
+/**
+ * What a provider needs: its API key, and Browserbase's project id too,
+ * checked with the provider when submitted.
+ */
 export function WebSearchKeyForm({
 	provider,
 	saving,
@@ -31,25 +35,30 @@ export function WebSearchKeyForm({
 	const t = useTranslations("web_search_connect");
 	const info = WEB_SEARCH_PROVIDER_INFO[provider];
 	const [key, setKey] = useState("");
-	const [blank, setBlank] = useState(false);
+	const [project, setProject] = useState("");
+	const [blank, setBlank] = useState<"key" | "project" | null>(null);
 	const inputId = `web-search-key-${provider}`;
-	const shownError = blank ? t("key_required") : error;
+	const projectId = `web-search-project-${provider}`;
+	const shownError =
+		blank === "key" ? t("key_required") : blank === "project" ? t("project_required") : error;
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		if (saving) return;
 		if (!key.trim()) {
-			setBlank(true);
+			setBlank("key");
 			return;
 		}
-		onSubmit(key.trim());
+		if (info.needsProject && !project.trim()) {
+			setBlank("project");
+			return;
+		}
+		onSubmit(key.trim(), info.needsProject ? project.trim() : undefined);
 	};
 
 	return (
 		<form onSubmit={submit} noValidate className="flex flex-col gap-2">
 			<Label htmlFor={inputId}>{t("key_label", { provider: info.title })}</Label>
-			{/* Stacked: the card is half a grid row wide even on a desktop, too
-			    narrow for a key field and a button side by side. */}
 			<div className="flex flex-col gap-2">
 				<Input
 					id={inputId}
@@ -61,12 +70,32 @@ export function WebSearchKeyForm({
 					placeholder={t("key_placeholder")}
 					disabled={saving}
 					aria-invalid={Boolean(shownError) || undefined}
-					aria-describedby={shownError ? `${inputId}-error` : `${inputId}-note`}
+					aria-describedby={shownError ? `${inputId}-error` : undefined}
 					onChange={(event) => {
 						setKey(event.target.value);
-						setBlank(false);
+						setBlank(null);
 					}}
 				/>
+				{info.needsProject && (
+					<>
+						<Label htmlFor={projectId} className="pt-1">
+							{t("project_label")}
+						</Label>
+						<Input
+							id={projectId}
+							autoComplete="off"
+							spellCheck={false}
+							value={project}
+							placeholder={t("project_placeholder")}
+							disabled={saving}
+							aria-invalid={blank === "project" || undefined}
+							onChange={(event) => {
+								setProject(event.target.value);
+								setBlank(null);
+							}}
+						/>
+					</>
+				)}
 				<div className="flex gap-2">
 					<Button type="submit" className="relative h-9" disabled={saving}>
 						<span className={saving ? "opacity-0" : ""}>{t("connect")}</span>
@@ -91,11 +120,7 @@ export function WebSearchKeyForm({
 				<p id={`${inputId}-error`} className="text-xs text-destructive">
 					{shownError}
 				</p>
-			) : (
-				<p id={`${inputId}-note`} className="text-xs text-muted-foreground">
-					{t("key_note", { provider: info.title })}
-				</p>
-			)}
+			) : null}
 			<a
 				href={info.keyPage}
 				target="_blank"

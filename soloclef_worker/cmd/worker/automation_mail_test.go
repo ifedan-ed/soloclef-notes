@@ -13,8 +13,10 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_agent/model"
 	"git.danvics.com/danvics/soloclef/soloclef_agent/tool"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/jmapaccounts"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailtools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 	"git.danvics.com/danvics/soloclef/soloclef_filestore"
 	"git.danvics.com/danvics/soloclef/soloclef_ingest/parserconfig"
@@ -33,14 +35,14 @@ type nothingPublished struct{}
 func (nothingPublished) Send(context.Context, produce.Message) (string, error) { return "id", nil }
 
 // A run is given the chat's mail tools as this tier builds them: an
-// owner's Stalwart (JMAP) mailbox, connected and sealed by the API, is
+// owner's JMAP mailbox, connected and sealed by the API, is
 // listed with the draft it can make, and its credential is opened with the
 // worker's secret key, the API's own. What a conversation with the server
-// then does is the API's code, tested against a real Stalwart in
+// then does is the API's code, tested against a real JMAP server in
 // soloclef_assistant (maildrafts, mailtools); here the production network
 // refuses the test's made-up server, which is the proof the sealed
 // password was read and used.
-func TestAnAutomationRunReadsAndDraftsStalwartMail(t *testing.T) {
+func TestAnAutomationRunReadsAndDraftsJMAPMail(t *testing.T) {
 	pool := testdatabase.Open(t)
 	owner := testdatabase.Account(t, pool)
 	ctx := context.Background()
@@ -57,8 +59,8 @@ func TestAnAutomationRunReadsAndDraftsStalwartMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	const box = "5a5a5a5a-0000-4000-8000-00000000000a"
-	if _, err := pool.Exec(ctx, `INSERT INTO jmap_mail_accounts (id, user_id, label, server_url, username, auth, credentials, can_send)
-		VALUES ($1, $2::uuid, 'Work mail', 'https://mail.soloclef-test.invalid', 'ada@soloclef-test.invalid', 'app_password', $3, true)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO jmap_mail_accounts (id, user_id, label, server_url, username, credentials, can_send)
+		VALUES ($1, $2::uuid, 'Work mail', 'https://mail.soloclef-test.invalid', 'ada@soloclef-test.invalid', $3, true)`,
 		box, owner, sealed); err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +75,7 @@ func TestAnAutomationRunReadsAndDraftsStalwartMail(t *testing.T) {
 	cfg := automationrun.Config{
 		Enabled: true, AppRedisURL: "redis://127.0.0.1:1/0", EmbeddingModel: "embedding", EmbeddingDimension: 1024,
 		QdrantCollection: "chunks", QdrantHNSWEf: 64, NCBITool: "soloclef-test", Brand: "Soloclef", MaxSteps: 5, SecretKey: secret,
+		Web: map[websearch.Provider]websearch.ProviderSetting{websearch.Exa: {Mode: keymode.User}, websearch.Tavily: {Mode: keymode.User}},
 	}
 	settings := workerconfig.Config{ProxyURL: "http://127.0.0.1:1", ProxyKey: "k", QdrantURL: "http://127.0.0.1:1", SecretKey: secret}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -94,7 +97,7 @@ func TestAnAutomationRunReadsAndDraftsStalwartMail(t *testing.T) {
 
 	connected, err := tools.Mail.Connected(ctx, owner)
 	if err != nil || !connected {
-		t.Fatalf("the Stalwart mailbox does not give a run mail tools: %v, %v", connected, err)
+		t.Fatalf("the JMAP mailbox does not give a run mail tools: %v, %v", connected, err)
 	}
 	offered := map[string]tool.Tool{}
 	for _, made := range tools.Mail.ForTurn(owner) {

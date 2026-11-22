@@ -9,7 +9,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 )
 
-func TestParseAcceptsWhatPythonAcceptsAsAnIntLiteral(t *testing.T) {
+func TestParseAcceptsAPlainInteger(t *testing.T) {
 	for text, want := range map[string]int64{
 		"0":                    0,
 		"7":                    7,
@@ -32,9 +32,8 @@ func TestParseAcceptsWhatPythonAcceptsAsAnIntLiteral(t *testing.T) {
 	}
 }
 
-func TestParseReportsAValueThatIsNotAWholeNumberAsPydanticDoes(t *testing.T) {
-	// "1.0", " 7" and "7 " were in this list until 2026-11-08 and were wrong:
-	// the Python tier reads all three (TestParseReadsWhatPydanticReadsFromAString).
+func TestParseReportsAValueThatIsNotAWholeNumberAsAFailure(t *testing.T) {
+	// "1.0", " 7" and "7 " are read, not refused (TestParseReadsTheForgivingForms).
 	for _, text := range []string{"", "abc", "1e3", "0x10", "٧"} {
 		_, failure, err := Parse(text, "query", "hours")
 		if err != nil {
@@ -52,8 +51,8 @@ func TestParseReportsAValueThatIsNotAWholeNumberAsPydanticDoes(t *testing.T) {
 }
 
 func TestParseReportsANumberPastInt64AsOutOfRange(t *testing.T) {
-	// Python parses it and the route then fails on it, which is a 500 there and
-	// must be a 500 here.
+	// A whole number too wide for any column is the route's 500, not a 422:
+	// the request was well formed.
 	for _, text := range []string{"99999999999999999999", "-99999999999999999999"} {
 		if _, _, err := Parse(text, "path", "folder_id"); !errors.Is(err, ErrOutOfRange) {
 			t.Errorf("%q: got %v, want ErrOutOfRange", text, err)
@@ -61,11 +60,9 @@ func TestParseReportsANumberPastInt64AsOutOfRange(t *testing.T) {
 	}
 }
 
-// The vectors below came out of the running Python tier through the log
-// summary's own `hours` parameter, which echoes the value it parsed, and out of
-// the integer id in the path of a route already handed over. They are
+// The forgiving forms WholeNumber reads, and the ones it refuses. They are
 // the reason internal/requestnumber is not a regular expression.
-func TestParseReadsWhatPydanticReadsFromAString(t *testing.T) {
+func TestParseReadsTheForgivingForms(t *testing.T) {
 	accepted := map[string]int64{
 		"1":                  1,
 		"+1":                 1,
@@ -100,11 +97,11 @@ func TestParseReadsWhatPydanticReadsFromAString(t *testing.T) {
 	for text, want := range accepted {
 		value, failure, err := Parse(text, "query", "hours")
 		if failure != nil || err != nil {
-			t.Errorf("Parse(%q) refused it; the Python tier reads %d", text, want)
+			t.Errorf("Parse(%q) refused it; want %d", text, want)
 			continue
 		}
 		if value != want {
-			t.Errorf("Parse(%q) = %d, the Python tier reads %d", text, value, want)
+			t.Errorf("Parse(%q) = %d, want %d", text, value, want)
 		}
 	}
 
@@ -117,18 +114,18 @@ func TestParseReadsWhatPydanticReadsFromAString(t *testing.T) {
 	for _, text := range refused {
 		_, failure, err := Parse(text, "query", "hours")
 		if failure == nil || err != nil {
-			t.Errorf("Parse(%q) did not refuse it; the Python tier answers 422", text)
+			t.Errorf("Parse(%q) did not refuse it; want a 422 failure", text)
 		}
 	}
 }
 
-// A value Python holds as an integer and then fails on is not a 422 on either
-// tier: it is the query or the arithmetic failing, and a sanitised 500.
+// A whole number too wide for an int64 is not a 422: it is the query or the
+// arithmetic that cannot hold it, and a sanitised 500.
 func TestParseReportsAnIntegerTooWideAsOutOfRangeRatherThanInvalid(t *testing.T) {
 	for _, text := range []string{"9999999999999999999999999", "-9999999999999999999999999", "9_999_999_999_999_999_999_999"} {
 		_, failure, err := Parse(text, "path", "folder_id")
 		if failure != nil {
-			t.Errorf("Parse(%q) answered 422; the Python tier answers 500", text)
+			t.Errorf("Parse(%q) answered 422; want ErrOutOfRange (a 500)", text)
 		}
 		if !errors.Is(err, ErrOutOfRange) {
 			t.Errorf("Parse(%q) error = %v, want ErrOutOfRange", text, err)
@@ -136,10 +133,9 @@ func TestParseReportsAnIntegerTooWideAsOutOfRangeRatherThanInvalid(t *testing.T)
 	}
 }
 
-// Starlette reads a repeated query parameter as its last occurrence and
+// A repeated query parameter is read as its last occurrence, where
 // url.Values.Get returns its first, which is a difference of *which row* a
-// route answers about. Asked of the running Python tier through
-// GET /api/v1/folders: of a repeated id, the second is the one read there.
+// route answers about.
 func TestARepeatedParameterIsReadAsItsLastOccurrence(t *testing.T) {
 	query, err := url.ParseQuery("hours=1&hours=48&other=x")
 	if err != nil {

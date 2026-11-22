@@ -16,9 +16,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/storedtoken"
 )
 
@@ -61,7 +61,7 @@ func (r Routes) Register(api huma.API) {
 		OperationID: "add-email-account", Method: http.MethodPost, Path: AccountsPath,
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a mailbox",
-		Description:   "Adds an IMAP mailbox with an app password, which is stored sealed. A session only.",
+		Description:   "Signs in to an IMAP mailbox with an app password and, only if that works, stores it sealed. A session only.",
 		Tags:          []string{"connectors"},
 	}, func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.add), nil })
 	huma.Register(api, huma.Operation{
@@ -74,7 +74,7 @@ func (r Routes) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "test-email-account", Method: http.MethodPost, Path: AccountTestPath,
 		Summary:     "Test a saved mailbox",
-		Description: "Signs in to one of the caller's mailboxes and counts its folders. A session only.",
+		Description: "Signs in to one of the caller's mailboxes, counts its folders, and records the result on the mailbox. A session only.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *account) (*huma.StreamResponse, error) { return stream(r.testSaved), nil })
 	huma.Register(api, huma.Operation{
@@ -111,9 +111,14 @@ type stored struct {
 	// sign-in, and absent for one added with a password.
 	Auth           string `json:"auth,omitempty"`
 	NeedsReconnect bool   `json:"needs_reconnect,omitempty"`
+	// LastTestedAt is when the mailbox last signed in for a test or its
+	// add (RFC 3339); LastTestError why that failed, absent for a pass.
+	// Kept in the record so the Connectors page shows them on every visit.
+	LastTestedAt  string `json:"last_tested_at,omitempty"`
+	LastTestError string `json:"last_test_error,omitempty"`
 }
 
-// shownAccount is the nine fields of a mailbox any answer holds.
+// shownAccount is the eleven fields of a mailbox any answer holds.
 type shownAccount struct {
 	ID             string  `json:"id"`
 	Label          string  `json:"label"`
@@ -124,6 +129,8 @@ type shownAccount struct {
 	CreatedAt      *string `json:"created_at"`
 	Auth           string  `json:"auth"`
 	NeedsReconnect bool    `json:"needs_reconnect"`
+	LastTestedAt   *string `json:"last_tested_at"`
+	LastTestError  *string `json:"last_test_error"`
 }
 
 func (s stored) shown() shownAccount {
@@ -138,8 +145,19 @@ func (s stored) shown() shownAccount {
 	if s.Auth != "" {
 		out.Auth = s.Auth
 	}
+	if s.LastTestedAt != "" {
+		tested := s.LastTestedAt
+		out.LastTestedAt = &tested
+	}
+	if s.LastTestError != "" {
+		failure := s.LastTestError
+		out.LastTestError = &failure
+	}
 	return out
 }
+
+// testedAt is a test's time as the record keeps it.
+func (r Routes) testedAt() string { return r.Now().UTC().Format(time.RFC3339) }
 
 // call is one request's common parts.
 type call struct {
@@ -184,7 +202,7 @@ func (r Routes) send(c call, status int, body any) {
 		r.failed(c, "could not render the response", err)
 		return
 	}
-	pythonjson.Send(c.response, status, rendered)
+	wirejson.Send(c.response, status, rendered)
 }
 
 func (r Routes) list(ctx huma.Context) {
@@ -303,6 +321,18 @@ func (r Routes) add(ctx huma.Context) {
 		r.Errors.Write(c.response, http.StatusBadRequest, hostRefused, c.requestID)
 		return
 	}
+	// Signed in before anything is stored, as a JMAP mailbox is: a mailbox
+	// saved with a wrong password would only fail later, in a chat.
+	if _, err := r.Mail.Folders(ctx.Context(), Settings{Host: read.host, Port: read.port, UseTLS: read.useTLS,
+		Username: read.username, Password: read.password}); err != nil {
+		var refused *ConnectionError
+		if errors.As(err, &refused) {
+			r.Errors.Write(c.response, http.StatusBadRequest, refused.Message, c.requestID)
+			return
+		}
+		r.failed(c, "the new mailbox's sign-in failed", err)
+		return
+	}
 	id, err := newAccountID()
 	var sealed string
 	if err == nil {
@@ -319,7 +349,7 @@ func (r Routes) add(ctx huma.Context) {
 	useTLS := read.useTLS
 	record := stored{ID: id, Label: label, Host: read.host, Port: read.port, UseTLS: &useTLS,
 		Username: read.username, AppPassword: sealed, Encrypted: true,
-		CreatedAt: r.Now().UTC().Format("2006-01-02T15:04:05.000000-07:00")}
+		CreatedAt: r.Now().UTC().Format("2006-01-02T15:04:05.000000-07:00"), LastTestedAt: r.testedAt()}
 	encoded, err := json.Marshal(record)
 	if err == nil {
 		err = r.Rows.Add(ctx.Context(), c.caller.UserID, encoded)
@@ -345,7 +375,7 @@ func (r Routes) remove(ctx huma.Context) {
 		r.Errors.Write(c.response, http.StatusNotFound, accountAbsent, c.requestID)
 		return
 	}
-	pythonjson.SendNoContent(c.response)
+	wirejson.SendNoContent(c.response)
 }
 
 // testResult is what both tests answer: 200 either way, because a mailbox
@@ -357,16 +387,41 @@ type testResult struct {
 	Message     *string `json:"message"`
 }
 
-func (r Routes) probe(c call, settings Settings) {
+// probe signs in and answers the test. A saved mailbox (accountID not "")
+// also has the result recorded in its record: a pass or the reason it
+// failed, which the list shows until the next test.
+func (r Routes) probe(c call, settings Settings, accountID string) {
 	folders, err := r.Mail.Folders(c.ctx.Context(), settings)
 	var refused *ConnectionError
 	switch {
 	case err == nil:
+		r.record(c, accountID, "")
 		r.send(c, http.StatusOK, testResult{Status: "ok", FolderCount: &folders})
 	case errors.As(err, &refused):
+		r.record(c, accountID, refused.Message)
 		r.send(c, http.StatusOK, testResult{Status: "error", Message: &refused.Message})
 	default:
 		r.failed(c, "the mailbox test failed", err)
+	}
+}
+
+// record writes a saved mailbox's test result. A failure to write it is
+// logged, not answered: the test itself ran, and its answer is still true.
+func (r Routes) record(c call, accountID, failure string) {
+	if accountID == "" {
+		return
+	}
+	result := map[string]string{"last_tested_at": r.testedAt()}
+	if failure != "" {
+		result["last_test_error"] = failure
+	}
+	encoded, err := json.Marshal(result)
+	if err == nil {
+		_, err = r.Rows.RecordTest(c.ctx.Context(), c.caller.UserID, accountID, encoded)
+	}
+	if err != nil {
+		r.Logger.LogAttrs(c.ctx.Context(), slog.LevelError, "a mailbox's test could not be recorded",
+			slog.String("request_id", c.requestID), slog.String("error", err.Error()))
 	}
 }
 
@@ -384,7 +439,7 @@ func (r Routes) testUnsaved(ctx huma.Context) {
 		r.Errors.WriteValidation(c.response, c.requestID, problems)
 		return
 	}
-	r.probe(c, Settings{Host: read.host, Port: read.port, UseTLS: read.useTLS, Username: read.username, Password: read.password})
+	r.probe(c, Settings{Host: read.host, Port: read.port, UseTLS: read.useTLS, Username: read.username, Password: read.password}, "")
 }
 
 func (r Routes) testSaved(ctx huma.Context) {
@@ -408,11 +463,12 @@ func (r Routes) testSaved(ctx huma.Context) {
 		switch {
 		case errors.As(err, &refused):
 			// The test's answer, as a password that does not sign in is.
+			r.record(c, held.ID, refused.Message)
 			r.send(c, http.StatusOK, testResult{Status: "error", Message: &refused.Message})
 		case err != nil:
 			r.failed(c, "could not prepare the Microsoft mailbox's sign-in", err)
 		default:
-			r.probe(c, settings)
+			r.probe(c, settings, held.ID)
 		}
 		return
 	}
@@ -425,5 +481,5 @@ func (r Routes) testSaved(ctx huma.Context) {
 		return
 	}
 	useTLS := held.UseTLS == nil || *held.UseTLS
-	r.probe(c, Settings{Host: held.Host, Port: held.Port, UseTLS: useTLS, Username: held.Username, Password: password})
+	r.probe(c, Settings{Host: held.Host, Port: held.Port, UseTLS: useTLS, Username: held.Username, Password: password}, held.ID)
 }

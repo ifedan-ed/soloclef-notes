@@ -11,9 +11,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // CreatePath writes a log entry.
@@ -86,7 +86,7 @@ func (r CreateRoute) serve(ctx huma.Context) {
 			"could not render the log", err, "the log could not be written")
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, []byte(body))
+	wirejson.Send(response, http.StatusOK, []byte(body))
 }
 
 func (r CreateRoute) fail(ctx huma.Context, response http.ResponseWriter, requestID, reason string, cause error) {

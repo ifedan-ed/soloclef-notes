@@ -5,19 +5,24 @@ import {
 	MessagePrimitive,
 	useAuiState,
 } from "@assistant-ui/react";
+import { useAtomValue } from "jotai";
 import {
 	CheckIcon,
 	CopyIcon,
 	Dot,
 	DownloadIcon,
 	ExternalLink,
+	FileText,
 	Globe,
+	Loader2,
 	MoreHorizontalIcon,
 	RefreshCwIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { FC } from "react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { chatSessionStateAtom } from "@/atoms/chat/chat-session-state.atom";
 import {
 	CitationMetadataProvider,
 	useAllCitationMetadata,
@@ -42,13 +47,16 @@ import {
 	DrawerTitle,
 } from "@/components/ui/drawer";
 import { DropdownMenuLabel } from "@/components/ui/dropdown-menu";
+import { downloadAnswerPdf, PDF_FAILED } from "@/features/answer-pdf/answer-pdf";
 import { withArtifactAnchor } from "@/features/chat-artifacts";
 import { InterleavedMessageParts } from "@/features/chat-messages/timeline";
 import { ModelFamilyIcon } from "@/features/chat-model/model-family-icon";
 import { optionLabel } from "@/features/chat-model/model-option";
 import { useChatModel } from "@/features/chat-model/use-chat-model";
+import { savedMessageId } from "@/features/chat-thread/regenerated-question";
 import { useAnswerTexts } from "@/features/markdown-copy/use-answer-texts";
 import { useMarkdownCopy } from "@/features/markdown-copy/use-markdown-copy";
+import { NEXTCLOUD_PIM_TOOLS } from "@/features/nextcloud-pim/nextcloud-pim-card";
 import { NotebookFollowups } from "@/features/notebooks/ui/chat/notebook-followups";
 import { SaveToNoteButton } from "@/features/notebooks/ui/save-to-note-button";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -90,6 +98,13 @@ const PageReaderToolUI = dynamic(
 	() =>
 		import("@/features/page-reader/ui/page-reader-card").then((m) => ({
 			default: m.PageReaderToolUI,
+		})),
+	{ ssr: false }
+);
+const NextcloudToolUI = dynamic(
+	() =>
+		import("@/features/nextcloud-pim/ui/nextcloud-result-card").then((m) => ({
+			default: m.NextcloudToolUI,
 		})),
 	{ ssr: false }
 );
@@ -277,7 +292,11 @@ function formatTurnCost(micros: number): string {
 	return "$0";
 }
 
-const MessageInfoDropdown: FC<{ chatTurnId: string | null | undefined }> = ({ chatTurnId }) => {
+const MessageInfoDropdown: FC<{
+	chatTurnId: string | null | undefined;
+	/** Saves the answer as Markdown; absent while there is no text to save. */
+	onDownloadMarkdown?: () => void;
+}> = ({ chatTurnId, onDownloadMarkdown }) => {
 	const messageId = useAuiState(({ message }) => message?.id);
 	const createdAt = useAuiState(({ message }) => message?.createdAt);
 	const usage = useTokenUsage(messageId);
@@ -316,6 +335,15 @@ const MessageInfoDropdown: FC<{ chatTurnId: string | null | undefined }> = ({ ch
 					<DropdownMenuLabel className="text-xs text-muted-foreground font-normal select-none">
 						{formatMessageTimestamp(createdAt)}
 					</DropdownMenuLabel>
+				)}
+				{onDownloadMarkdown && (
+					<ActionBarMorePrimitive.Item
+						className="focus:bg-accent focus:text-accent-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none"
+						onSelect={onDownloadMarkdown}
+					>
+						<FileText className="size-3.5" />
+						Download as Markdown
+					</ActionBarMorePrimitive.Item>
 				)}
 				{hasUsage && (
 					<>
@@ -391,12 +419,16 @@ const BODY_TOOLS = {
 	draw_figure: DrawFigureToolUI,
 	// Not a deliverable, but what the answer rests on: the pages it read.
 	web_crawl: PageReaderToolUI,
+	browse_page: PageReaderToolUI,
 	// Not a deliverable either: the drafted email, and the only place it can be sent from.
 	draft_email: MailDraftToolUI,
 	// Nor this: an automation the chat drafted, and the only place it is created from.
 	create_automation: CreateAutomationToolUI,
 	// What the chat added to the notebook's sources, each opening there.
 	add_sources: AddSourcesToolUI,
+	// What the chat read or changed in the user's Nextcloud contacts,
+	// calendars and notes: names and times only.
+	...Object.fromEntries(NEXTCLOUD_PIM_TOOLS.map((name) => [name, NextcloudToolUI])),
 } as const;
 
 const AssistantMessageInner: FC = () => {
@@ -469,7 +501,24 @@ const AssistantActionBar: FC = () => {
 		setCopiedAnswer(true);
 		window.setTimeout(() => setCopiedAnswer(false), 1500);
 	};
-	const downloadAnswer = () => void answerCopy.download("response.md");
+	const downloadMarkdown = () => void answerCopy.download("response.md");
+
+	// The PDF is made by the API from the saved answer, so it needs the
+	// answer's row: an answer still streaming, or not yet saved, has none.
+	const threadId = useAtomValue(chatSessionStateAtom)?.threadId ?? null;
+	const messageId = savedMessageId(useAuiState(({ message }) => message?.id));
+	const [makingPdf, setMakingPdf] = useState(false);
+	const downloadPdf = async () => {
+		if (threadId === null || messageId === null || makingPdf) return;
+		setMakingPdf(true);
+		try {
+			await downloadAnswerPdf(threadId, messageId);
+		} catch (error) {
+			toast.error(error instanceof Error && error.message ? error.message : PDF_FAILED);
+		} finally {
+			setMakingPdf(false);
+		}
+	};
 
 	return (
 		<ActionBarPrimitive.Root
@@ -488,12 +537,12 @@ const AssistantActionBar: FC = () => {
 				{copiedAnswer ? <CheckIcon /> : <CopyIcon />}
 			</TooltipIconButton>
 			<TooltipIconButton
-				tooltip="Download answer as Markdown"
-				onClick={downloadAnswer}
-				onPointerEnter={answerCopy.prefetch}
-				disabled={!answerText}
+				tooltip="Download as PDF"
+				onClick={downloadPdf}
+				disabled={!answerText || threadId === null || messageId === null || makingPdf}
+				aria-busy={makingPdf}
 			>
-				<DownloadIcon />
+				{makingPdf ? <Loader2 className="animate-spin" /> : <DownloadIcon />}
 			</TooltipIconButton>
 			<SaveToNoteButton markdown={answerText} />
 			{isLast && (
@@ -503,7 +552,10 @@ const AssistantActionBar: FC = () => {
 					</TooltipIconButton>
 				</ActionBarPrimitive.Reload>
 			)}
-			<MessageInfoDropdown chatTurnId={chatTurnId} />
+			<MessageInfoDropdown
+				chatTurnId={chatTurnId}
+				onDownloadMarkdown={answerText ? downloadMarkdown : undefined}
+			/>
 		</ActionBarPrimitive.Root>
 	);
 };

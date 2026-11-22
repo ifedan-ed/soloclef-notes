@@ -99,7 +99,7 @@ func TestWhetherTheChosenParserReadsAFile(t *testing.T) {
 	}
 }
 
-// served is the capabilities route behind a stand-in for the tier's gate.
+// served is the capabilities route behind a stand-in for the API's gate.
 // vision is the caller's vision check: whether they have a model, and
 // who it was asked about.
 type vision struct {

@@ -13,26 +13,22 @@
 // no text to summarise, which is a fact about the document and not a
 // failure.
 //
-// # What it does better than the Python
+// # How it behaves
 //
-//   - **A failure is said.** The Python answered "unavailable" for an empty
-//     document, a missing model, a model error and an empty reply alike.
-//     Here only the empty document is "unavailable"; a model that cannot be
+//   - **A failure is said.** Only the empty document is "unavailable"; a
+//     model that cannot be
 //     reached is a 503 and an empty reply a 502, each with a sentence, so a
 //     person is not told their document has no guide when the proxy was
 //     down for a minute.
 //   - **One statement** finds the source, checks it is the caller's
 //     notebook's, and reads the cached guide; the document's text is read
-//     only when a guide has to be written. The Python loaded the notebook,
-//     its permissions, the whole document row and the guide separately on
-//     every open.
+//     only when a guide has to be written.
 //   - **The language is part of the cache key**, so the guide is the right
-//     one without the Python's second model-free pass that guessed the
-//     language of the cached text and regenerated on a mismatch.
+//     one without guessing the language of the cached text.
 //   - **A guide is stored for the text it was written from.** If the
 //     document is saved while the model is writing, the guide is kept under
-//     the old text's key and the next open replaces it; the Python stamped
-//     it with whatever hash the row had by then.
+//     the old text's key and the next open replaces it, rather than being
+//     stamped with whatever hash the row had by then.
 //   - **A long document is sampled across its whole length** by characters
 //     (excerpt.go) and the call is bounded in time.
 package sourceguides

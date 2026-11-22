@@ -3,7 +3,7 @@
 -- The owner and the time are the two columns of ix_logs_owner_created, so
 -- this is one index range and no sort.
 --
--- The enum columns are cast to text because this tier has no reason to know
+-- The enum columns are cast to text because the API has no reason to know
 -- Postgres' enum oids.
 SELECT id,
        status::text AS status,

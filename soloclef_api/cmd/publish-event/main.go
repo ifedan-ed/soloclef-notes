@@ -1,7 +1,6 @@
 // publish-event states one domain event on the event stream, for one account,
 // and prints the entry id. It is an operator's tool for exercising whatever
-// subscribes to the stream without driving the route that owes the event
-// (custom/docs/event-bus.md).
+// subscribes to the stream without driving the route that owes the event.
 package main
 
 import (

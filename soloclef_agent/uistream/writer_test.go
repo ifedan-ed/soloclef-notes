@@ -99,9 +99,9 @@ func types(frames []map[string]any) string {
 	return strings.Join(out, " ")
 }
 
-// golden reads a stream printed by the Python service's own encoder; see
-// testdata/python_frames.py, which wrote the files. They are the wire as it
-// is today.
+// golden reads a recorded stream from testdata. The files are the wire as the
+// web and phone readers accept it, kept as plain ASCII bytes, so a change to
+// any frame's spacing, escaping or field order shows up as a failed test.
 func golden(t *testing.T, name string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", name))
@@ -111,16 +111,17 @@ func golden(t *testing.T, name string) string {
 	return string(raw)
 }
 
-// The same awkward text testdata/python_frames.py sends, built from code
-// points so that this file, like that one, stays plain ASCII and no editor
-// or transport can quietly change what is being tested.
+// The awkward text in testdata/turn.sse, built from code points so that this
+// file stays plain ASCII and no editor or transport can quietly change what is
+// being tested: an accent, a symbol, an emoji outside the basic plane, DEL, a
+// control character, a tab, a backslash and the line separator.
 var (
 	awkward = "Caf" + string(rune(0xe9)) + " " + string(rune(0x2615)) + " na" + string(rune(0xef)) + "ve " + string(rune(0x1f600)) +
 		" " + string(rune(0x7f)) + string(rune(0x01)) + "\t\\ end" + string(rune(0x2028))
 	ete = string(rune(0xe9)) + "t" + string(rune(0xe9))
 )
 
-func TestFramesAreByteForByteWhatThePythonServiceWrites(t *testing.T) {
+func TestFramesMatchTheRecordedWire(t *testing.T) {
 	s := newStream(t, func(c *uistream.Config) {
 		c.Approval = func(event.Event) uistream.ApprovalCard {
 			return uistream.ApprovalCard{InterruptType: "permission_ask", Context: struct {
@@ -146,8 +147,8 @@ func TestFramesAreByteForByteWhatThePythonServiceWrites(t *testing.T) {
 	if err := s.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := s.String(), golden(t, "python_turn.sse"); got != want {
-		t.Fatalf("stream differs from the Python service's bytes\n got:\n%s\nwant:\n%s", got, want)
+	if got, want := s.String(), golden(t, "turn.sse"); got != want {
+		t.Fatalf("stream differs from testdata/turn.sse\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -162,8 +163,8 @@ func TestAFailedTurnEndsWithTheErrorFrame(t *testing.T) {
 	s.Event(event.Event{Kind: event.TextDelta, Text: "late"})
 	s.End()
 
-	// The last two frames are, again, Python's own bytes.
-	want := golden(t, "python_failure.sse")
+	// The last two frames are the recorded failure ending.
+	want := golden(t, "failure.sse")
 	got := s.String()
 	if !strings.HasSuffix(got, want) {
 		t.Fatalf("stream ends\n%s\nwant it to end\n%s", got, want)
@@ -394,7 +395,7 @@ func TestAToolsOutputReachesTheBrowserOnlyThroughItsCard(t *testing.T) {
 	}
 	frames := read(t, raw)
 	out := frames[0]["output"].(map[string]any)
-	// The length is in characters, as the Python service counted it.
+	// The length is in characters, not bytes.
 	if out["status"] != "completed" || out["result_length"] != float64(14) || len(out) != 2 {
 		t.Fatalf("default card = %v", out)
 	}
@@ -453,7 +454,7 @@ func TestKeepAliveBreaksSilenceOnly(t *testing.T) {
 	for s.String() == "" && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	// The exact bytes the Python service sends, which every SSE reader
+	// An SSE comment, which every reader
 	// skips: the app's reader takes only lines that start "data: ".
 	if got := s.String(); !strings.HasPrefix(got, ": keepalive\n\n") {
 		t.Fatalf("keep-alive = %q", got)
@@ -558,7 +559,7 @@ func TestAToolsNoticeIsASideFrameThatInterruptsNothing(t *testing.T) {
 	if got := types(frames); got != want {
 		t.Fatalf("frames\n got: %s\nwant: %s", got, want)
 	}
-	// Written as the Python service writes any frame: spaced, and ASCII only.
+	// Written as every frame is: spaced, and ASCII only.
 	if line := `data: {"type": "data-activity", "data": {"text": "Rendering \u00e9t\u00e9", "n": 2}}` + "\n\n"; !strings.Contains(s.String(), line) {
 		t.Fatalf("the notice frame is not %q in\n%s", line, s.String())
 	}

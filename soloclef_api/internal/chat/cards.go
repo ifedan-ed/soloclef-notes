@@ -10,6 +10,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/figuretool"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailtools"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/nextcloudtools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader"
 )
 
@@ -53,6 +54,11 @@ func card(result event.Event) any {
 	if payload, mine := addsources.Card(result); mine {
 		return payload
 	}
+	// The Nextcloud contacts, events and notes read or changed: names and
+	// times only, never an address, a number or a note's text.
+	if payload, mine := nextcloudtools.Card(result); mine {
+		return payload
+	}
 	return uistream.LengthOnly(result)
 }
 
@@ -71,4 +77,10 @@ func approvalCard(event.Event) uistream.ApprovalCard {
 // draft_email's arguments are a message's recipients and text: saved on
 // its card they would be published with a shared thread, and the card
 // shows the stored draft, never the arguments, so nothing needs them.
-var unsavedArguments = []string{memory.ToolName, mailtools.DraftTool}
+//
+// The Nextcloud tools that change a contact, an event or a note carry a
+// person's phone numbers, addresses and notes in their arguments. Their
+// approval card reads the waiting call from the paused turn, not from the
+// message, and their result card is drawn from the result, so nothing
+// needs those saved either.
+var unsavedArguments = append([]string{memory.ToolName, mailtools.DraftTool}, nextcloudtools.ChangingNames()...)

@@ -98,10 +98,9 @@ func TestTheLanguagesOnOffer(t *testing.T) {
 	}
 }
 
-// The Python tier answered both lists with no credential at all. Here they
-// are behind the tier's authentication like every other route; a request
-// that somehow arrives without a caller is a wiring fault and is told
-// nothing about the catalogue.
+// Both lists are behind the API's authentication like every other route; a
+// request that somehow arrives without a caller is a wiring fault and is
+// told nothing about the catalogue.
 func TestNoRouteAnswersWithoutACaller(t *testing.T) {
 	for _, route := range []struct{ verb, path, body string }{
 		{http.MethodGet, voicesPath, ""},

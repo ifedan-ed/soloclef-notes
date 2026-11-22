@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // =============================================================================
-// Enums — mirror app/automations/persistence/enums/*
+// Enums — the values the API stores and answers with (soloclef_api/internal/automations)
 // =============================================================================
 
 export const automationStatus = z.enum(["active", "paused", "archived"]);
@@ -22,7 +22,7 @@ export const runStatus = z.enum([
 export type RunStatus = z.infer<typeof runStatus>;
 
 // =============================================================================
-// Definition envelope — mirror app/automations/schemas/definition/*
+// Definition envelope — mirror soloclef_automations/definition
 // =============================================================================
 
 export const planStep = z.object({
@@ -86,7 +86,7 @@ export const automationDefinition = z.object({
 export type AutomationDefinition = z.infer<typeof automationDefinition>;
 
 // =============================================================================
-// Triggers (sub-resource) — mirror app/automations/schemas/api/trigger.py
+// Triggers (sub-resource) — mirror soloclef_api/internal/automations
 // =============================================================================
 
 export const triggerCreateRequest = z.object({
@@ -117,7 +117,7 @@ export const trigger = z.object({
 export type Trigger = z.infer<typeof trigger>;
 
 // =============================================================================
-// Automations — mirror app/automations/schemas/api/automation.py
+// Automations — mirror soloclef_api/internal/automations
 // =============================================================================
 
 export const automationCreateRequest = z.object({
@@ -170,7 +170,7 @@ export const automationListParams = z.object({
 export type AutomationListParams = z.infer<typeof automationListParams>;
 
 // =============================================================================
-// Runs (sub-resource) — mirror app/automations/schemas/api/run.py
+// Runs (sub-resource) — mirror soloclef_api/internal/automations
 // =============================================================================
 
 export const runSummary = z.object({

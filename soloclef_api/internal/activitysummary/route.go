@@ -11,8 +11,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Path is the summary of the caller's own log. It sits beside
@@ -96,13 +96,13 @@ func (r Route) serve(ctx huma.Context) {
 		r.fail(ctx, response, requestID, "could not summarise the account's logs", err)
 		return
 	}
-	body, err := pythonjson.Marshal(summary)
+	body, err := wirejson.Marshal(summary)
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the summary", err)
 		return
 	}
 
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // fail logs the reason and answers with the sanitised 500, which never

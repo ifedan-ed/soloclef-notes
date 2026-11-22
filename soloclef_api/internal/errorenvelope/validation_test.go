@@ -6,11 +6,9 @@ import (
 	"time"
 )
 
-func TestWriteValidationMatchesTheCapturedPythonBody(t *testing.T) {
-	// Captured from the running Python tier, for a path id and a query
-	// parameter that are neither of them numbers; the path parameter is
-	// renamed to one this tier still has. The report URL is this deployment's own setting, so the capture's value
-	// is stood in for here; nothing else was changed.
+func TestWriteValidationWritesTheExactBody(t *testing.T) {
+	// The exact 422 for a path id and a query parameter that are neither of
+	// them numbers, with an example deployment's report URL.
 	writer := Writer{
 		ReportURL: "https://notes.example.com/contact",
 		Now: func() time.Time {

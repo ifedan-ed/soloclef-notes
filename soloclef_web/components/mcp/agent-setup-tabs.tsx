@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BRAND } from "@/lib/brand";
 import {
 	API_KEY_PLACEHOLDER,
+	BASE_URL_PLACEHOLDER,
 	DEFAULT_SERVER_COMMAND,
 	MCP_CLIENTS,
 	type McpSnippetOptions,
@@ -46,14 +47,11 @@ const TRANSPORTS: { id: McpTransport; label: string; hint: string }[] = [
 ];
 
 /**
- * Per-agent MCP setup instructions as tabs: pick a client, then Hosted or
- * Self-host, and copy its exact config. Used on the /mcp-server marketing page
- * and in the in-app connect dialog; `options` fills in real values where the caller
- * has them.
- */
-/**
- * `selfHosted` is a prop: the in-app dialog knows the answer and passes it;
- * a page that does not keeps the hosted-first default it is written for.
+ * Per-agent MCP setup instructions as tabs: pick a client, then Remote or
+ * Self-host, and copy its exact config. The in-app connect dialog renders it;
+ * `options` fills in this server's real values where the caller has them.
+ *
+ * `selfHosted` is a prop because the dialog knows the answer and passes it.
  */
 export function AgentSetupTabs({
 	options,
@@ -62,11 +60,10 @@ export function AgentSetupTabs({
 	options?: Partial<McpSnippetOptions>;
 	selfHosted?: boolean;
 }) {
-	// A self-hosted deployment has no account on mcp.surfsense.com, so opening
-	// on Hosted showed a config that could never work here and hid the one
-	// that does behind a second click.
-	// A deployment that serves its own /mcp passes it as remoteUrl; then Remote
-	// works here and is the easiest option.
+	// Remote needs an MCP endpoint on this server. A deployment that serves its
+	// own /mcp passes it as remoteUrl, and then Remote is the easiest option;
+	// without one, a self-hosted server opens on Self-host, the config that
+	// works here.
 	const ownRemote = Boolean(options?.remoteUrl);
 	const [transport, setTransport] = useState<McpTransport>(
 		selfHosted && !ownRemote ? "stdio" : "remote"
@@ -75,16 +72,14 @@ export function AgentSetupTabs({
 	const resolved: McpSnippetOptions = {
 		remoteUrl: options?.remoteUrl || REMOTE_URL,
 		apiKey: options?.apiKey || API_KEY_PLACEHOLDER,
-		// Upstream's cloud API is only the right fallback on the cloud. On a
-		// self-hosted box an unset backend URL should look obviously unset,
-		// not quietly point the agent at somebody else's server.
-		baseUrl:
-			options?.baseUrl || (selfHosted ? "http://localhost:8000" : "https://api.surfsense.com"),
+		// Unset, the address is a placeholder that looks unset, never some
+		// other server's address.
+		baseUrl: options?.baseUrl || BASE_URL_PLACEHOLDER,
 		serverCommand: options?.serverCommand || DEFAULT_SERVER_COMMAND,
 	};
 
-	// Upstream's hosted server is not a thing a self-hoster can use, so it is
-	// not offered here — an option that cannot work is worse than no option.
+	// With no MCP endpoint here, Remote cannot work, so it is not offered:
+	// an option that cannot work is worse than no option.
 	const transports =
 		selfHosted && !ownRemote ? TRANSPORTS.filter((t) => t.id === "stdio") : TRANSPORTS;
 	const active = transports.find((t) => t.id === transport) ?? transports[0];
@@ -135,7 +130,7 @@ export function AgentSetupTabs({
 								</p>
 								<div className="relative">
 									<CopyButton text={config} />
-									<pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-xs leading-relaxed">
+									<pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 pr-12 font-mono text-xs leading-relaxed">
 										<code>{config}</code>
 									</pre>
 								</div>

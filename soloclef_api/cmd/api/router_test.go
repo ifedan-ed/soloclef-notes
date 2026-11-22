@@ -22,27 +22,23 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/csrforigin"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/health"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pathguard"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/ratelimit"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/starlettepath"
 )
 
 // These tests hold the assembled server -- frontDoor, which is what main
 // listens with -- to what a path must do before any route runs: which route
 // it reaches, with which parameters, or none.
 //
-// They used to replay a recording of the Python router's answer to 1,768
-// requests (testdata/router_python.json, from a recorder script),
-// and refused a served route the recording had no case for, so that every
-// new route meant recording Python again. Both files are deleted. What a
-// path must do is written here instead, as rules that are asked of **every**
+// What a path must do is written here as rules that are asked of **every**
 // served route -- so a new route is covered the moment it is in
-// servedRoutes(), with nothing to record -- and as a few hand-written cases
-// for the answers that are a decision rather than a rule.
+// servedRoutes() -- and as a few hand-written cases for the answers that are
+// a decision rather than a rule.
 //
-// The rules are internal/starlettepath.Guard's, unchanged: the web and mobile
-// apps were written against a server that read a path the way Starlette does,
-// so an escaped slash still separates two segments and an empty segment still
-// matches nothing.
+// The rules are internal/pathguard.Guard's: the web and mobile apps
+// (installed builds included) were written against a server that reads a
+// path decoded, so an escaped slash separates two segments and an empty
+// segment matches nothing.
 //
 // The routes behind the door are stand-ins. That is deliberate and it is
 // enough: everything this file is about is decided before a route runs, and
@@ -226,7 +222,7 @@ func servedPath(template string, fill func(index int, name string) string) (stri
 // literal segment of any route spells, and that needs no escaping.
 func ordinary(index int, _ string) string { return "v" + strconv.Itoa(index+1) }
 
-// routeFor is which served route Starlette's rules give a *decoded* path
+// routeFor is which served route the guard's rules give a *decoded* path
 // to, written independently of the guard so that the guard is held to
 // something other than itself: the same method, the same number of
 // segments, each literal equal and each parameter anything that is not
@@ -255,7 +251,7 @@ func routeFor(method, decoded string) string {
 }
 
 // mustBeTheBare404 holds an answer to the router's own 404: the 22 bytes a
-// client of either tier is sent for a path no route matches, as JSON, with
+// client is sent for a path no route matches, as JSON, with
 // the request id and -- because the router is inside the CORS policy -- the
 // header that lets a browser read it.
 func mustBeTheBare404(t *testing.T, what string, got answer) {
@@ -264,9 +260,9 @@ func mustBeTheBare404(t *testing.T, what string, got answer) {
 		t.Errorf("%s: the route %s ran, and no route should", what, got.standIn)
 		return
 	}
-	if got.status != http.StatusNotFound || got.body != starlettepath.RouterNotFound {
+	if got.status != http.StatusNotFound || got.body != pathguard.RouterNotFound {
 		t.Errorf("%s: answered %d %q (Location %q), want the router's 404 %q",
-			what, got.status, got.body, got.header.Get("Location"), starlettepath.RouterNotFound)
+			what, got.status, got.body, got.header.Get("Location"), pathguard.RouterNotFound)
 	}
 	if sent := got.header.Get("Content-Type"); sent != "application/json" {
 		t.Errorf("%s: Content-Type %q", what, sent)
@@ -442,11 +438,9 @@ func TestAnEmptySegmentMatchesNothing(t *testing.T) {
 // TestATrailingSlashRunsNoRoute: a served route's path with a slash after
 // it, however the slash is spelled.
 //
-// No route of this tier ends in a slash (starlettepath.NewServed refuses
-// one), so no route of this tier may run. What the answer *is* is left to
-// what stands behind the door -- the Python tier redirects such a path to
-// the one without the slash, and this tier does not decide that for it
-// (internal/starlettepath.Guard, "What it deliberately does not settle") --
+// No route of the API ends in a slash (pathguard.NewServed refuses
+// one), so no route may run. What the answer *is* is left to ServeMux
+// (internal/pathguard.Guard, "What it deliberately does not settle"),
 // so the one thing held here is that the answer is never a served route's.
 func TestATrailingSlashRunsNoRoute(t *testing.T) {
 	server := assembled(t, servedRoutes(), nil)
@@ -529,12 +523,12 @@ func TestThePathsTheRoutersAgreeOnAreNotTouched(t *testing.T) {
 	}
 
 	// Paths that are odd but that both routers read alike, or that name no
-	// route of this tier. Each must arrive exactly as sent.
+	// route of the API. Each must arrive exactly as sent.
 	for _, path := range []string{
 		"/api/v1/pats/a%20b",         // a space in a parameter
 		"/api/v1/pats/%2E%2E",        // an escaped dot is an ordinary value to both
 		"/api/v1/pats/a%FFb",         // not UTF-8
-		"/api/v1/somewhere/else",     // no route of this tier
+		"/api/v1/somewhere/else",     // no route of the API
 		"/api/v1/somewhere%2Felse/x", // an escaped slash, in a path that is nobody's here
 	} {
 		handedOver = nil
@@ -556,32 +550,32 @@ func TestThePathsTheRoutersAgreeOnAreNotTouched(t *testing.T) {
 
 // TestWhatTheGuardLeavesToServeMux pins the answers the guard does not
 // settle, so that they are a decision someone can read and not a surprise.
-// Each is a difference from the Python tier that is still there; the
-// `python` column is what that tier was measured answering, kept as a note.
+// None of these paths is one a client sends, so ServeMux's own answer is
+// good enough for them.
 func TestWhatTheGuardLeavesToServeMux(t *testing.T) {
 	server := assembled(t, servedRoutes(), nil)
 	for _, c := range []struct {
-		method, path, python string
-		status               int
-		location             string
+		method, path string
+		status       int
+		location     string
 	}{
-		// A dot where no parameter is: ServeMux still redirects.
-		{http.MethodGet, "/api/v1/./pats", "404", http.StatusMovedPermanently, "/api/v1/pats"},
-		{http.MethodGet, "/api/v1/x/../pats", "404", http.StatusMovedPermanently, "/api/v1/pats"},
+		// A dot where no parameter is: ServeMux redirects.
+		{http.MethodGet, "/api/v1/./pats", http.StatusMovedPermanently, "/api/v1/pats"},
+		{http.MethodGet, "/api/v1/x/../pats", http.StatusMovedPermanently, "/api/v1/pats"},
 		// Only trailing slashes are surplus: ServeMux redirects to one slash.
-		{http.MethodGet, "/api/v1/pats//", "307 to /api/v1/pats", http.StatusMovedPermanently, "/api/v1/pats/"},
-		// An empty segment in a path that is no route of this tier.
-		{http.MethodGet, "/api/v1//somewhere/else", "404", http.StatusMovedPermanently, "/api/v1/somewhere/else"},
-		{http.MethodGet, "//healthz", "404", http.StatusMovedPermanently, "/healthz"},
-		// An escaped slash that ends the decoded path is a trailing slash to
-		// Starlette. Here the route still runs, handed "7/" (the stand-in's
-		// 200); a real route then refuses the parameter in its own words.
-		{http.MethodDelete, "/api/v1/pats/7%2F", "307 to /api/v1/pats/7", http.StatusOK, ""},
+		{http.MethodGet, "/api/v1/pats//", http.StatusMovedPermanently, "/api/v1/pats/"},
+		// An empty segment in a path that is no route of the API.
+		{http.MethodGet, "/api/v1//somewhere/else", http.StatusMovedPermanently, "/api/v1/somewhere/else"},
+		{http.MethodGet, "//healthz", http.StatusMovedPermanently, "/healthz"},
+		// An escaped slash that ends the decoded path: the route still runs,
+		// handed "7/" (the stand-in's 200); a real route then refuses the
+		// parameter in its own words.
+		{http.MethodDelete, "/api/v1/pats/7%2F", http.StatusOK, ""},
 	} {
 		got := ask(t, server, c.method, c.path, nil)
 		if got.status != c.status || got.header.Get("Location") != c.location {
-			t.Errorf("%s %s (Python: %s): answered %d to %q, and this test says it is still %d to %q",
-				c.method, c.path, c.python, got.status, got.header.Get("Location"), c.status, c.location)
+			t.Errorf("%s %s: answered %d to %q, want %d to %q",
+				c.method, c.path, got.status, got.header.Get("Location"), c.status, c.location)
 		}
 	}
 }

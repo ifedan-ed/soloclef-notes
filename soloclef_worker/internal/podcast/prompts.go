@@ -10,7 +10,7 @@ import (
 // to the brief's length, and each beat is then drafted on its own with a
 // recap of what came before. A single call cannot hold a coherent long
 // script; it can plan beats that are drafted against a shared plan. The
-// words below are app/podcasts/generation/prompts, which the owner tuned.
+// words below were tuned by the owner; change them with care.
 
 const (
 	// wordsPerMinute is the speaking rate that turns a length into words.
@@ -26,7 +26,8 @@ const (
 	recapRunes = 800
 )
 
-// roundHalfEven is Python's round(), which the sizes were tuned with.
+// roundHalfEven is banker's rounding (Python's round()), which the sizes were
+// tuned with.
 func roundHalfEven(value float64) int { return int(math.RoundToEven(value)) }
 
 // sizes are the outline's word targets. The ceiling and not the midpoint:

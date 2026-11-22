@@ -124,8 +124,8 @@ func readTurns(raw []byte) ([]Turn, error) {
 }
 
 // markdown is the episode as text: the artifact's document, which search
-// indexes and a screen reader is given. Speakers are named, where the
-// Python tier wrote "Speaker 0".
+// indexes and a screen reader is given. Speakers are named, not numbered
+// ("Speaker 0").
 func markdown(title string, brief Brief, transcript Transcript) string {
 	var text strings.Builder
 	text.WriteString("# " + title + "\n")

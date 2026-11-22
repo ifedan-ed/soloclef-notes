@@ -13,7 +13,7 @@ import (
 // What a person is told when a Microsoft mailbox cannot be signed in to.
 const (
 	ReconnectMessage = "Microsoft no longer accepts this mailbox's sign-in. " +
-		"Reconnect it in Connectors, Email (IMAP)."
+		"Reconnect it in Connectors, Mail."
 	UnreachableMessage = "Couldn't reach Microsoft to sign in to this mailbox. Try again shortly."
 	// This deployment's app registration was refused, not the mailbox.
 	ServerRefusedMessage = "Microsoft refused this server's app credentials. " +

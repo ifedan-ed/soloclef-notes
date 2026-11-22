@@ -37,8 +37,7 @@
 //
 // This is the part to read before changing anything here.
 //
-// The Python tier stored a provider's API key as it was typed, in a plain
-// column. This tier seals it before storing it (keyseal.go), so the column
+// The API seals a provider's API key before storing it (keyseal.go), so the column
 // holds ciphertext bound to its owner. The connection's headers are sealed
 // the same way, whole (a header may carry a key as well as the key field
 // does), and only their names are kept in the clear.

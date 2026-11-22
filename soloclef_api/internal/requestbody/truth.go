@@ -5,20 +5,20 @@ import (
 	"strconv"
 	"strings"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// trueWords and falseWords are pydantic's lax-bool vocabulary, matched without
+// trueWords and falseWords are the lax-boolean vocabulary, matched without
 // regard to case and without trimming: " true " is refused and "yEs" is
-// accepted. They look like a long way to read a boolean and they are what the
-// Python tier does, token by token.
+// accepted. They look like a long way to read a boolean; clients have been
+// answered by them, so they change only on purpose.
 var (
 	trueWords  = map[string]bool{"1": true, "on": true, "t": true, "true": true, "y": true, "yes": true}
 	falseWords = map[string]bool{"0": true, "off": true, "f": true, "false": true, "n": true, "no": true}
 )
 
-// Truth reads a `bool` field with pydantic's lax coercion, which is why this is
-// not a type assertion.
+// Truth reads a boolean field with lax coercion, which is why this is not a
+// type assertion.
 //
 // A JSON boolean is itself. A number is read as a boolean only when it is
 // exactly 0 or 1 — including the float 1.0 and the float -0.0 — and any other
@@ -26,8 +26,8 @@ var (
 // boolean at all. A string is read from the vocabulary above. Everything else,
 // null and a list and an object among them, is not a boolean.
 //
-// The two messages are not interchangeable: the Python tier answers the integer
-// 2 and the word "maybe" with one and the float 0.5 and null with the other.
+// The two messages are not interchangeable: the integer 2 and the word
+// "maybe" are answered with one, and the float 0.5 and null with the other.
 func (m *Model) Truth(name string, fallback bool) bool {
 	value, present := m.body.Get(name)
 	if !present {
@@ -47,7 +47,7 @@ func (m *Model) readTruth(name string, value any) (bool, bool) {
 	switch typed := value.(type) {
 	case bool:
 		return typed, true
-	case pythonjson.RawInt:
+	case wirejson.RawInt:
 		number, err := strconv.ParseInt(string(typed), 10, 64)
 		if err != nil {
 			// An integer too wide for int64 is still an integer, and still
@@ -87,7 +87,7 @@ func (m *Model) truthOfWholeNumber(name string, number int64) (bool, bool) {
 	}
 }
 
-// RequiredTruth reads a `bool` field that has no default, so an absent one is
+// RequiredTruth reads a boolean field that has no default, so an absent one is
 // "Field required" rather than a value — which Truth above cannot say, because
 // a field with a default is never missing.
 //
@@ -107,9 +107,8 @@ func (m *Model) RequiredTruth(name string) bool {
 	return truth
 }
 
-// truthOfText is pydantic's string branch on its own. Matching is
-// case-insensitive and does **not** trim, so " true " names no truth — which
-// looks like a bug and is what the Python tier does.
+// truthOfText is the string branch on its own. Matching is case-insensitive
+// and does **not** trim, so " true " names no truth.
 func truthOfText(text string) (bool, bool) {
 	word := strings.ToLower(text)
 	if trueWords[word] {

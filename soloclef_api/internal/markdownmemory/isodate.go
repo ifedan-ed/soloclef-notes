@@ -5,19 +5,17 @@ import (
 	"time"
 )
 
-// isoDate is date.fromisoformat() for the ten-character text a memory bullet
-// carries, which is where the parser reads a date from.
+// isoDate reads the ten-character ISO date a memory bullet carries, which is
+// where the parser reads a date from.
 //
-// Ten characters is two spellings, not one. Python 3.11's date.fromisoformat
-// also reads an ISO *week* date, and "2026-W01-1" is exactly ten characters —
-// so a bullet written `- 2026-W01-1: text` parses and is re-rendered as
-// `- 2025-12-29: text`. That is not a theory: it is what the running Python
-// tier answered, and "2026-W53-7" came back as "2027-01-03".
+// Ten characters is two spellings, not one: a calendar date and an ISO
+// *week* date. "2026-W01-1" is exactly ten characters, so a bullet written
+// `- 2026-W01-1: text` parses and is re-rendered as `- 2025-12-29: text`,
+// and "2026-W53-7" as "2027-01-03".
 //
 // Only the ten-character spellings matter here, because every caller slices ten
 // characters out before asking. The compact forms ("20260101", "2026W011") are
-// eight and are therefore never offered — checked, and such a bullet is kept as
-// a raw line on both tiers.
+// eight and are therefore never offered: such a bullet is kept as a raw line.
 func isoDate(text string) (time.Time, bool) {
 	if len(text) != 10 {
 		return time.Time{}, false
@@ -104,8 +102,8 @@ func daysInMonth(year, month int) int {
 	return 0
 }
 
-// asciiNumber accepts ASCII digits only, as date.fromisoformat does: a bullet
-// dated with Arabic-Indic digits is a raw line on both tiers.
+// asciiNumber accepts ASCII digits only: a bullet dated with Arabic-Indic
+// digits is a raw line.
 func asciiNumber(text string) (int, bool) {
 	for index := 0; index < len(text); index++ {
 		if text[index] < '0' || text[index] > '9' {

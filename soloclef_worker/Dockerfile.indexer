@@ -1,5 +1,5 @@
 # The indexing worker (cmd/indexer): one Go binary and one tokenizer file.
-# No Python, and no other image to copy anything from.
+# No other image to copy anything from.
 #
 # The build context is the REPOSITORY ROOT, as for the Dockerfile beside this
 # one, because the worker requires its sibling modules through relative
@@ -12,8 +12,9 @@
 # sha256 (the last stage's ADD). The commit says which revision is meant; the
 # checksum is what stops another file being served under it, and a mismatch
 # fails the build rather than shipping an indexer that cuts different chunks.
-# The checksum is Hugging Face's own (the x-linked-etag of the URL below) and
-# the one the backend image's copy had, so nothing already indexed changes.
+# The checksum is Hugging Face's own (the x-linked-etag of the URL below), and
+# it is the file the stored chunks were cut with, so nothing already indexed
+# changes.
 ARG TOKENIZER_URL=https://huggingface.co/BAAI/bge-m3/resolve/5617a9f61b028005a4858fdac845db406aefb181/tokenizer.json
 ARG TOKENIZER_SHA256=21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08
 
@@ -48,6 +49,8 @@ COPY soloclef_agent soloclef_agent
 COPY soloclef_assistant soloclef_assistant
 COPY soloclef_automations soloclef_automations
 COPY soloclef_connectors soloclef_connectors
+# The indexer's own errors from its log, for the collector (shared with the API).
+COPY soloclef_errorreports soloclef_errorreports
 COPY soloclef_studio soloclef_studio
 # The migrations are compiled into the binary: the start-up check compares
 # the database's version with them (soloclef_schema/schemaversion).

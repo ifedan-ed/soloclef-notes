@@ -6,22 +6,44 @@
 package httptransport
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/callercredential"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keycheck"
+)
+
+// KeyChecker is the API's verdict on a key (*keycheck.Checker).
+type KeyChecker interface {
+	Check(ctx context.Context, key string) (keycheck.Verdict, error)
+}
+
+// What a refused caller is told. An agent's setup screen shows these words
+// when it fails to connect, so each says what to do next.
+const (
+	missingKeyMessage = "Missing Soloclef Notes API key. Send 'Authorization: " +
+		"Bearer sc_pat_...' (or an X-API-Key header)."
+	invalidKeyMessage = "This Soloclef Notes API key is not valid: it is mistyped, " +
+		"revoked or expired. Make a new one in Settings, API access."
+	accessOffMessage = "API access is switched off for this Soloclef Notes account. " +
+		"Turn it on in Settings, API access."
+	unavailableMessage = "Soloclef Notes could not check the API key just now. Try again shortly."
 )
 
 // identityMiddleware establishes the caller's credential for each request, or
-// refuses a request that has none.
+// refuses a request whose credential is missing or that the API refuses.
 //
-// The credential is an API key, and it is not judged here: the backend checks
-// it on every tool call, so a second check here would only be a second place
-// for the two to disagree. A request with no credential at all is refused
-// here, so no tool ever runs unauthenticated.
+// The key is checked with the API before any MCP message is answered, so an
+// agent with a bad key fails at initialize, where its setup shows the error,
+// and not at its first tool call. The API stays the one judge (the check asks
+// it, and every tool call is checked there again); this only makes its answer
+// visible at connect time.
 type identityMiddleware struct {
 	next        http.Handler
 	publicPaths map[string]bool
+	keys        KeyChecker
 }
 
 func (m *identityMiddleware) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
@@ -31,11 +53,31 @@ func (m *identityMiddleware) ServeHTTP(writer http.ResponseWriter, request *http
 	}
 	credential := callercredential.FromHeaders(request.Header)
 	if credential == "" {
-		writeJSON(writer, 401, map[string]string{
-			"error": "unauthorized",
-			"message": "Missing Soloclef Notes API key. Send 'Authorization: " +
-				"Bearer ss_pat_...' (or an X-API-Key header).",
-		})
+		writeJSON(writer, 401, map[string]string{"error": "unauthorized", "message": missingKeyMessage})
+		return
+	}
+	verdict, err := m.keys.Check(request.Context(), credential)
+	switch {
+	case err != nil:
+		// Fail closed: a key the API could not judge is not let through, and
+		// it is a 503, not a 401, so a client does not tell the person their
+		// working key is wrong.
+		slog.Warn("an API key could not be checked", "error", err)
+		writeJSON(writer, http.StatusServiceUnavailable, map[string]string{
+			"error": "unavailable", "message": unavailableMessage})
+		return
+	case verdict == keycheck.Invalid:
+		// RFC 6750's challenge, with no resource_metadata: there is no
+		// sign-in to point a client at, only a key to fix.
+		writer.Header().Set("WWW-Authenticate", `Bearer error="invalid_token", error_description="`+invalidKeyMessage+`"`)
+		writeJSON(writer, http.StatusUnauthorized, map[string]string{
+			"error": "invalid_token", "message": invalidKeyMessage})
+		return
+	case verdict == keycheck.AccessOff:
+		// 403, as the API answers it: the key is genuine, and a new one
+		// would not help.
+		writeJSON(writer, http.StatusForbidden, map[string]string{
+			"error": "api_access_off", "message": accessOffMessage})
 		return
 	}
 	m.next.ServeHTTP(writer,

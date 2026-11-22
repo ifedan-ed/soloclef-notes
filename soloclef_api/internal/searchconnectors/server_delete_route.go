@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // ServerDeleteRoute serves DELETE /api/v1/connectors/mcp/{connector_id}.
@@ -81,5 +81,5 @@ func (r ServerDeleteRoute) serve(ctx huma.Context) {
 	// The row is gone whatever the provider says; the person is waiting
 	// only for the revocation's bounded time.
 	r.Revocation.Revoke(context.WithoutCancel(ctx.Context()), caller.UserID, connector.value, serverTypeTag, config)
-	pythonjson.SendNoContent(response)
+	wirejson.SendNoContent(response)
 }

@@ -1,5 +1,7 @@
 /**
- * How the composer's "Manage Tools" list is grouped.
+ * How the composer's tools menu is grouped. The menu is the one place the
+ * person chooses the assistant's tools: once, several at a time, kept for
+ * every message; the assistant decides which of them a question needs.
  *
  * The list is GET /api/v1/agent/tools, which is the account's own: the
  * chat's own tools, then the tools of each thing the account connected (its
@@ -29,22 +31,19 @@ export interface MenuToolEntry {
 	connector?: string;
 }
 
-/** The chat's own tools, in the menu's order (the Go assembly's switchable list). */
+/** The chat's own tools, in the menu's order (the Go assembly's ownTools list). */
 export const OWN_TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[] = [
 	{ label: "Your sources", tools: ["search_knowledge_base", "add_sources"] },
 	{
-		label: "Research",
-		tools: [
-			"exa_web_search",
-			"tavily_web_search",
-			"pubmed_search",
-			"arxiv_search",
-			"preprint_search",
-			"web_crawl",
-		],
+		label: "Web",
+		tools: ["exa_web_search", "tavily_web_search", "web_crawl", "browse_page"],
 	},
-	{ label: "Memory", tools: ["update_memory"] },
+	{ label: "Research papers", tools: ["pubmed_search", "arxiv_search", "preprint_search"] },
+	{ label: "Assistant", tools: ["update_memory", "draw_figure", "create_automation"] },
 ];
+
+/** The heading over the account's connections (mail, Drive, Nextcloud, MCP servers). */
+export const CONNECTIONS_LABEL = "Your connections";
 
 export interface ToolMenuGroup<T extends MenuToolEntry = MenuToolEntry> {
 	label: string;

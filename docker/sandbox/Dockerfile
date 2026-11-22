@@ -25,14 +25,16 @@ RUN apt-get update \
         poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# The entrypoint activates the interpreter named by PYTHON_VERSION and binds the
-# Jupyter kernel to it. The base default is 3.14, which lacks wheels for parts of
-# the stack below; pin 3.12 so the kernel is the interpreter carrying them.
+# The base image carries several Python interpreters; PYTHON_VERSION names
+# the one the document libraries below are installed into, and the sandbox
+# service puts that interpreter first on PATH (SOLOCLEF_SANDBOXD_PATH in the
+# compose file), so a model's code runs with them. The base default is 3.14,
+# which lacks wheels for parts of the stack below, so 3.12 is pinned.
 ENV PYTHON_VERSION=3.12
 
 # code-interpreter-env.sh only mutates the calling shell, so it must be sourced
 # in the same layer as the install. Unqualified pip would otherwise land in the
-# unrelated Ubuntu /usr/bin/python3.12 that the kernel never sees.
+# unrelated Ubuntu /usr/bin/python3.12 that a sandbox's PATH never reaches.
 RUN set -euo pipefail \
     && . /opt/code-interpreter/code-interpreter-env.sh python "${PYTHON_VERSION}" \
     && python3 -m pip install --no-cache-dir --break-system-packages \

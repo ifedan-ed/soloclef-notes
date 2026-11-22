@@ -3,8 +3,8 @@
 // arguments.
 //
 // One declaration rather than two keeps the schema a client reads and the
-// checks a call meets from drifting apart, which is the way a ported tool
-// surface stops matching the one clients have configured.
+// checks a call meets from drifting apart, which is how a tool surface stops
+// matching the one clients have configured.
 package toolschema
 
 // Kind is the type a parameter accepts, in the terms the published schema uses.
@@ -48,9 +48,9 @@ type Parameter struct {
 
 // Signature is a tool's whole parameter list, in declaration order.
 //
-// ArgumentsTitle is the name of the model a refusal is reported against; the
-// Python server derives it from the handler's function name, so it is given
-// here rather than computed.
+// ArgumentsTitle is the name a refusal is reported against (the first line of
+// every refusal, "for search_knowledge_baseArguments"); it is pinned text, so
+// it is given here rather than computed from a Go name.
 type Signature struct {
 	ArgumentsTitle string
 	Parameters     []Parameter

@@ -18,9 +18,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/drivegrant"
 )
 
@@ -41,8 +41,8 @@ type Routes struct {
 
 // NewRoutes checks the parts and builds the routes. transport is the process's.
 // A deployment that has not set Drive up is not an error: its routes say
-// which settings are missing. One that has must have registered this
-// tier's callback, because the cookie is scoped to that path.
+// which settings are missing. One that has must have registered the API's
+// callback, because the cookie is scoped to that path.
 func NewRoutes(rows Rows, settings Settings, transport http.RoundTripper, now func() time.Time,
 	envelope errorenvelope.Writer, logger *slog.Logger) (Routes, error) {
 	switch {
@@ -58,7 +58,7 @@ func NewRoutes(rows Rows, settings Settings, transport http.RoundTripper, now fu
 			return Routes{}, errors.New("driveconnect: Google Drive is set up and the website's address (FRONTEND_URL) is not: the callback has nowhere to send the person")
 		}
 		if cookiePath(settings.RedirectURI) != CallbackPath {
-			return Routes{}, errors.New("driveconnect: GOOGLE_DRIVE_REDIRECT_URI must end in " + CallbackPath + ", the callback this tier serves")
+			return Routes{}, errors.New("driveconnect: GOOGLE_DRIVE_REDIRECT_URI must end in " + CallbackPath + ", the callback the API serves")
 		}
 	}
 	return Routes{Rows: rows, Settings: settings, Now: now, Errors: envelope, Logger: logger,
@@ -148,7 +148,7 @@ func (r Routes) send(c call, status int, body any) {
 		r.failed(c, "could not render the response", err)
 		return
 	}
-	pythonjson.Send(c.response, status, rendered)
+	wirejson.Send(c.response, status, rendered)
 }
 
 // unconfigured answers the 503 of a deployment that cannot connect Drive

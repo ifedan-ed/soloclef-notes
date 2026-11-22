@@ -11,8 +11,8 @@ import (
 )
 
 const accountOfOwner = `-- name: AccountOfOwner :one
-SELECT id, label, server_url, username, auth, oauth_client_id, token_endpoint, revocation_endpoint,
-       credentials, can_send, needs_reconnect, created_at
+SELECT id, label, server_url, username, credentials, can_send, needs_reconnect, last_tested_at,
+       last_test_error, created_at
 FROM jmap_mail_accounts
 WHERE id = $1 AND user_id = $2
 `
@@ -23,18 +23,16 @@ type AccountOfOwnerParams struct {
 }
 
 type AccountOfOwnerRow struct {
-	ID                 string
-	Label              string
-	ServerUrl          string
-	Username           string
-	Auth               string
-	OauthClientID      *string
-	TokenEndpoint      *string
-	RevocationEndpoint *string
-	Credentials        string
-	CanSend            bool
-	NeedsReconnect     bool
-	CreatedAt          time.Time
+	ID             string
+	Label          string
+	ServerUrl      string
+	Username       string
+	Credentials    string
+	CanSend        bool
+	NeedsReconnect bool
+	LastTestedAt   *time.Time
+	LastTestError  *string
+	CreatedAt      time.Time
 }
 
 // One mailbox with its sealed credentials, to sign in with.
@@ -46,13 +44,11 @@ func (q *Queries) AccountOfOwner(ctx context.Context, arg AccountOfOwnerParams) 
 		&i.Label,
 		&i.ServerUrl,
 		&i.Username,
-		&i.Auth,
-		&i.OauthClientID,
-		&i.TokenEndpoint,
-		&i.RevocationEndpoint,
 		&i.Credentials,
 		&i.CanSend,
 		&i.NeedsReconnect,
+		&i.LastTestedAt,
+		&i.LastTestError,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -60,7 +56,7 @@ func (q *Queries) AccountOfOwner(ctx context.Context, arg AccountOfOwnerParams) 
 
 const accountsOfOwner = `-- name: AccountsOfOwner :many
 
-SELECT id, label, server_url, username, auth, can_send, needs_reconnect, created_at
+SELECT id, label, server_url, username, can_send, needs_reconnect, last_tested_at, last_test_error, created_at
 FROM jmap_mail_accounts
 WHERE user_id = $1
 ORDER BY created_at, id
@@ -71,9 +67,10 @@ type AccountsOfOwnerRow struct {
 	Label          string
 	ServerUrl      string
 	Username       string
-	Auth           string
 	CanSend        bool
 	NeedsReconnect bool
+	LastTestedAt   *time.Time
+	LastTestError  *string
 	CreatedAt      time.Time
 }
 
@@ -95,9 +92,10 @@ func (q *Queries) AccountsOfOwner(ctx context.Context, userID string) ([]Account
 			&i.Label,
 			&i.ServerUrl,
 			&i.Username,
-			&i.Auth,
 			&i.CanSend,
 			&i.NeedsReconnect,
+			&i.LastTestedAt,
+			&i.LastTestError,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -110,11 +108,9 @@ func (q *Queries) AccountsOfOwner(ctx context.Context, userID string) ([]Account
 	return items, nil
 }
 
-const deleteAccountOfOwner = `-- name: DeleteAccountOfOwner :one
+const deleteAccountOfOwner = `-- name: DeleteAccountOfOwner :execrows
 DELETE FROM jmap_mail_accounts
 WHERE id = $1 AND user_id = $2
-RETURNING id, label, server_url, username, auth, oauth_client_id, token_endpoint, revocation_endpoint,
-          credentials, can_send, needs_reconnect, created_at
 `
 
 type DeleteAccountOfOwnerParams struct {
@@ -122,134 +118,50 @@ type DeleteAccountOfOwnerParams struct {
 	UserID string
 }
 
-type DeleteAccountOfOwnerRow struct {
-	ID                 string
-	Label              string
-	ServerUrl          string
-	Username           string
-	Auth               string
-	OauthClientID      *string
-	TokenEndpoint      *string
-	RevocationEndpoint *string
-	Credentials        string
-	CanSend            bool
-	NeedsReconnect     bool
-	CreatedAt          time.Time
-}
-
-// Removes a mailbox (its drafts go with it) and hands back what the caller
-// needs to revoke its grant at the server.
-func (q *Queries) DeleteAccountOfOwner(ctx context.Context, arg DeleteAccountOfOwnerParams) (DeleteAccountOfOwnerRow, error) {
-	row := q.db.QueryRow(ctx, deleteAccountOfOwner, arg.ID, arg.UserID)
-	var i DeleteAccountOfOwnerRow
-	err := row.Scan(
-		&i.ID,
-		&i.Label,
-		&i.ServerUrl,
-		&i.Username,
-		&i.Auth,
-		&i.OauthClientID,
-		&i.TokenEndpoint,
-		&i.RevocationEndpoint,
-		&i.Credentials,
-		&i.CanSend,
-		&i.NeedsReconnect,
-		&i.CreatedAt,
-	)
-	return i, err
+// Removes a mailbox; its drafts go with it.
+func (q *Queries) DeleteAccountOfOwner(ctx context.Context, arg DeleteAccountOfOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccountOfOwner, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertAccount = `-- name: InsertAccount :one
-INSERT INTO jmap_mail_accounts (id, user_id, label, server_url, username, auth, oauth_client_id,
-                                token_endpoint, revocation_endpoint, credentials, can_send)
+INSERT INTO jmap_mail_accounts (id, user_id, label, server_url, username, credentials, can_send, last_tested_at)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9,
-        $10, $11)
-RETURNING created_at
+        $6, $7, now())
+RETURNING created_at, last_tested_at
 `
 
 type InsertAccountParams struct {
-	ID                 string
-	UserID             string
-	Label              string
-	ServerUrl          string
-	Username           string
-	Auth               string
-	OauthClientID      *string
-	TokenEndpoint      *string
-	RevocationEndpoint *string
-	Credentials        string
-	CanSend            bool
+	ID          string
+	UserID      string
+	Label       string
+	ServerUrl   string
+	Username    string
+	Credentials string
+	CanSend     bool
 }
 
-func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (time.Time, error) {
+type InsertAccountRow struct {
+	CreatedAt    time.Time
+	LastTestedAt *time.Time
+}
+
+// A connect has just signed in, so it is also the mailbox's first passed test.
+func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (InsertAccountRow, error) {
 	row := q.db.QueryRow(ctx, insertAccount,
 		arg.ID,
 		arg.UserID,
 		arg.Label,
 		arg.ServerUrl,
 		arg.Username,
-		arg.Auth,
-		arg.OauthClientID,
-		arg.TokenEndpoint,
-		arg.RevocationEndpoint,
 		arg.Credentials,
 		arg.CanSend,
 	)
-	var created_at time.Time
-	err := row.Scan(&created_at)
-	return created_at, err
-}
-
-const lockAccountOfOwner = `-- name: LockAccountOfOwner :one
-SELECT id, label, server_url, username, auth, oauth_client_id, token_endpoint, revocation_endpoint,
-       credentials, can_send, needs_reconnect, created_at
-FROM jmap_mail_accounts
-WHERE id = $1 AND user_id = $2
-FOR UPDATE
-`
-
-type LockAccountOfOwnerParams struct {
-	ID     string
-	UserID string
-}
-
-type LockAccountOfOwnerRow struct {
-	ID                 string
-	Label              string
-	ServerUrl          string
-	Username           string
-	Auth               string
-	OauthClientID      *string
-	TokenEndpoint      *string
-	RevocationEndpoint *string
-	Credentials        string
-	CanSend            bool
-	NeedsReconnect     bool
-	CreatedAt          time.Time
-}
-
-// The same, locked until the transaction ends: a token refresh holds it,
-// so two refreshes of one grant queue and the second finds the first's
-// tokens instead of presenting a refresh token the server already
-// replaced (which makes Stalwart delete the whole grant).
-func (q *Queries) LockAccountOfOwner(ctx context.Context, arg LockAccountOfOwnerParams) (LockAccountOfOwnerRow, error) {
-	row := q.db.QueryRow(ctx, lockAccountOfOwner, arg.ID, arg.UserID)
-	var i LockAccountOfOwnerRow
-	err := row.Scan(
-		&i.ID,
-		&i.Label,
-		&i.ServerUrl,
-		&i.Username,
-		&i.Auth,
-		&i.OauthClientID,
-		&i.TokenEndpoint,
-		&i.RevocationEndpoint,
-		&i.Credentials,
-		&i.CanSend,
-		&i.NeedsReconnect,
-		&i.CreatedAt,
-	)
+	var i InsertAccountRow
+	err := row.Scan(&i.CreatedAt, &i.LastTestedAt)
 	return i, err
 }
 
@@ -268,8 +180,8 @@ func (q *Queries) LockOwner(ctx context.Context, userID string) (string, error) 
 }
 
 const mailboxOfOwnerByAddress = `-- name: MailboxOfOwnerByAddress :one
-SELECT id, label, server_url, username, auth, oauth_client_id, token_endpoint, revocation_endpoint,
-       credentials, can_send, needs_reconnect, created_at
+SELECT id, label, server_url, username, credentials, can_send, needs_reconnect, last_tested_at,
+       last_test_error, created_at
 FROM jmap_mail_accounts
 WHERE user_id = $1 AND server_url = $2 AND username = $3
 FOR UPDATE
@@ -282,23 +194,20 @@ type MailboxOfOwnerByAddressParams struct {
 }
 
 type MailboxOfOwnerByAddressRow struct {
-	ID                 string
-	Label              string
-	ServerUrl          string
-	Username           string
-	Auth               string
-	OauthClientID      *string
-	TokenEndpoint      *string
-	RevocationEndpoint *string
-	Credentials        string
-	CanSend            bool
-	NeedsReconnect     bool
-	CreatedAt          time.Time
+	ID             string
+	Label          string
+	ServerUrl      string
+	Username       string
+	Credentials    string
+	CanSend        bool
+	NeedsReconnect bool
+	LastTestedAt   *time.Time
+	LastTestError  *string
+	CreatedAt      time.Time
 }
 
 // The owner's mailbox of this user on this server, if one is already
-// connected: a connect of it again replaces its credentials in place, and
-// the old grant is revoked by the caller.
+// connected: a connect of it again replaces its credentials in place.
 func (q *Queries) MailboxOfOwnerByAddress(ctx context.Context, arg MailboxOfOwnerByAddressParams) (MailboxOfOwnerByAddressRow, error) {
 	row := q.db.QueryRow(ctx, mailboxOfOwnerByAddress, arg.UserID, arg.ServerUrl, arg.Username)
 	var i MailboxOfOwnerByAddressRow
@@ -307,13 +216,11 @@ func (q *Queries) MailboxOfOwnerByAddress(ctx context.Context, arg MailboxOfOwne
 		&i.Label,
 		&i.ServerUrl,
 		&i.Username,
-		&i.Auth,
-		&i.OauthClientID,
-		&i.TokenEndpoint,
-		&i.RevocationEndpoint,
 		&i.Credentials,
 		&i.CanSend,
 		&i.NeedsReconnect,
+		&i.LastTestedAt,
+		&i.LastTestError,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -330,7 +237,7 @@ type MarkReconnectParams struct {
 	UserID string
 }
 
-// The server refused the grant or the password.
+// The server refused the app password.
 func (q *Queries) MarkReconnect(ctx context.Context, arg MarkReconnectParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markReconnect, arg.ID, arg.UserID)
 	if err != nil {
@@ -339,87 +246,71 @@ func (q *Queries) MarkReconnect(ctx context.Context, arg MarkReconnectParams) (i
 	return result.RowsAffected(), nil
 }
 
-const replaceAccount = `-- name: ReplaceAccount :exec
+const recordTest = `-- name: RecordTest :one
+UPDATE jmap_mail_accounts
+SET last_tested_at = now(),
+    last_test_error = $1,
+    can_send = COALESCE($2, can_send),
+    updated_at = now()
+WHERE id = $3 AND user_id = $4
+RETURNING last_tested_at
+`
+
+type RecordTestParams struct {
+	LastTestError *string
+	CanSend       *bool
+	ID            string
+	UserID        string
+}
+
+// What a test of the mailbox found: when, why it failed (NULL for a pass),
+// and, for a pass, whether it may send. A failed test leaves can_send as
+// the last pass found it: the server was not asked.
+func (q *Queries) RecordTest(ctx context.Context, arg RecordTestParams) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, recordTest,
+		arg.LastTestError,
+		arg.CanSend,
+		arg.ID,
+		arg.UserID,
+	)
+	var last_tested_at *time.Time
+	err := row.Scan(&last_tested_at)
+	return last_tested_at, err
+}
+
+const replaceAccount = `-- name: ReplaceAccount :one
 UPDATE jmap_mail_accounts
 SET label = COALESCE($1, label),
-    auth = $2,
-    oauth_client_id = $3,
-    token_endpoint = $4,
-    revocation_endpoint = $5,
-    credentials = $6,
-    can_send = $7,
+    credentials = $2,
+    can_send = $3,
     needs_reconnect = false,
+    last_tested_at = now(),
+    last_test_error = NULL,
     updated_at = now()
-WHERE id = $8 AND user_id = $9
+WHERE id = $4 AND user_id = $5
+RETURNING last_tested_at
 `
 
 type ReplaceAccountParams struct {
-	Label              *string
-	Auth               string
-	OauthClientID      *string
-	TokenEndpoint      *string
-	RevocationEndpoint *string
-	Credentials        string
-	CanSend            bool
-	ID                 string
-	UserID             string
+	Label       *string
+	Credentials string
+	CanSend     bool
+	ID          string
+	UserID      string
 }
 
-// A mailbox connected again: new credentials and how they were given,
-// the label only when one was typed, and nothing left to reconnect.
-func (q *Queries) ReplaceAccount(ctx context.Context, arg ReplaceAccountParams) error {
-	_, err := q.db.Exec(ctx, replaceAccount,
+// A mailbox connected again: a new app password, the label only when one
+// was typed, nothing left to reconnect, and a passed test (it just signed
+// in).
+func (q *Queries) ReplaceAccount(ctx context.Context, arg ReplaceAccountParams) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, replaceAccount,
 		arg.Label,
-		arg.Auth,
-		arg.OauthClientID,
-		arg.TokenEndpoint,
-		arg.RevocationEndpoint,
 		arg.Credentials,
 		arg.CanSend,
 		arg.ID,
 		arg.UserID,
 	)
-	return err
-}
-
-const setCanSend = `-- name: SetCanSend :execrows
-UPDATE jmap_mail_accounts
-SET can_send = $1, updated_at = now()
-WHERE id = $2 AND user_id = $3
-`
-
-type SetCanSendParams struct {
-	CanSend bool
-	ID      string
-	UserID  string
-}
-
-// What a test of the mailbox found about sending.
-func (q *Queries) SetCanSend(ctx context.Context, arg SetCanSendParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setCanSend, arg.CanSend, arg.ID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const writeCredentials = `-- name: WriteCredentials :execrows
-UPDATE jmap_mail_accounts
-SET credentials = $1, needs_reconnect = false, updated_at = now()
-WHERE id = $2 AND user_id = $3
-`
-
-type WriteCredentialsParams struct {
-	Credentials string
-	ID          string
-	UserID      string
-}
-
-// A refreshed pair of tokens, written under the lock LockAccountOfOwner took.
-func (q *Queries) WriteCredentials(ctx context.Context, arg WriteCredentialsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, writeCredentials, arg.Credentials, arg.ID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var last_tested_at *time.Time
+	err := row.Scan(&last_tested_at)
+	return last_tested_at, err
 }

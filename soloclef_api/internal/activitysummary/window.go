@@ -8,22 +8,21 @@ import (
 	"time"
 )
 
-// ErrWindowOutOfRange is what the Python route's arithmetic raises for an
-// absurd number of hours — timedelta's own range, or a date before year 1 or
-// after year 9999 — which its handler turns into a 500.
+// ErrWindowOutOfRange is an absurd number of hours — more than 999,999,999
+// days, or a cutoff before year 1 or after year 9999 — which the route
+// answers with a 500.
 var ErrWindowOutOfRange = errors.New("the time window is out of range")
 
-// Since is the cutoff the Python route computes:
-// datetime.utcnow().replace(microsecond=0) - timedelta(hours=hours).
+// Since is the cutoff: now, truncated to the second, less the hours.
 //
-// The seconds are truncated there, so they are truncated here, or the same
-// request a second apart could include a different row. The naive UTC value it
+// The seconds are truncated, or the same request a second apart could
+// include a different row. The naive UTC value it
 // binds is compared against a timestamptz column with the server's timezone set
 // to UTC, which is what a UTC instant means here.
 //
 // The hours are split into days and a remainder because a Go Duration only
-// reaches about 292 years, while Python's datetime reaches year 1 — a window of
-// a thousand years is nonsense, but it must be the same nonsense on both tiers.
+// reaches about 292 years and a cutoff may be any date from year 1 — a
+// window of a thousand years is nonsense, but it is answered, not wrapped.
 func Since(now time.Time, hours int64) (time.Time, error) {
 	days, rest := hours/24, hours%24
 	if days > maxDays || days < -maxDays {
@@ -39,5 +38,5 @@ func Since(now time.Time, hours int64) (time.Time, error) {
 	return since, nil
 }
 
-// maxDays is timedelta.max.days, the point at which Python itself raises.
+// maxDays is the widest window, in days, that is computed at all.
 const maxDays = 999999999

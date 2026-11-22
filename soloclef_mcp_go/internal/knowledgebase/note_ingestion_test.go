@@ -3,7 +3,7 @@ package knowledgebase
 import (
 	"testing"
 
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 )
 
 // The create route refuses a field it does not know, so the body is exactly
@@ -21,7 +21,7 @@ func TestANoteIsSentAsTheCreateRouteReadsIt(t *testing.T) {
 		{"a given source is sent as it is", "https://example.invalid/p", true,
 			`{"title":"Synthetic note","content":"- a\n- b","source_url":"https://example.invalid/p"}`},
 	} {
-		if got := pythonjson.Compact(noteBody("Synthetic note", "- a\n- b", c.source, c.given)); got != c.want {
+		if got := orderedjson.Compact(noteBody("Synthetic note", "- a\n- b", c.source, c.given)); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
 		}
 	}

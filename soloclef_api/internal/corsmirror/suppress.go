@@ -6,25 +6,23 @@ import (
 	"net/http"
 )
 
-// Starlette has **two** error handlers and only one of them is inside the CORS
-// middleware, so not every response of the Python tier carries the CORS
-// headers even when the request carried an Origin.
+// Not every response carries the CORS headers when the request carried an
+// Origin. There are two kinds of failure answer:
 //
-//	ExceptionMiddleware   answers an HTTPException a route raised.
-//	                      It sits INSIDE CORSMiddleware, so its refusal —
-//	                      a 401, a 403, a 404, a 422, and a 500 a route
-//	                      caught and re-raised itself — gets the headers.
-//	ServerErrorMiddleware answers everything a route did NOT catch, and is
-//	                      the OUTERMOST middleware of all, so its 500 goes
-//	                      out with no CORS headers at all. A failure raised
-//	                      while the response is being serialised is one of
-//	                      these, because it happens after the route returned.
+//	a refusal             a 401, a 403, a 404, a 422, and a 500 for a
+//	                      failure the route caught itself — gets the
+//	                      headers, so a browser can read the envelope.
+//	an uncaught 500       a failure the route did not catch, or one while
+//	                      the answer was being encoded — goes out with no
+//	                      CORS headers at all.
 //
-// The difference is per route and was measured rather than reasoned about:
+// Which a route's 500 is, is decided per route, for example:
 //
 //	GET /api/v1/logs/2200000000              -> 500, CORS headers present
-//	                                            (read_log catches its own)
 //	DELETE /api/v1/pats/2200000000           -> 500, none
+//
+// Keeping the headers on every 500 would be simpler and is a candidate
+// clean-up; until then each route says which kind it writes.
 //
 // Suppress is how a route says "this is the second kind". It cannot be done by
 // deleting the headers afterwards, because a Huma handler writes through a
@@ -41,21 +39,11 @@ func WithSuppression(ctx context.Context) context.Context {
 	return context.WithValue(ctx, suppressedKey{}, &suppressed)
 }
 
-// Suppress says this response must carry no CORS headers, because the Python
-// tier would have written it from outside its CORS middleware.
+// Suppress says this response must carry no CORS headers: it is an uncaught
+// 500.
 func Suppress(ctx context.Context) {
 	if flag, ok := ctx.Value(suppressedKey{}).(*bool); ok {
 		*flag = true
-	}
-}
-
-// Allow undoes a Suppress, for the one caller that has to: the delegate
-// suppresses before forwarding so the upstream's headers are the only ones, and
-// allows again if the upstream turns out to be unreachable and this tier writes
-// the refusal itself after all.
-func Allow(ctx context.Context) {
-	if flag, ok := ctx.Value(suppressedKey{}).(*bool); ok {
-		*flag = false
 	}
 }
 

@@ -9,10 +9,7 @@
 // The address is one setting, SOLOCLEF_API_SUPPORT_EMAIL. Left empty, the
 // deployment publishes no address and the route answers {"email": ""}: a
 // new server must never send its users' reports to another server's
-// operator, so there is no built-in address to fall back to. The Python
-// tier read the address from an administrator's setting in the billing
-// store and, failing that, from the environment; billing is gone, and two
-// places to look were one too many.
+// operator, so there is no built-in address to fall back to.
 package supportcontact
 
 import (
@@ -50,9 +47,9 @@ type Route struct {
 	Email string
 }
 
-// Check refuses a setting that is not one plain address, at start-up: the
-// Python tier quietly treated such a value as unset, which left an operator
-// who mistyped the address publishing none without being told.
+// Check refuses a setting that is not one plain address, at start-up:
+// treating it as unset would leave an operator who mistyped the address
+// publishing none without being told.
 func (r Route) Check() error {
 	if r.Email == "" {
 		return nil
@@ -74,7 +71,7 @@ func (r Route) Register(api huma.API) {
 			response := humawriter.New(ctx)
 			response.Header().Set("Content-Type", "application/json")
 			// The same for everyone and changed only by a restart, so a
-			// browser and the web tier's server may both keep it a minute.
+			// browser and any cache in front of the API may keep it a minute.
 			response.Header().Set("Cache-Control", "public, max-age=60")
 			response.WriteHeader(http.StatusOK)
 			_, _ = response.Write(body)

@@ -388,8 +388,8 @@ func TestOpenNamesTheSettingThatIsWrong(t *testing.T) {
 		// A usable directory beside it does not rescue an S3 backend that
 		// was given no bucket (s3_test.go has the rest of that backend).
 		"s3 with none of its settings": {Settings{Backend: "s3", LocalRoot: directory}, false},
-		// The Python setting is lower-cased on the way in; this one is not
-		// second-guessed. One spelling, written once.
+		// The setting is not lower-cased or otherwise second-guessed. One
+		// spelling, written once.
 		"the name in another case": {Settings{Backend: "Local", LocalRoot: directory}, false},
 	} {
 		t.Run(name, func(t *testing.T) {

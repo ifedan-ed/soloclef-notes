@@ -10,7 +10,7 @@ import (
 )
 
 // Every want below is what chonkie 1.6.0 on chonkie-core 0.9.2 produced for
-// the same input, in the backend container, at chunk_size=512 with the
+// the same input at chunk_size=512 with the
 // `character` tokenizer. The lengths are in characters, and a chunker that
 // loses or rewrites a character fails the reconstruction check instead, so a
 // matching list of lengths is a matching set of boundaries.
@@ -82,8 +82,8 @@ func TestTheCutsAreTheOnesChonkieMakes(t *testing.T) {
 		{"non-breaking spaces", strings.Repeat("word ", 300), []int{512, 512, 476}},
 	}
 
-	// Characters{} is chonkie's `character` tokenizer, which is what the app
-	// counted with when these answers were recorded.
+	// Characters{} is chonkie's `character` tokenizer, which is what these
+	// answers were recorded with.
 	chunker := Chunker{Size: DefaultChunkSize, Sizer: Characters{}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

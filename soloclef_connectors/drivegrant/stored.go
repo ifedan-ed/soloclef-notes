@@ -9,8 +9,8 @@ import (
 )
 
 // ExpiryLayout is how a stored grant writes when its access token runs
-// out: UTC with microseconds and a Z, the form Google's Python library
-// wrote and every reader of a Drive row has always been given.
+// out: UTC with microseconds and a Z, the form every stored Drive row
+// already has.
 const ExpiryLayout = "2006-01-02T15:04:05.000000Z"
 
 // Stored is what of a connection's config says about its grant.

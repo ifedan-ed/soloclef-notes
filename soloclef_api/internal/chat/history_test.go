@@ -58,7 +58,7 @@ func TestATurnsChoicesAreKeptAcrossAPause(t *testing.T) {
 	if _, found, err := kept.load(ctx, 1); found || err != nil {
 		t.Fatalf("found=%v err=%v before anything was kept", found, err)
 	}
-	first := Turn{ThreadID: 1, UserID: ada, Scope: "all", PreferredTool: "pubmed", DocumentIDs: []int64{4}, FolderIDs: []int64{9}}
+	first := Turn{ThreadID: 1, UserID: ada, Scope: "all", DisabledTools: []string{"pubmed_search"}, DocumentIDs: []int64{4}, FolderIDs: []int64{9}}
 	if err := kept.keep(ctx, first); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestATurnsChoicesAreKeptAcrossAPause(t *testing.T) {
 		t.Fatalf("the next turn could not replace the last one's choices: %v", err)
 	}
 	got, found, err := kept.load(ctx, 1)
-	if err != nil || !found || got.UserID != ben || got.PreferredTool != "" || got.DocumentIDs != nil {
+	if err != nil || !found || got.UserID != ben || got.DisabledTools != nil || got.DocumentIDs != nil {
 		t.Fatalf("got %+v found=%v err=%v", got, found, err)
 	}
 	if _, found, _ := kept.load(ctx, 2); found {

@@ -2,8 +2,8 @@ import { authHeaders, BACKEND_URL } from "../helpers/api/auth";
 import { expect, test } from "./fixtures";
 
 /**
- * A scheduled automation fires on its own: Celery beat ticks the schedule
- * selector every minute, the worker runs the plan (with the stack's fake
+ * A scheduled automation fires on its own: the worker's schedule tick runs
+ * every minute, the worker runs the plan (with the stack's fake
  * model), and a run is recorded. Nothing in the UI asks anyone to set one up.
  */
 

@@ -1,4 +1,4 @@
-# Caddy for the Go stack (docker-compose.go.yml, the proxy service): the
+# Caddy for the stack (docker-compose.go.yml, the proxy service): the
 # site's one door. The routes are in routes.caddy, beside this file, so the
 # web e2e stack's Caddyfile can use the very same ones and add only its test
 # routes (e2e-web-go/Caddyfile).

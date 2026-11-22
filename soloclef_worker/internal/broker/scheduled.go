@@ -12,12 +12,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// A message with an eta (Celery's countdown=) that is taken before it is due
+// A message with an eta (a producer's Countdown) that is taken before it is due
 // waits in Redis, not in a worker. It moves out of its claim into a sorted
 // set scored by its eta, and the consumers move it back to the consume end
 // of its list once that time has come, where it is taken again and run.
 //
-// Why not hold it until it is due, as Celery does: a held message occupies a
+// Why not hold it in the worker until it is due: a held message occupies a
 // queue slot for the whole of its delay. A note's indexing is queued fifteen
 // seconds ahead, so that a burst of autosaves is indexed once
 // (soloclef_api/internal/indexqueue), and four notes being typed into would

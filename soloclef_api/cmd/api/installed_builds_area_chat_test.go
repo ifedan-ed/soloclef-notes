@@ -70,6 +70,14 @@ INSERT INTO agent_action_log (id, thread_id, user_id, tool_name, args, result_id
 		{Operation: "POST /api/v1/new_chat", Path: "/api/v1/new_chat", Status: 503, Unavailable: "the model proxy",
 			Why:  "the model proxy is not run here; the build shows the 503's sentence and keeps the question",
 			Body: `{"chat_id":5102,"user_query":"Why are there two tides a day?","retrieval_scope":"documents","filesystem_mode":"cloud","client_platform":"web","messages":[]}`},
+		// Asking with a tool picked in the composer, as 1.1.0 does
+		// (preferred_tool, its ToolPreference enum). The pick is gone from
+		// the server, which accepts it and ignores it (internal/chat,
+		// turnRequest.PreferredTool): the body is read and accepted, so the
+		// answer is the proxy's 503 as above and never a 422.
+		{Operation: "POST /api/v1/new_chat", Path: "/api/v1/new_chat", Status: 503, Unavailable: "the model proxy",
+			Why:  "the model proxy is not run here; the build shows the 503's sentence and keeps the question",
+			Body: `{"chat_id":5102,"user_query":"Any trials on tidal energy?","retrieval_scope":"all","preferred_tool":"pubmed","disabled_tools":["web_crawl"],"filesystem_mode":"cloud","client_platform":"web","messages":[]}`},
 		// Stop: sent once while a turn runs, whoever started it.
 		{Operation: "POST /api/v1/threads/{thread_id}/cancel-active-turn", Path: "/api/v1/threads/5102/cancel-active-turn", Status: 200},
 		// Asking a question again (regenerateBody), from the saved question.

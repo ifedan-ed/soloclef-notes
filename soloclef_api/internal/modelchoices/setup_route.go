@@ -13,9 +13,8 @@ import (
 // SetupRoute serves GET /api/v1/users/me/llm-setup-status: can this account
 // chat, and if not, what kind of "not".
 //
-// The answer is derived on every read and never stored. The Python route
-// stamped a timestamp on a GET to remember that an account had once been
-// set up; the same fact is in the row here: an account with a chat choice
+// The answer is derived on every read and never stored, so a GET writes
+// nothing. The fact it needs is in the row: an account with a chat choice
 // that is no longer offered is recovering, and one with no choice whose
 // deployment default is not offered was never set up.
 //

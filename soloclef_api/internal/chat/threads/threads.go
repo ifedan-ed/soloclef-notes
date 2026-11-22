@@ -17,12 +17,11 @@
 // archive flag, its id and its two times, with no visibility and no
 // creator, because a thread is only ever answered to its owner.
 //
-// # What this does better than the routes it replaces
+// # Guarantees
 //
 //   - Deleting a thread removes the engine's saved conversation with it
 //     (Service.Forget), and cannot race a running turn: the delete stops
 //     the turn and holds the thread's own lease while it works (delete.go).
-//     The old delete left the saved conversation behind for good.
 //   - Messages come back in the order (created_at, id). A turn writes its
 //     question and its answer row in one transaction, so the two share a
 //     timestamp, and ordered by the timestamp alone the answer could load
@@ -30,14 +29,13 @@
 //   - One access rule, in one place (gate.go) and again in every statement
 //     (queries.sql): the thread is the caller's, or it is "Thread not
 //     found", the same as for an id that does not exist.
-//   - The list's limit and the search are done by the database. Every
-//     thread used to be read and the list cut in memory, and a search
-//     for "%" matched every thread.
+//   - The list's limit and the search are done by the database, and a
+//     search for "%" matches a literal "%".
 //   - Renaming or archiving a thread does not move it to the top of the
 //     list: updated_at says when a thread was last talked in.
 //   - A message appended by a client cannot be a "system" message and
 //     cannot bring its own token usage. Usage is written by the turn that
-//     spent it; a client's word for what it cost used to be stored.
+//     spent it, never taken from a client's word.
 package threads
 
 import "strconv"
@@ -59,9 +57,9 @@ const codeTurnCancelling = "TURN_CANCELLING"
 
 // What a person is told.
 const (
-	threadAbsent       = "Thread not found"
-	stillStopping      = "This chat is still stopping its answer. Try again in a moment."
-	threadDeleted      = "Thread deleted successfully"
+	threadAbsent  = "Thread not found"
+	stillStopping = "This chat is still stopping its answer. Try again in a moment."
+	threadDeleted = "Thread deleted successfully"
 	// defaultThreadTitle is in sentence case, as the site's labels are;
 	// threads already stored as "New Chat" keep that title.
 	defaultThreadTitle = "New chat"

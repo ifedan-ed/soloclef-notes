@@ -77,8 +77,8 @@ func TestASessionIsKeptAcrossMessagesAndRenewedAfterAHundred(t *testing.T) {
 }
 
 func TestTheSessionSurvivesARefusalTheServerAnswered(t *testing.T) {
-	// smtplib leaves the session open after a refusal because it has sent
-	// RSET and the conversation is still in step. Reopening on every bounce
+	// The session stays open after a refusal: RSET has been sent and the
+	// conversation is still in step. Reopening on every bounce
 	// would pay a handshake per bad address.
 	server := startFakeServer(t, map[string]string{"RCPT": "550 no such user"}, nil)
 	m := sender(t, server)
@@ -110,7 +110,7 @@ func TestAnIdleSessionIsCheckedBeforeItCarriesMail(t *testing.T) {
 	before := strings.Count(strings.Join(server.sent(), "\n"), "NOOP")
 
 	// Nothing waits fifteen seconds here; the session's own clock is moved
-	// on, which is the seam smtp_connection.py has for the same reason.
+	// on.
 	m.AdvanceClockForTest(20 * time.Second)
 	if err := m.Send(context.Background(), aMessage()); err != nil {
 		t.Fatal(err)
@@ -250,8 +250,8 @@ func TestAMessageWithALineEndingInAHeaderIsNeverSent(t *testing.T) {
 	if err == nil {
 		t.Fatal("it was sent")
 	}
-	// Not one of the port's three failures: Python builds the MIME outside its
-	// try, so the queue drops it rather than retrying it.
+	// Not one of the three transport failures: a message that cannot be
+	// built never will be, so the queue drops it rather than retrying it.
 	for _, failure := range []error{mailer.ErrUnavailable, mailer.ErrRejected, mailer.ErrMisconfigured} {
 		if errors.Is(err, failure) {
 			t.Errorf("a message that cannot be built reads as %v", failure)

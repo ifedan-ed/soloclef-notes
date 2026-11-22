@@ -145,6 +145,42 @@ func (q *Queries) MailboxesOfOwner(ctx context.Context, userID string) ([][]byte
 	return items, nil
 }
 
+const recordMailboxTest = `-- name: RecordMailboxTest :execrows
+UPDATE search_source_connectors c
+SET config = jsonb_set(c.config, '{accounts}',
+        (SELECT jsonb_agg(CASE WHEN entry.record ->> 'id' = $1::text
+                               THEN (entry.record - 'last_test_error') || $2::jsonb
+                               ELSE entry.record END
+                          ORDER BY entry.position)
+         FROM jsonb_array_elements(c.config -> 'accounts') WITH ORDINALITY AS entry(record, position)),
+        true),
+    updated_at = now()
+WHERE c.user_id = $3
+  AND c.connector_type = 'EMAIL_IMAP_CONNECTOR'
+  AND jsonb_typeof(c.config -> 'accounts') = 'array'
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.config -> 'accounts') AS held(record)
+              WHERE held.record ->> 'id' = $1::text)
+`
+
+type RecordMailboxTestParams struct {
+	AccountID string
+	Result    []byte
+	UserID    string
+}
+
+// Writes one mailbox's last test into its record, inside the statement as
+// the add and the removal do, keeping every other record and the order.
+// `result` is merged over the record after its last_test_error is taken
+// out: last_tested_at always, last_test_error only for a failure, so a
+// pass clears the previous failure. 0 rows is "not found".
+func (q *Queries) RecordMailboxTest(ctx context.Context, arg RecordMailboxTestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordMailboxTest, arg.AccountID, arg.Result, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const removeMailbox = `-- name: RemoveMailbox :execrows
 UPDATE search_source_connectors c
 SET config = jsonb_set(c.config, '{accounts}',

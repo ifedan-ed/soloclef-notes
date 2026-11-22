@@ -14,8 +14,7 @@ import (
 )
 
 // toolResults holds, per call, the text a model reads back against the stand-in
-// backend. First captured from the Python server; it changes now only on
-// purpose.
+// backend. It changes only on purpose.
 const toolResults = "testdata/tool_results.json"
 
 type resultCase struct {
@@ -69,8 +68,8 @@ func TestToolResultsAreThePublishedTexts(t *testing.T) {
 	}
 }
 
-// The Python server answers a call to a tool it does not have with an errored
-// text result, not a protocol error, so the model can read it and correct itself.
+// A call to a tool the server does not have is answered with an errored text
+// result, not a protocol error, so the model can read it and correct itself.
 func TestAnUnknownToolIsAnErroredResultNotAProtocolError(t *testing.T) {
 	backend := fakeBackend(t)
 	session, done := connected(t, backend.URL)
@@ -112,7 +111,7 @@ func connected(t *testing.T, backendURL string) (*mcp.ClientSession, func()) {
 	t.Helper()
 	server, _, err := mcpserver.Build(settings.Settings{
 		BaseURL:        backendURL,
-		APIKey:         "ss_pat_test",
+		APIKey:         "sc_pat_test",
 		APIPrefix:      "/api/v1",
 		TimeoutSeconds: 5,
 	})

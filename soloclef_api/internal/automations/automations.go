@@ -5,7 +5,7 @@
 // (add, change, remove), its runs (list, one, cancel), Run now, and whether
 // the account's model can run one.
 //
-// This tier saves and shows; the worker runs (soloclef_worker's
+// The API saves and shows; the worker runs (soloclef_worker's
 // automationrun). The two agree through soloclef_automations: a definition
 // or a trigger is checked here by the code the worker reads it with, and a
 // run is created here by the statement the worker's triggers create one
@@ -18,18 +18,17 @@
 // through its automation in that same statement. Another account's
 // automation, trigger or run is the 404 of one that was never made.
 //
-// # What this does better than the routes it replaces
+// # Guarantees
 //
 //   - Nothing is saved that cannot run. An action, a condition or a trigger
 //     type the worker does not have is refused in a sentence when it is
 //     saved, and so is anything a definition names that is not there: a
 //     notebook or a connected account that is not the caller's, a model
 //     the proxy does not offer, an emailed result on a server that sends
-//     no mail (vouch). These used to be saved and fail, or be ignored, at
-//     run time.
-//   - Run now exists. The page could only wait for a schedule.
-//   - A trigger read with another automation's id is not found. The old
-//     lookup fetched the trigger by its own id and compared afterwards.
+//     no mail (vouch), rather than saved to fail, or be ignored, at run time.
+//   - Run now: the page need not wait for a schedule.
+//   - A trigger read with another automation's id is not found: the lookup
+//     names the automation in the statement, not in a comparison afterwards.
 //   - Lists have a total order (newest first, then id).
 //   - A chat draft becomes an automation at most once: Create names the
 //     draft, and the draft is marked created in the transaction that saves

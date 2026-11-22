@@ -14,9 +14,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // The three routes an account's own memory is reached by.
@@ -46,9 +46,7 @@ func (r UserRoutes) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        UserReadPath,
 		Summary:     "The caller's own memory document",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/users/me/memory, byte for byte.",
-		Tags: []string{"memory"},
+		Tags:        []string{"memory"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serveRead}, nil
 	})
@@ -58,9 +56,7 @@ func (r UserRoutes) Register(api huma.API) {
 		Method:      http.MethodPut,
 		Path:        UserWritePath,
 		Summary:     "Replace the caller's own memory document",
-		Description: "The same response as the Python tier's " +
-			"PUT /api/v1/users/me/memory, byte for byte, and the same column.",
-		Tags: []string{"memory"},
+		Tags:        []string{"memory"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serveWrite}, nil
 	})
@@ -70,9 +66,7 @@ func (r UserRoutes) Register(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        UserResetPath,
 		Summary:     "Empty the caller's own memory document",
-		Description: "The same response as the Python tier's " +
-			"POST /api/v1/users/me/memory/reset, byte for byte.",
-		Tags: []string{"memory"},
+		Tags:        []string{"memory"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serveReset}, nil
 	})
@@ -155,12 +149,12 @@ func (r UserRoutes) save(ctx huma.Context, response http.ResponseWriter, request
 }
 
 func (r UserRoutes) send(ctx huma.Context, response http.ResponseWriter, requestID, memory string) {
-	body, err := pythonjson.Marshal(Build(memory))
+	body, err := wirejson.Marshal(Build(memory))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the memory document", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // session is require_session_context.
@@ -179,9 +173,7 @@ func (r UserRoutes) session(ctx huma.Context, response http.ResponseWriter, requ
 
 func (r UserRoutes) fail(ctx huma.Context, response http.ResponseWriter, requestID, reason string, cause error) {
 	logFailure(ctx, r.Logger, requestID, reason, cause, "the memory document could not be served")
-	// app/routes/memory_routes.py catches nothing, so every failure here is
-	// one Starlette's ServerErrorMiddleware would have written — and that
-	// middleware is outside CORSMiddleware, so the 500 carries no CORS
+	// A failure here is answered as an uncaught 500, which carries no CORS
 	// headers (internal/corsmirror.Suppress).
 	corsmirror.Suppress(ctx.Context())
 	r.Errors.Write(response, http.StatusInternalServerError, errorenvelope.GenericServerMessage, requestID)

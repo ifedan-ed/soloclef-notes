@@ -9,12 +9,12 @@ import (
 // transferEncoded is a text body as email.contentmanager._encode_text leaves
 // it: the transfer encoding it picked, and the payload in that encoding.
 //
-// The order of the heuristic is the order Python wrote it, and the answers it
-// gives are not the obvious ones: a body of short ASCII lines is 7bit, the
-// same body with an accent in it is *8bit* and goes on the wire as raw UTF-8
-// (because email.policy.default has cte_type 8bit and smtplib does not
-// downgrade it), and only a body with a line over 78 bytes is quoted-printable
-// or base64.
+// The heuristic is that function's, in its order, and the answers it gives
+// are not the obvious ones: a body of short ASCII lines is 7bit, the same
+// body with an accent in it is *8bit* and goes on the wire as raw UTF-8
+// (email.policy.default has cte_type 8bit, and the SMTP transport does not
+// downgrade it), and only a body with a line over 78 bytes is
+// quoted-printable or base64.
 type transferEncoded struct {
 	encoding string
 	payload  string

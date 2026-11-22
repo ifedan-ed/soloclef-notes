@@ -13,8 +13,8 @@ import (
 // keep-alive interval it records that the worker lives, which is how a
 // redelivered message tells a slow render from a dead worker.
 //
-// The Python watcher asked twice a second; once every couple of seconds
-// stops a render as promptly, at a quarter of the queries.
+// Once every couple of seconds stops a render promptly; asking more often
+// would only add queries.
 func (j *Job) watch(ctx context.Context, log *slog.Logger, job Claimed, stop context.CancelCauseFunc) {
 	ticker := time.NewTicker(j.Timing.StatusInterval)
 	defer ticker.Stop()

@@ -10,8 +10,8 @@
 // Unstructured's documentation now labels this endpoint "legacy" and points
 // to its workflow jobs for production. It is used here because it is the one
 // documented call that takes a file and returns its elements; the jobs API
-// is a pipeline of sources and destinations, which is the indexing this
-// tier does itself.
+// is a pipeline of sources and destinations, which is the indexing the
+// worker does itself.
 //
 // # Chunking is not asked for
 //

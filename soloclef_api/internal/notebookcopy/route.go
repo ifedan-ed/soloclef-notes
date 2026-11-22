@@ -18,8 +18,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Route is the copy.
@@ -99,7 +99,7 @@ func (r Route) serve(ctx huma.Context) {
 		return
 	}
 
-	payload, err := pythonjson.Marshal(describe(copied))
+	payload, err := wirejson.Marshal(describe(copied))
 	if err != nil {
 		fail("could not write the copy's answer", err)
 		return
@@ -139,19 +139,19 @@ func readTitle(body io.Reader) (string, bool) {
 // describe is the copy as the apps read a notebook, key for key what
 // internal/notebooks answers. A copy is never pinned, its title is a
 // person's, and it is not about to name itself.
-func describe(row CopyNotebookRow) *pythonjson.Object {
+func describe(row CopyNotebookRow) *wirejson.Object {
 	optional := func(text *string) any {
 		if text == nil {
 			return nil
 		}
 		return *text
 	}
-	read := pythonjson.NewObject()
+	read := wirejson.NewObject()
 	read.Set("id", row.ID)
 	read.Set("title", row.Title)
 	read.Set("icon", optional(row.Icon))
-	read.Set("created_at", pythonjson.PydanticDateTime(row.CreatedAt))
-	read.Set("updated_at", pythonjson.PydanticDateTime(row.UpdatedAt))
+	read.Set("created_at", wirejson.DateTimeZ(row.CreatedAt))
+	read.Set("updated_at", wirejson.DateTimeZ(row.UpdatedAt))
 	read.Set("source_count", row.SourceCount)
 	read.Set("enabled_source_count", row.EnabledSourceCount)
 	read.Set("chat_goal", row.ChatGoal)

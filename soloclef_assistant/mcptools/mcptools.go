@@ -59,33 +59,30 @@
 // the account's rows, so the process that resumes a paused turn finds the
 // paused call's tool under the name the first process gave it.
 //
-// # What this does better than the Python it replaces
+// # Design
 //
-//   - The cache is invalidated across processes. Python's is a dict in one
-//     process that another process's write cannot clear.
-//   - The address and the key are not in the cache at all. Python bakes
-//     both into the cached callables for five minutes.
-//   - tools/list is followed to its last page, up to a ceiling. Python
-//     reads the first page and stops.
-//   - A name a provider would refuse is cleaned before the model sees it.
-//     Python hands it over as it is, and one such name fails the request.
-//   - One connection per server per turn. Python connects and initialises
-//     again for every call.
-//   - A tool that reports an error (isError) is a failed result. Python
-//     returns its text as if the call had succeeded.
+//   - The cache is invalidated across processes: a write in one process
+//     clears what every other process holds.
+//   - The address and the key are not in the cache at all, so a changed key
+//     takes effect at the next call.
+//   - tools/list is followed to its last page, up to a ceiling.
+//   - A name a provider would refuse is cleaned before the model sees it,
+//     since one such name would fail the whole model request.
+//   - One connection per server per turn, not one per call.
+//   - A tool that reports an error (isError) is a failed result, never text
+//     passed off as success.
 //   - Pictures and other binary content are described to the model in a
-//     line, and a result is cut at a limit. Python pastes the base64 in.
+//     line, never pasted in as base64, and a result is cut at a limit.
 //   - A server's secrets are sealed at rest and opened only here, as a
-//     connection is made. Python stored them as typed.
+//     connection is made.
 //   - A server saved as SSE is spoken to over SSE, and one signed in to with
 //     OAuth carries its own renewed token.
 //   - Errors shown to the model and written to the log never contain the
-//     server's address, which can hold its key. Python's include the
-//     exception's text.
+//     server's address, which can hold its key.
 //   - The allowed-hosts list is read with the connection's row at each
-//     call. Python reads a copy up to a minute old.
-//   - The tools are offered in every retrieval scope. Python denies them
-//     all in the default scope; asking first is the control that matters.
+//     call, never from a copy that could be stale.
+//   - The tools are offered in every retrieval scope; asking first is the
+//     control that matters.
 package mcptools
 
 import (
@@ -131,9 +128,9 @@ type Settings struct {
 	// SiteHostsWhenUnset is the hosts a site server may reach while the
 	// administrators have saved no list of their own (no mcp_allowed_hosts
 	// row in billing_settings). It must be set, to an empty list if the
-	// answer is "none". The Python tier's answer is in
-	// app/mcp_security/allowlist.py (DEFAULT_ALLOWED_HOSTS), and the two
-	// tiers must be given the same one.
+	// answer is "none". The chat and the settings routes are both given
+	// assembly.ConnectedAppSiteHosts, so a server one accepts the other
+	// never refuses.
 	SiteHostsWhenUnset []string
 
 	// ReservedNames are the names of the chat's own tools, every one it

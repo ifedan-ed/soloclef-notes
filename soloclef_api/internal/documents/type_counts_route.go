@@ -10,8 +10,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // TypeCount is how many documents there are of one type.
@@ -48,9 +48,7 @@ func (r TypeCountsRoute) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        TypeCountsPath,
 		Summary:     "How many documents there are of each type",
-		Description: "The same response as the Python tier's " +
-			"GET /api/v1/documents/type-counts, byte for byte.",
-		Tags: []string{"documents"},
+		Tags:        []string{"documents"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
 	})
@@ -75,14 +73,14 @@ func (r TypeCountsRoute) serve(ctx huma.Context) {
 	}
 
 	// One key a type, in the order of the rows.
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	for _, count := range counts {
 		body.Set(count.DocumentType, count.Count)
 	}
-	encoded, err := pythonjson.Marshal(body)
+	encoded, err := wirejson.Marshal(body)
 	if err != nil {
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, encoded)
+	wirejson.Send(response, http.StatusOK, encoded)
 }

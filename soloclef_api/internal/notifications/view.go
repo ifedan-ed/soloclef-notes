@@ -38,8 +38,9 @@ type view struct {
 // backslash as its own syntax.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// The spellings of a timestamp a client may page from: this tier's own
-// (RFC 3339) and Python's isoformat, which an older cached page may hold.
+// The spellings of a timestamp a client may page from: RFC 3339 as this API
+// answers, and the same with no offset (read as UTC), which an older cached
+// page in an installed app may hold.
 var beforeLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02"}
 
 // readView reads a view from a query string and reports every problem at
@@ -135,7 +136,7 @@ func readView(query url.Values, paging bool) (view, []errorenvelope.Failure) {
 
 func parseBefore(text string) (time.Time, bool) {
 	for _, layout := range beforeLayouts {
-		// A time with no offset is UTC: every timestamp this tier answers is.
+		// A time with no offset is UTC: every timestamp the API answers is.
 		if parsed, err := time.ParseInLocation(layout, text, time.UTC); err == nil {
 			return parsed, true
 		}

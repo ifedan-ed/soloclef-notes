@@ -30,7 +30,7 @@ type session struct {
 	client *smtp.Client
 	conn   net.Conn
 	// Opened counts the sessions this connection has opened; the burst test
-	// reads it, as its Python counterpart reads sessions_opened.
+	// reads it.
 	Opened   int
 	lastUsed time.Time
 	carried  int
@@ -43,8 +43,8 @@ func (s *session) clock() time.Time {
 	return time.Now()
 }
 
-// ready hands back a usable client, opening or replacing the session as
-// smtp_connection.py's _ready_client does.
+// ready hands back a usable client, opening the session, or replacing one
+// that has carried its share of messages or gone quiet.
 func (s *session) ready() (*smtp.Client, error) {
 	if s.client != nil && s.carried >= messagesPerSession {
 		s.close()
@@ -166,8 +166,8 @@ func (s *session) drop() {
 	s.carried = 0
 }
 
-// deadline puts the timeout on the socket for one message, which is what a
-// socket timeout does for smtplib on every operation. A caller whose context
+// deadline puts the timeout on the socket for one message, so no single
+// operation can hang past it. A caller whose context
 // ends sooner gets the sooner of the two, so a shutdown does not wait out the
 // whole timeout on a server that has stopped answering.
 func (s *session) deadline(ctx context.Context) {

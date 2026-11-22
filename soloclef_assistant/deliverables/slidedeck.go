@@ -18,12 +18,11 @@ import (
 // every text sized to its box while it is drawn. Nothing the model writes
 // is run.
 //
-// It replaces a deck built by the model's own python-pptx program in the
-// sandbox: written, run, rendered, measured against the layout rules and
-// repaired, over 17 to 60 model steps and several minutes, failing outright
-// when the steps ran out (13 Nov 2026: two decks of three stopped at the
-// step limit with nothing saved). Now it is one call that writes the deck,
-// milliseconds of drawing, and one LibreOffice conversion for the preview.
+// A deck is not built by a program the model writes in the sandbox: that
+// takes tens of model steps of writing, running, rendering and repairing,
+// and fails outright when the steps run out. Here it is one call that writes
+// the deck, milliseconds of drawing, and one LibreOffice conversion for the
+// preview.
 //
 // What can still go back to the model is only what it can fix in words: a
 // field missing, a count out of range, a text too long for its place

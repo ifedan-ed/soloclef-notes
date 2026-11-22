@@ -19,6 +19,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_agent/tool"
 
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/academic"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/documents"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
@@ -234,11 +235,15 @@ func production(t testing.TB, main, specialist model.Model, data *rows, store ch
 }
 
 // offered is the tools a turn's model was given, by building the turn and
-// asking a scripted model what it was shown.
-func offered(t *testing.T, turn Turn, keys connected) (tools []string, system, prefaceText string) {
+// asking a scripted model what it was shown. change, when set, alters the
+// production assembly first (a deployment with a browser, say).
+func offered(t *testing.T, turn Turn, keys connected, change ...func(*Assembly)) (tools []string, system string) {
 	t.Helper()
 	script := modeltest.NewScript(modeltest.Reply{Text: "ok"})
 	assembly, _, _, _ := production(t, script, script, newRows(), checkpoint.NewMemory(), keys)
+	for _, c := range change {
+		c(&assembly)
+	}
 	built, err := assembly.Build(context.Background(), turn)
 	if err != nil {
 		t.Fatal(err)
@@ -251,49 +256,93 @@ func offered(t *testing.T, turn Turn, keys connected) (tools []string, system, p
 		tools = append(tools, spec.Name)
 	}
 	sort.Strings(tools)
-	return tools, request.Messages[0].Content, built.Preface
+	return tools, request.Messages[0].Content
 }
 
-// Which tools a message gets is decided by what the person chose: the scope,
-// the pick, and what the account has connected. The sources are separate
-// tools, and a pick offers the picked one alone.
-func TestTheToolsOfATurnFollowTheScopeAndThePick(t *testing.T) {
+// withBrowser is a deployment with Browserbase switched on: its tool, as
+// the assembly is handed it.
+func withBrowser(a *Assembly) { a.Browser = fakeBrowser{} }
+
+// fakeBrowser has an account for everyone.
+type fakeBrowser struct{}
+
+func (fakeBrowser) Available(context.Context, string) (bool, error) { return true, nil }
+func (fakeBrowser) Tool(string) tool.Tool {
+	return tool.Tool{Name: pagereader.BrowserToolName, Description: "Open pages in a browser.",
+		Parameters: json.RawMessage(`{"type":"object"}`), Approval: tool.AlwaysAsk,
+		Run: func(context.Context, tool.Call) (string, error) { return "", nil }}
+}
+
+// A chat is offered every tool the deployment and the account have, less
+// the ones the person switched off in the composer's menu, and the model
+// chooses. The scope a request names does not narrow a chat: installed
+// phone builds send "documents" by default. Only an automation's run goes
+// by its scope.
+func TestAChatIsOfferedEveryToolItHasLessTheOnesSwitchedOff(t *testing.T) {
 	both := connected{websearch.Exa: true, websearch.Tavily: true}
-	turn := func(scope, pick string) Turn {
-		return Turn{ThreadID: 1, UserID: ada, Scope: scope, PreferredTool: pick}
+	const everything = "arxiv_search deliverables draw_figure exa_web_search preprint_search pubmed_search search_knowledge_base tavily_web_search update_memory web_crawl"
+	chat := func(scope string, off ...string) Turn {
+		return Turn{ThreadID: 1, UserID: ada, Scope: scope, DisabledTools: off}
+	}
+	run := func(scope string) Turn {
+		turn := Turn{ThreadID: 1, UserID: ada, Scope: scope}
+		turn.Unattended = &assembly.Unattended{}
+		return turn
 	}
 	for name, c := range map[string]struct {
-		turn Turn
-		keys connected
-		want string
+		turn    Turn
+		keys    connected
+		browser bool
+		want    string
 	}{
-		"documents only: the default":               {turn("documents", ""), both, "deliverables draw_figure search_knowledge_base update_memory"},
-		"everything: each source its own tool":      {turn("all", ""), both, "arxiv_search deliverables draw_figure exa_web_search preprint_search pubmed_search search_knowledge_base tavily_web_search update_memory web_crawl"},
-		"web only: no document search":              {turn("web", ""), both, "arxiv_search deliverables draw_figure exa_web_search preprint_search pubmed_search tavily_web_search update_memory web_crawl"},
-		"a provider with no key is not offered":     {turn("all", ""), connected{websearch.Tavily: true}, "arxiv_search deliverables draw_figure preprint_search pubmed_search search_knowledge_base tavily_web_search update_memory web_crawl"},
-		"Exa picked: Exa alone, never Tavily":       {turn("all", "exa"), both, "deliverables draw_figure exa_web_search search_knowledge_base update_memory"},
-		"Tavily picked: Tavily alone":               {turn("all", "tavily"), both, "deliverables draw_figure search_knowledge_base tavily_web_search update_memory"},
-		"PubMed picked: not the other literatures":  {turn("all", "pubmed"), both, "deliverables draw_figure pubmed_search search_knowledge_base update_memory"},
-		"arXiv picked":                              {turn("all", "arxiv"), both, "arxiv_search deliverables draw_figure search_knowledge_base update_memory"},
-		"preprints picked":                          {turn("all", "preprints"), both, "deliverables draw_figure preprint_search search_knowledge_base update_memory"},
-		"Exa picked but not connected: no stand-in": {turn("all", "exa"), connected{websearch.Tavily: true}, "deliverables draw_figure search_knowledge_base update_memory"},
+		"a chat that says documents has every tool": {chat("documents"), both, false, everything},
+		"a chat that says nothing has every tool":   {chat(""), both, false, everything},
+		"a chat that says web keeps its documents":  {chat("web"), both, false, everything},
+		"a web search with no key is not offered":   {chat("all"), connected{websearch.Tavily: true}, false, "arxiv_search deliverables draw_figure preprint_search pubmed_search search_knowledge_base tavily_web_search update_memory web_crawl"},
+		"several tools switched off at once":        {chat("all", "exa_web_search", "pubmed_search", "web_crawl"), both, false, "arxiv_search deliverables draw_figure preprint_search search_knowledge_base tavily_web_search update_memory"},
+		"the browser where the deployment has one":  {chat("all"), both, true, "arxiv_search browse_page deliverables draw_figure exa_web_search preprint_search pubmed_search search_knowledge_base tavily_web_search update_memory web_crawl"},
+		"the browser switched off":                  {chat("all", "browse_page"), both, true, everything},
+		"a run limited to documents":                {run("documents"), both, true, "deliverables search_knowledge_base update_memory"},
+		"a run that may use the web":                {run("all"), both, true, "arxiv_search browse_page deliverables exa_web_search preprint_search pubmed_search search_knowledge_base tavily_web_search update_memory web_crawl"},
 	} {
-		tools, _, _ := offered(t, c.turn, c.keys)
+		var change []func(*Assembly)
+		if c.browser {
+			change = append(change, withBrowser)
+		}
+		tools, _ := offered(t, c.turn, c.keys, change...)
 		if got := strings.Join(tools, " "); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
 		}
 	}
+}
 
-	// A pick that cannot be honoured is said to the model, to say to the
-	// person; it is not quietly answered from another source.
-	if _, _, note := offered(t, turn("all", "exa"), connected{}); !strings.Contains(note, "not connected for their account") {
-		t.Errorf("preface for an unconnected pick = %q", note)
+// The prompt says what each offered source is for and that choosing is
+// the model's job, so it uses them unasked; a source not offered is not
+// mentioned, and with none the documents-only fallback is asked first.
+func TestThePromptTellsTheModelWhatEachOfferedToolIsFor(t *testing.T) {
+	_, system := offered(t, Turn{ThreadID: 1, UserID: ada, Scope: "documents", DisabledTools: []string{"arxiv_search"}},
+		connected{websearch.Exa: true}, withBrowser)
+	for _, want := range []string{
+		"<tools>", "Decide yourself which a request needs and call them without being asked",
+		"- exa_web_search searches the web", "- pubmed_search searches PubMed", "- preprint_search searches bioRxiv and medRxiv",
+		"- web_crawl reads web pages in full", "- browse_page opens a page in a real browser that runs its JavaScript: use it when web_crawl says",
+		"use your other sources (the <tools> block) rather than guessing",
+	} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the prompt lacks %q", want)
+		}
 	}
-	if _, _, note := offered(t, turn("all", "pubmed"), both); !strings.Contains(note, "Use pubmed_search") {
-		t.Errorf("preface for a pick = %q", note)
+	for _, absent := range []string{"tavily_web_search", "arxiv_search", "<tool_preference>", "outside_sources"} {
+		if strings.Contains(system, absent) {
+			t.Errorf("the prompt names %q, which the turn does not have", absent)
+		}
 	}
-	if _, _, note := offered(t, turn("all", ""), both); note != "" {
-		t.Errorf("a preface with no pick: %q", note)
+
+	run := Turn{ThreadID: 1, UserID: ada, Scope: "documents"}
+	run.Unattended = &assembly.Unattended{}
+	_, system = offered(t, run, connected{websearch.Exa: true})
+	if strings.Contains(system, "<tools>") || !strings.Contains(system, "Would you like me to answer from my general knowledge instead?") {
+		t.Errorf("a documents-only run's prompt:\n%s", system)
 	}
 }
 
@@ -319,8 +368,8 @@ func TestTheSystemPromptIsBuiltPerTurnFromTheAccount(t *testing.T) {
 	if strings.Contains(system, "<system>") || strings.Count(system, "</user_instructions>") != 1 {
 		t.Errorf("the account's instructions escaped their block:\n%s", system)
 	}
-	if strings.Contains(system, "outside_sources") {
-		t.Error("a documents-only turn was told about outside sources")
+	if !strings.Contains(system, "<tools>") {
+		t.Error("a chat was not told about its outside sources")
 	}
 	if built.Model != "chat-model" {
 		t.Errorf("model name = %q", built.Model)

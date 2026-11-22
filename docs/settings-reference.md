@@ -25,11 +25,13 @@ How to switch on each optional feature, step by step, is in
 | `SOLOCLEF_GO_POSTGRES_PASSWORD_FILE`, `SOLOCLEF_GO_SESSION_SECRET_FILE`, `SOLOCLEF_GO_LITELLM_KEY_FILE`, `SOLOCLEF_GO_S3_ACCESS_KEY_FILE`, `SOLOCLEF_GO_S3_SECRET_KEY_FILE` | Where each secret appears inside the containers, `/run/secrets/<name>`. Change them only if you rename the files. |
 | `SOLOCLEF_GO_POSTGRES_USER`, `SOLOCLEF_GO_POSTGRES_DB` | The database user and database name. |
 | `SOLOCLEF_GO_S3_BUCKET`, `SOLOCLEF_GO_S3_REGION` | The file store's bucket, created at start if missing, and the region name it uses. |
-| `SOLOCLEF_GO_QDRANT_MEMORY`, `SOLOCLEF_GO_PARSE_MEMORY` | Memory ceilings for the search index and the parser service, in Docker's units such as `2g`. |
+| `SOLOCLEF_GO_<SERVICE>_MEMORY`, `SOLOCLEF_GO_<SERVICE>_CPUS` | A memory ceiling, in Docker's units such as `2g`, and a CPU ceiling, in cores, for each service: `API`, `WORKER`, `INDEXER`, `MCP`, `PARSE`, `QDRANT`, `POSTGRES`, `PGBOUNCER`, `MINIO`, `VALKEY`, `PROXY`, and `SETUP` for the two jobs that run once at start. Swap is held to the memory figure. |
+| `SOLOCLEF_GO_POSTGRES_MAX_CONNECTIONS`, `SOLOCLEF_GO_POSTGRES_SHARED_BUFFERS`, `SOLOCLEF_GO_POSTGRES_EFFECTIVE_CACHE_SIZE`, `SOLOCLEF_GO_POSTGRES_WORK_MEM`, `SOLOCLEF_GO_POSTGRES_MAINTENANCE_WORK_MEM`, `SOLOCLEF_GO_POSTGRES_SHM_SIZE` | Postgres's own memory settings and its `/dev/shm` size. Together they must fit inside `SOLOCLEF_GO_POSTGRES_MEMORY`; `.env.go.example` shows the sum. |
+| `SOLOCLEF_GO_PGBOUNCER_POOL_SIZE`, `SOLOCLEF_GO_PGBOUNCER_MAX_DB_CONNECTIONS`, `SOLOCLEF_GO_PGBOUNCER_MAX_CLIENT_CONNECTIONS`, `SOLOCLEF_GO_PGBOUNCER_MAX_PREPARED_STATEMENTS` | The connection pooler between the services and Postgres: the database connections every service shares, the most it opens in all (keep it below `SOLOCLEF_GO_POSTGRES_MAX_CONNECTIONS`), the client connections it accepts, and the prepared statements it keeps per database connection. |
 | `SOLOCLEF_GO_CELERY_DEFAULT_QUEUE` | The name of the background job queue. |
 | `SOLOCLEF_API_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. |
 | `SOLOCLEF_API_SHUTDOWN_GRACE_SECONDS` | How long requests in progress get to finish when the API stops. |
-| `SOLOCLEF_API_DATABASE_MAX_CONNECTIONS` | How many database connections the API may open. |
+| `SOLOCLEF_API_DATABASE_MAX_CONNECTIONS` | How many database connections one API replica opens to pgbouncer, which is how many queries it runs at once. |
 
 ## Address and name
 
@@ -139,18 +141,21 @@ own keys in a Compose override. See
 | `SOLOCLEF_API_GOOGLE_PICKER_API_KEY`, `SOLOCLEF_API_GOOGLE_PICKER_APP_ID` | The browser key for Google's file picker, and the project number. The project number may be empty when the client ID starts with it. |
 | `SOLOCLEF_WORKER_GOOGLE_DRIVE_ENABLED`, `SOLOCLEF_WORKER_GOOGLE_DRIVE_CONCURRENCY` | `true` when Google Drive is set up, and how many files one sync reads at once. |
 | `SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_ID`, `SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_SECRET_FILE`, `SOLOCLEF_API_MICROSOFT_MAIL_TENANT`, `SOLOCLEF_API_MICROSOFT_MAIL_REDIRECT_URI` | Optional, as a group. Microsoft sign-in for Outlook.com and Microsoft 365 mailboxes. |
-| `SOLOCLEF_API_JMAP_MAIL_CLIENT_ID`, `SOLOCLEF_API_JMAP_MAIL_REDIRECT_URI` | Optional, as a pair. Stalwart's own sign-in for Stalwart mailboxes. |
 | `SOLOCLEF_API_MCP_OAUTH_REDIRECT_URI` | Optional. The public address followed by `/api/v1/connectors/mcp/oauth/callback`, for MCP servers that sign in with OAuth. |
+| `SOLOCLEF_API_EXA_KEY_MODE`, `SOLOCLEF_API_TAVILY_KEY_MODE` | `server` or `user`. Whose key Exa and Tavily search with: the server's own, for everyone, or each person's own from Settings, Connectors. See [Optional features](optional-features.md#exa-tavily-and-browserbase-keys). |
+| `SOLOCLEF_API_EXA_API_KEY_FILE`, `SOLOCLEF_API_TAVILY_API_KEY_FILE` | Required in server mode and empty otherwise. The file holding the server's key. |
+| `SOLOCLEF_API_BROWSERBASE_KEY_MODE` | `server`, `user` or `off`. Whose Browserbase account opens pages drawn by JavaScript, or whether the browser is offered at all. |
+| `SOLOCLEF_API_BROWSERBASE_API_KEY_FILE`, `SOLOCLEF_API_BROWSERBASE_PROJECT_ID` | Required in server mode and empty otherwise. The file holding the server's Browserbase key, and the project its sessions are opened in. |
 
-Exa, Tavily and MCP servers have no server settings. Each person adds their
-own keys under Settings, Connectors.
+MCP servers have no server settings. Each person adds their own under
+Settings, Connectors.
 
 ## Studio and background work
 
 | Setting | What it does |
 | --- | --- |
-| `SOLOCLEF_API_SANDBOX_ENABLED` | `true` or `false`. Whether reports, spreadsheets and interactive pages can be built, and slide decks previewed. Needs the `sandbox_api_key` secret. |
-| `SOLOCLEF_API_SANDBOX_CPU`, `SOLOCLEF_API_SANDBOX_MEMORY` | Required with sandboxes. One sandbox's CPUs and memory, such as `2` and `4Gi`. Its files live in its memory. |
+| `SOLOCLEF_API_SANDBOX_ENABLED` | `true` or `false`. Whether reports, spreadsheets and interactive pages can be built, slide decks previewed, and chat answers downloaded as PDF. Needs the `sandbox_api_key` secret. |
+| `SOLOCLEF_API_SANDBOX_CPU`, `SOLOCLEF_API_SANDBOX_MEMORY` | Required with sandboxes. One sandbox's CPUs and memory, such as `2` and `4Gi`. Its files live in its memory. The sandbox service keeps one spare sandbox of this size started, ready for the next request. |
 | `SOLOCLEF_API_SANDBOX_IDLE_TTL_SECONDS` | How long an unused sandbox is kept, at least 60. |
 | `SOLOCLEF_API_SANDBOX_COMMAND_TIMEOUT_SECONDS` | The longest one command in a sandbox may run. |
 | `SOLOCLEF_API_SANDBOX_MAX_PER_ACCOUNT` | How many sandboxes one person may have at once. A Studio output or an automation that finds them all in use waits up to ten minutes for one, in the order they asked; a chat is told at once. A Studio output gives its sandbox back when it finishes. |
@@ -162,6 +167,18 @@ own keys under Settings, Connectors.
 | `SOLOCLEF_WORKER_VIDEO_NARRATION_VOICE`, `SOLOCLEF_WORKER_VIDEO_NARRATION_INSTRUCTIONS` | The narrator's voice, such as `kokoro:af_heart`, and an optional speaking style. |
 | `SOLOCLEF_WORKER_AUTOMATIONS_ENABLED` | `true` or `false`. Whether automations run. |
 | `SOLOCLEF_GO_WORKER_CONCURRENCY`, `SOLOCLEF_GO_WORKER_HEAVY_CONCURRENCY` | How many background jobs run at once, and how many heavy ones such as audio overviews. |
+
+## Error reports
+
+| Setting | What it does |
+| --- | --- |
+| `SOLOCLEF_API_ERROR_REPORTS_ENABLED` | `true` or `false`. Whether the website's, the app's and the server's errors go to a Sentry-compatible collector. The worker and the indexer read the same setting. |
+| `SOLOCLEF_API_ERROR_REPORTS_ENVIRONMENT` | Required when reports are on. The environment every report is filed under, such as `production`. |
+| `SOLOCLEF_API_ERROR_REPORTS_WEB_DSN_FILE`, `SOLOCLEF_API_ERROR_REPORTS_APP_DSN_FILE`, `SOLOCLEF_API_ERROR_REPORTS_SERVER_DSN_FILE` | Required when reports are on. The files holding the collector's DSN for the website, the phone app and the server, under `/run/secrets`. |
+
+The website's reports are taken only from `SOLOCLEF_API_FRONTEND_URL`'s
+origin, so that setting is required too. The routes, limits and what a
+report holds are in [Optional features](optional-features.md#error-reports).
 
 ## Phone pushes
 

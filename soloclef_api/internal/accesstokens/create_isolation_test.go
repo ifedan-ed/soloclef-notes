@@ -33,8 +33,8 @@ func TestAKeyIsItsMakersAndIsShownOnce(t *testing.T) {
 	Routes{Pool: pool, Tokens: Store{Pool: pool}, Analytics: routeanalytics.Capture{Sink: discarded{}},
 		Errors: errorenvelope.Writer{ReportURL: "https://notes.example/contact"}, Logger: logger,
 		Now: func() time.Time { return now }}.Register(api)
-	// The body reader the tier wraps every route with, so the route reads
-	// the body as it does in the running tier.
+	// The body reader the API wraps every route with, so the route reads
+	// the body as it does in the running server.
 	handler := requestbody.Middleware{
 		Covers: requestbody.CoveringRoutes(http.MethodPost + " " + CreatePath),
 	}.Wrap(api.Adapter())

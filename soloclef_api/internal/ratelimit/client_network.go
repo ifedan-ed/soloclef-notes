@@ -33,3 +33,11 @@ func countedAs(client string) string {
 	}
 	return network.String()
 }
+
+// CountedClient is the client a request is counted against, as the limiter
+// counts it (ClientIP, then countedAs), from the request's headers and socket
+// peer: for a route that keeps budgets of its own beside the general limit
+// (internal/errorrelay). Empty when the request names no client.
+func CountedClient(header func(string) string, remoteAddress string) string {
+	return countedAs(clientFrom(header, remoteAddress))
+}

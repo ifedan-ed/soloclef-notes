@@ -1,12 +1,12 @@
-// Package smtp sends over SMTP (MAIL_TRANSPORT=smtp), which is the transport
-// Soloclef has been delivering through: smtp2go's SMTP endpoint on 587 with
+// Package smtp sends over SMTP (MAIL_TRANSPORT=smtp), the transport mail
+// goes out through: for example a provider's SMTP endpoint on 587 with
 // STARTTLS.
 //
-// app/mailer/smtp.py and app/mailer/smtp_connection.py are what this mirrors,
-// including the parts that look like caution for its own sake: the security
-// mode comes from one setting and nothing tries a second mode, a session idle
-// for a while is checked before it carries mail, and a session is replaced
-// after a hundred messages because providers cap them.
+// Some of it looks like caution for its own sake, and each part is there on
+// purpose: the security mode comes from one setting and nothing tries a
+// second mode, a session idle for a while is checked before it carries mail,
+// and a session is replaced after a hundred messages because providers cap
+// them.
 package smtp
 
 import (
@@ -38,9 +38,9 @@ type Settings struct {
 	// From is SMTP_FROM, for a message that carries no sender of its own.
 	From    string
 	Timeout time.Duration
-	// HelloName is the name sent in EHLO. smtplib uses socket.getfqdn(); this
-	// is settable because a container's idea of its own name is rarely the one
-	// a provider should see, and an empty one would be a bare EHLO.
+	// HelloName is the name sent in EHLO. It is a setting because a
+	// container's idea of its own name is rarely the one a provider should
+	// see, and an empty one would be a bare EHLO.
 	HelloName string
 }
 
@@ -48,8 +48,8 @@ var loopbackHosts = map[string]bool{
 	"localhost": true, "127.0.0.1": true, "::1": true, "[::1]": true,
 }
 
-// Validate refuses what SmtpMailer's constructor refuses, at start rather than
-// at the first send, and returns the warning it logs.
+// Validate refuses bad settings at start rather than at the first send, and
+// returns the warning the caller logs.
 func (s Settings) Validate() (warning string, err error) {
 	if s.Host == "" {
 		return "", errors.New("smtp: SMTP_HOST is required when SMTP_ENABLED is true")

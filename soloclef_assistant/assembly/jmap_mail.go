@@ -14,22 +14,21 @@ import (
 )
 
 // JMAP mailboxes' timing: a conversation with the server (finding the
-// session and one call) has the time an IMAP conversation has; one OAuth
-// request (metadata, a code or a refresh) has fifteen seconds; a TCP
-// connect, ten, as a connected app's. A conversation that moves a file (an
+// session and one call) has the time an IMAP conversation has; a TCP
+// connect, ten seconds, as a connected app's. A conversation that moves a file (an
 // attachment read or forwarded, a send that uploads files) has the time an
 // IMAP attachment has.
 const (
 	jmapConversation = mailConversation
 	jmapAttachment   = mailAttachment
-	jmapOAuthRequest = 15 * time.Second
 	jmapConnect      = connectedAppConnect
 )
 
 // NewJMAPMail is an account's JMAP mailboxes as every tier opens them: the
 // API's connect and send routes and the chat's mail tools, in the API and
-// in the worker, so that a token is refreshed one way everywhere. secret
-// is the deployment's secret key, which the credentials are sealed under.
+// in the worker, so that a refused password marks a mailbox one way
+// everywhere. secret is the deployment's secret key, which the app
+// passwords are sealed under.
 func NewJMAPMail(pool *pgxpool.Pool, secret string, logger *slog.Logger) (*jmapaccounts.Mail, error) {
 	seal, err := jmapaccounts.NewSeal(secret)
 	if err != nil {
@@ -40,8 +39,7 @@ func NewJMAPMail(pool *pgxpool.Pool, secret string, logger *slog.Logger) (*jmapa
 		return nil, err
 	}
 	mail := &jmapaccounts.Mail{
-		SignIn: jmapaccounts.SignIn{Rows: jmapaccounts.Store{Pool: pool}, Seal: seal,
-			OAuth: jmapaccounts.OAuth{Network: network, Timeout: jmapOAuthRequest}, Now: time.Now, Logger: logger},
+		SignIn: jmapaccounts.SignIn{Rows: jmapaccounts.Store{Pool: pool}, Seal: seal, Now: time.Now, Logger: logger},
 		Client: jmapmail.Client{Network: network, Timeout: jmapConversation, AttachmentTimeout: jmapAttachment},
 	}
 	return mail, mail.Check()

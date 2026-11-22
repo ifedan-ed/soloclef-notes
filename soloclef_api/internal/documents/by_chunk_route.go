@@ -12,8 +12,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // CitedChunks reads what the by-chunk route reads.
@@ -28,12 +28,10 @@ type CitedChunks interface {
 // ByChunkRoute serves GET /chunks/{chunk_id}/document: the document a
 // citation points into, with the cited chunk and a window of its neighbours.
 //
-// The Python tier's path was /documents/by-chunk/{chunk_id}, which Go's
-// ServeMux cannot hold beside /documents/{document_id}/chunks: the path
-// /documents/by-chunk/chunks matches both and neither is more specific, so
-// the process panicked at start-up and citations had no route here. The
-// chunk is what the request names, so it is the resource the path starts
-// from, and the two clients ask this path.
+// The path is not /documents/by-chunk/{chunk_id}, which Go's ServeMux cannot
+// hold beside /documents/{document_id}/chunks: /documents/by-chunk/chunks
+// would match both and neither is more specific. The chunk is what the
+// request names, so it is the resource the path starts from.
 type ByChunkRoute struct {
 	Chunks CitedChunks
 	Errors errorenvelope.Writer
@@ -43,8 +41,8 @@ type ByChunkRoute struct {
 // Register adds the operation.
 //
 // The path parameter is declared as a string because the refusal for an id
-// that is not a whole number has to be the Python tier's 422 envelope, word
-// for word, and a schema violation would be answered by Huma in its own
+// that is not a whole number is the API's own 422 envelope, which every
+// client reads, and a schema violation would be answered by Huma in its own
 // words instead. `chunk_window` is not declared at all, for the same reason,
 // and is read off the query string by hand.
 func (r ByChunkRoute) Register(api huma.API) {
@@ -76,9 +74,9 @@ func (r ByChunkRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	// The 422 first, before anything is read: FastAPI validates the whole
-	// signature before the route's first line runs, so a bad parameter is
-	// refused whoever asked and whatever the id names.
+	// The 422 first, before anything is read: every parameter is validated
+	// before the route does anything, so a bad parameter is refused whoever
+	// asked and whatever the id names.
 	requested := ctx.URL()
 	chunk, window, invalid := byChunkParameters(ctx.Param("chunk_id"), requested.Query())
 	if len(invalid) > 0 {
@@ -132,33 +130,32 @@ func (r ByChunkRoute) serve(ctx huma.Context) {
 		return
 	}
 
-	// The model is built inside the route's try, so a row it cannot be built
-	// from is the route's own 500 -- after every statement above has run.
+	// A row the answer cannot be built from is the route's own 500 (with
+	// CORS headers) -- after every statement above has run.
 	document, err := buildDocumentWithChunks(*record, passages, total, start)
 	if err != nil {
-		failed.caught("the document could not be rendered as the Python route renders it", err)
+		failed.caught("the document could not be rendered", err)
 		return
 	}
-	body, err := pythonjson.Marshal(document)
+	body, err := wirejson.Marshal(document)
 	if err != nil {
 		// Serialisation is after the route returned, where nothing catches.
 		failed.uncaught(answerUnrendered, err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
-// chunkAbsent is `f"Chunk with id {chunk_id} not found"`, which names the id
-// as Python holds it after coercion: `704.0` and ` 704 ` are both 704, and a
-// negative id keeps its sign.
+// chunkAbsent is "Chunk with id {chunk_id} not found", which names the id
+// as it was read: `704.0` and ` 704 ` are both 704, and a negative id keeps
+// its sign.
 func chunkAbsent(chunkID int64) string {
 	return chunkAbsentPrefix + strconv.FormatInt(chunkID, 10) + chunkAbsentSuffix
 }
 
-// byChunkParameters reads get_document_by_chunk_id's two parameters in its
-// signature's order -- the path's `chunk_id`, then the query's
-// `chunk_window: int = Query(5, ge=0)` -- and reports every failure at once,
-// as FastAPI does.
+// byChunkParameters reads the route's two parameters in order -- the path's
+// `chunk_id`, then the query's `chunk_window` (default 5, at least 0) -- and
+// reports every failure at once, so a client sees all of them in one 422.
 func byChunkParameters(chunkText string, query url.Values) (chunk, window number, failures []errorenvelope.Failure) {
 	failures = make([]errorenvelope.Failure, 0, 2)
 	chunk, _ = readNumber(chunkText, &failures, "path", "chunk_id")

@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Store reads and writes the account's log. Every method takes the owner, and
@@ -103,11 +103,11 @@ func (s Store) Delete(ctx context.Context, ownerID string, logID int64) (bool, e
 
 // storedMetadata is the column's value for a request's metadata: the object
 // as JSON, or SQL NULL for none. There is one way to say "no metadata".
-func storedMetadata(metadata *pythonjson.Object) ([]byte, error) {
+func storedMetadata(metadata *wirejson.Object) ([]byte, error) {
 	if metadata == nil {
 		return nil, nil
 	}
-	return pythonjson.MarshalColumn(metadata)
+	return wirejson.MarshalColumn(metadata)
 }
 
 func nullLevel(value *string) NullLoglevel {

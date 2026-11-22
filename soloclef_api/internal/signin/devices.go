@@ -39,7 +39,7 @@ const (
 // sessionRequired is the refusal of a caller that is not a session.
 const sessionRequired = "This needs a signed-in session, not an API key."
 
-// sessionIDShape is a family id as this tier writes them (newFamilyID): a
+// sessionIDShape is a family id as the API writes them (newFamilyID): a
 // UUID in its canonical text. Anything else names no sign-in and is the
 // 404, before Postgres is asked to cast it.
 var sessionIDShape = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // flashcardState is one person's progress through one generation of a deck.
@@ -45,8 +45,8 @@ func newFlashcardState(generation int64, cards int) flashcardState {
 	return flashcardState{generation: generation, marks: map[int]string{}, order: countingFrom0(cards)}
 }
 
-func (s flashcardState) render() *pythonjson.Object {
-	object := pythonjson.NewObject()
+func (s flashcardState) render() *wirejson.Object {
+	object := wirejson.NewObject()
 	object.Set("generation", s.generation)
 	object.Set("marks", byIndex(s.marks))
 	object.Set("order", numberList(s.order))
@@ -59,12 +59,12 @@ func (s flashcardState) render() *pythonjson.Object {
 // judged -- one that is not "good" or "again", or sits on a card the deck
 // does not have, is dropped and the rest of the state stands.
 func readFlashcardState(value any, generation int64, cards int) (flashcardState, bool) {
-	stored, isObject := value.(*pythonjson.Object)
+	stored, isObject := value.(*wirejson.Object)
 	if !isObject || !storedGeneration(stored, generation) {
 		return flashcardState{}, false
 	}
 	order, isList := indices(stored.GetOrNil("order"), cards)
-	rawMarks, hasMarks := stored.GetOrNil("marks").(*pythonjson.Object)
+	rawMarks, hasMarks := stored.GetOrNil("marks").(*wirejson.Object)
 	if !isList || !hasMarks || !permutation(order, cards) {
 		return flashcardState{}, false
 	}
@@ -85,7 +85,7 @@ func readFlashcardState(value any, generation int64, cards int) (flashcardState,
 // count. A value that is not a state, or an order longer than any deck may
 // be, implies no deck: zero.
 func deckSizeIn(value any) int {
-	stored, isObject := value.(*pythonjson.Object)
+	stored, isObject := value.(*wirejson.Object)
 	if !isObject {
 		return 0
 	}

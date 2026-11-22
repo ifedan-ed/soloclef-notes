@@ -67,13 +67,6 @@ export const MCPConnectForm: FC<ConnectFormProps> = ({ onSubmit, isSubmitting })
 
 	return (
 		<div className="flex flex-col gap-6 pb-6">
-			<Alert>
-				<Info />
-				<AlertDescription>
-					Connect a remote Model Context Protocol server. Its tools become available in your chats;
-					each server is its own connector.
-				</AlertDescription>
-			</Alert>
 			{!canAdd && (
 				<Alert className="border-amber-500/50 bg-amber-500/10">
 					<Info />

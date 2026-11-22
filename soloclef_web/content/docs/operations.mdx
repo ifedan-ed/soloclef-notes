@@ -211,6 +211,53 @@ dc up -d
 `dc create` makes the stack's volumes without starting anything, so the
 files go in before any service uses them.
 
+## Resource limits
+
+Every service has a memory and a CPU ceiling, set in `docker/.env.go`
+(`SOLOCLEF_GO_<SERVICE>_MEMORY` and `SOLOCLEF_GO_<SERVICE>_CPUS`). They are
+ceilings, not reservations: a service uses what it needs below them. A
+service that goes over its memory ceiling is stopped and restarted by
+Docker; one that wants more CPU than its ceiling runs slower. The values in
+`docker/.env.go.example` are generous and suit a host that runs other things
+too. On a small host, lower them; if the worker makes videos with more frame
+workers, raise its CPUs with them.
+
+Postgres does not size itself from its ceiling, so its memory settings
+(`SOLOCLEF_GO_POSTGRES_SHARED_BUFFERS`, `_WORK_MEM`, `_MAINTENANCE_WORK_MEM`,
+`_SHM_SIZE`, `_MAX_CONNECTIONS`) must add up to less than
+`SOLOCLEF_GO_POSTGRES_MEMORY`. `.env.go.example` shows the sum. A change to
+them takes effect when Postgres is recreated.
+
+To see what each service uses:
+
+```bash
+docker stats $(docker ps -q --filter label=com.docker.compose.project=soloclefgo)
+```
+
+## Database connections
+
+The API, the indexer and the worker reach Postgres through pgbouncer, in
+transaction pooling: a Postgres connection is lent to a client for one
+transaction and then returned, so every replica and service shares one small
+pool (`SOLOCLEF_GO_PGBOUNCER_POOL_SIZE`). The migration and anything run by
+hand with `dc exec postgres psql` connect to Postgres directly.
+
+Code that reaches the database through pgbouncer must not rely on a session
+outliving a transaction: no `LISTEN`, no session-level advisory lock
+(`pg_advisory_xact_lock` is fine), no plain `SET` (use `SET LOCAL`), and no
+temporary table used across transactions. Prepared statements are fine:
+pgbouncer tracks them (`SOLOCLEF_GO_PGBOUNCER_MAX_PREPARED_STATEMENTS`).
+
+To see the pool:
+
+```bash
+dc exec pgbouncer sh -c 'PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d pgbouncer -c "SHOW POOLS"'
+```
+
+`cl_waiting` above zero for long means clients are waiting for a
+connection: raise the pool size, keeping `SOLOCLEF_GO_PGBOUNCER_MAX_DB_CONNECTIONS`
+below Postgres's `max_connections`.
+
 ## Stopping and removing
 
 `dc down` stops the stack and keeps every volume. `dc down -v` deletes the

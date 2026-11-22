@@ -5,9 +5,8 @@ import "testing"
 // TestAnEmptyBodyIsFieldRequiredWhateverTheHeader pins the order Decode tests
 // the body and the media type in.
 //
-// Measured against the running Python app on 2026-11-11, driving
-// a route that takes a required body, with the caller stubbed so the body
-// error is reached instead of the 401:
+// For a route that takes a required body, with the caller stubbed so the
+// body error is reached instead of the 401:
 //
 //	Content-Type        body    answer
 //	application/json    ""      Field required
@@ -19,9 +18,9 @@ import "testing"
 //
 // So an ABSENT body is the model being absent whatever the header, and the
 // mapping complaint belongs only to a body that is present and is not an
-// object. Decode tested the media type first and so answered the mapping
-// complaint for an empty body with a non-JSON header -- on every route of this
-// tier that takes a required body. This test is here so that cannot come back.
+// object. Testing the media type first would answer the mapping complaint
+// for an empty body with a non-JSON header, on every route of the API that
+// takes a required body. This test is here so that cannot happen.
 func TestAnEmptyBodyIsFieldRequiredWhateverTheHeader(t *testing.T) {
 	for _, c := range []struct {
 		name        string
@@ -48,7 +47,7 @@ func TestAnEmptyBodyIsFieldRequiredWhateverTheHeader(t *testing.T) {
 				t.Fatalf("got no failure, want %q", c.want)
 			}
 			if got := failure.Message; got != c.want {
-				t.Errorf("message is %q, Python answers %q", got, c.want)
+				t.Errorf("message is %q, want %q", got, c.want)
 			}
 		})
 	}

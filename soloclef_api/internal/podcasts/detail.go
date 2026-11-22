@@ -4,11 +4,11 @@ import (
 	"context"
 	"log/slog"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
-// detail is a podcast as every route here but the delete answers it: the
-// PodcastDetail of app/podcasts/api/schemas.py, which the web app parses with
+// detail is a podcast as every route here but the delete answers it, which
+// the web app parses with
 // `podcastDetail` (contracts/types/podcast.types.ts). The field names and
 // their order are that contract.
 //
@@ -28,7 +28,7 @@ func detail(ctx context.Context, logger *slog.Logger, podcast *Stored) ([]byte, 
 			slog.Int64("podcast_id", podcast.ID))
 	}
 
-	body := pythonjson.NewObject()
+	body := wirejson.NewObject()
 	body.Set("id", podcast.ID)
 	body.Set("title", podcast.Title)
 	body.Set("status", podcast.Status)
@@ -44,14 +44,14 @@ func detail(ctx context.Context, logger *slog.Logger, podcast *Stored) ([]byte, 
 	}
 	// RFC 3339 in UTC with a "Z", which is what the web app has always been
 	// sent for this field.
-	body.Set("created_at", pythonjson.PydanticDateTime(podcast.CreatedAt))
+	body.Set("created_at", wirejson.DateTimeZ(podcast.CreatedAt))
 	body.Set("thread_id", numberOrNull(podcast.ThreadID))
 	body.Set("artifact_id", numberOrNull(podcast.ArtifactID))
-	return pythonjson.Marshal(body)
+	return wirejson.Marshal(body)
 }
 
 // orNull keeps a nil *Object from being stored as a non-nil interface.
-func orNull(object *pythonjson.Object) any {
+func orNull(object *wirejson.Object) any {
 	if object == nil {
 		return nil
 	}

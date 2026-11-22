@@ -20,6 +20,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/documents"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/drivetools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/imapmail"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailattachments"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailsignin"
@@ -28,6 +29,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/nextcloudtools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader/browserbase"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/drivegrant"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
@@ -64,6 +66,20 @@ const (
 	// ordinary speeds arrives well inside that. The chat reads one of at
 	// most fileread.MaxFileBytes (pagereader.Settings.MaxPDFBytes).
 	pageReaderPDFTimeout = 2 * time.Minute
+
+	// The browser reader (Browserbase): three pages for one approval, read
+	// one after another in one paid session; forty-five seconds a page,
+	// of which up to eight are spent waiting for a script-drawn page to
+	// stop drawing; two million characters of rendered HTML a page (the
+	// crawler's two megabytes); the crawler's sixty thousand characters back
+	// to the model. The session's own limit at Browserbase is five minutes,
+	// past the longest call (3 × 45 s), so a session this process failed to
+	// release is not billed for long.
+	browserPages     = 3
+	browserPageTime  = 45 * time.Second
+	browserSettle    = 8 * time.Second
+	browserSession   = 5 * time.Minute
+	browserHTMLChars = 2 << 20
 
 	// Connected apps (MCP). A server has thirty seconds to list its tools
 	// and a call sixty, the times the account's servers have always been
@@ -123,10 +139,9 @@ const ConnectedAppConnectTimeout = connectedAppConnect
 const ConnectedAppOAuthTimeout = connectedAppTokenRenewal
 
 // connectedAppSiteHosts is where a site-wide connected app may be reached
-// while the administrators have saved no list of their own. It is the list
-// the Python tier holds for the same case (mcp_security/allowlist.py), and
-// the two must stay the same: a server one tier connects to and the other
-// refuses is two answers to one question.
+// while the administrators have saved no list of their own. The chat and
+// the API's settings routes both read it (ConnectedAppSiteHosts), so a
+// server one accepts the other never refuses: one list, one answer.
 var connectedAppSiteHosts = []string{"mcp.exa.ai", "mcp.tavily.com", "mcp.browserbase.com"}
 
 // ConnectedAppSiteHosts is a copy of that list.
@@ -185,10 +200,30 @@ type ToolSettings struct {
 	// parserconfig), which an attachment or a Drive or Nextcloud file is
 	// read with, by the parser its connection chose.
 	Parsers fileread.Parsers
+	// Browser is how the browser reader (browse_page) is set up here:
+	// switched off, on the server's Browserbase account, or on each
+	// account's own (BrowserSettings).
+	Browser BrowserSettings
+	// Web is each web search provider's key mode, and the server's key for
+	// one in server mode (websearch.ModeKeys). Required for both
+	// providers: every tier that searches decides whose key alike.
+	Web map[websearch.Provider]websearch.ProviderSetting
+
 	// VisionModel is the deployment's vision model (CHAT_VISION_MODEL),
 	// which describes a picture for an account that chose none. Optional:
 	// with none, such an account's pictures are said not to be readable.
 	VisionModel string
+}
+
+// BrowserSettings is the deployment's Browserbase key mode. Off: no turn
+// is offered the browser and nothing else is read. Server: every page opens
+// on Server, the deployment's account. User: on the asking account's own,
+// and an account without one is not offered the browser. The mode decides
+// alone: a user-mode browser never opens a page on the server's account.
+type BrowserSettings struct {
+	Mode keymode.Mode
+	// Server is the deployment's account, set exactly in server mode.
+	Server browserbase.Account
 }
 
 // MicrosoftMailSettings is the deployment's Microsoft app registration.
@@ -241,7 +276,10 @@ type Tools struct {
 	// which asks every time.
 	Pages    *pagereader.Reader
 	PageTool tool.Tool
-	Web      websearch.Search
+	// Browser is the browser reader, offered per turn to an account it has
+	// a Browserbase account for; nil on a deployment with it switched off.
+	Browser *browserbase.Reader
+	Web     websearch.Search
 	// Connected is the accounts' connected apps.
 	Connected Connections
 	// Mail reads an account's connected mailboxes.
@@ -323,6 +361,42 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 		return Tools{}, nil, err
 	}
 	pageTool := pages.Tool()
+	// The account's Exa and Tavily keys, and its own Browserbase account,
+	// sealed by the API tier when they were connected and opened here for
+	// one use.
+	webKeys, err := sealedsecret.New(settings.SecretKey, sealedsecret.WebSearchKey)
+	if err != nil {
+		return Tools{}, nil, err
+	}
+	var browser *browserbase.Reader
+	var accounts browserbase.Accounts
+	switch settings.Browser.Mode {
+	case keymode.Off:
+	case keymode.Server:
+		accounts = browserbase.ServerAccount{Server: settings.Browser.Server}
+	case keymode.User:
+		if settings.Browser.Server != (browserbase.Account{}) {
+			return Tools{}, nil, errors.New("assembly: the browser is in user mode but was given the server's account")
+		}
+		accounts = websearch.StoredBrowserbase{Pool: deps.Pool, Seal: webKeys}
+	default:
+		return Tools{}, nil, errors.New("assembly: the browser's key mode must be server, user or off")
+	}
+	if accounts != nil {
+		browser, err = browserbase.New(browserbase.Settings{
+			APIURL: browserbase.APIURL, Accounts: accounts,
+			HTTP: deps.HTTP, MaxPages: browserPages, PageTimeout: browserPageTime, Settle: browserSettle,
+			SessionTimeout: browserSession, MaxHTMLChars: browserHTMLChars, MaxChars: pageReaderChars,
+			Allow: pagereader.PublicAddress, Resolve: pagereader.SystemResolve,
+		})
+		if err != nil {
+			return Tools{}, nil, err
+		}
+	}
+	webSearchKeys := websearch.ModeKeys{Settings: settings.Web, Stored: websearch.StoredKeys{Pool: deps.Pool, Seal: webKeys}}
+	if err := webSearchKeys.Check(); err != nil {
+		return Tools{}, nil, err
+	}
 
 	generations, err := mcptools.NewValkey(settings.ValkeyURL)
 	if err != nil {
@@ -347,7 +421,7 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 		ReservedNames: append([]string{
 			documents.ToolName, websearch.Exa.ToolName(), websearch.Tavily.ToolName(),
 			academic.PubMedTool, academic.ArxivTool, academic.PreprintTool,
-			pageTool.Name, MemoryToolName, KnowledgeBaseName, addsources.ToolName,
+			pageTool.Name, pagereader.BrowserToolName, MemoryToolName, KnowledgeBaseName, addsources.ToolName,
 		}, slices.Concat(mailtools.Names(), drivetools.Names(), nextcloudtools.Names(), settings.ReservedNames)...),
 		Limits: mcptools.Limits{
 			ToolsPerServer: connectedAppTools, Discovery: connectedAppDiscovery, Call: connectedAppCall,
@@ -395,7 +469,7 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 	if err := reader.Check(); err != nil {
 		return fail(err)
 	}
-	// The account's JMAP mailboxes (Stalwart), reached only at public
+	// The account's JMAP mailboxes, reached only at public
 	// addresses of the server a person named, and the send guard the one
 	// tool that writes (draft_email) stores its drafts with.
 	jmap, err := NewJMAPMail(deps.Pool, settings.SecretKey, deps.Logger)
@@ -416,16 +490,10 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 		return fail(err)
 	}
 
-	// The account's Exa and Tavily keys, sealed by the API tier when they
-	// were connected, opened here for a search.
-	webKeys, err := sealedsecret.New(settings.SecretKey, sealedsecret.WebSearchKey)
-	if err != nil {
-		return fail(err)
-	}
-
 	tools := Tools{
 		Documents: searcher, Academic: sources, Pages: pages, PageTool: pageTool,
-		Web:       websearch.Search{Keys: websearch.StoredKeys{Pool: deps.Pool, Seal: webKeys}, HTTP: deps.HTTP},
+		Browser:   browser,
+		Web:       websearch.Search{Keys: webSearchKeys, HTTP: deps.HTTP},
 		Connected: connectedApps{connected},
 		Mail:      mail,
 		Files:     files,
@@ -455,7 +523,7 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 		cloud := &nextcloudtools.Tools{
 			Rows: nextcloudtools.Store{Pool: deps.Pool}, Files: files, Credentials: credentials, Transport: transport,
 			Timing: nextcloud.Timing{Listing: nextcloudListing, Stall: nextcloudStall, MaxRetryWait: nextcloudMaxRetryWait},
-			Logger: deps.Logger,
+			Now:    time.Now, Logger: deps.Logger,
 		}
 		if err := cloud.Check(); err != nil {
 			transport.CloseIdleConnections()

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Connection is one row of search_source_connectors, with its config decoded.
@@ -35,40 +35,37 @@ func (c Connection) IsServer() bool {
 	return c.Type == serverTypeTag
 }
 
-// errRowRefused is SearchSourceConnectorRead.model_validate raising for a row
-// the database holds. Every read calls it, inside the route's `try`, so it is
-// the route's own 500.
+// errRowRefused is a row the database holds that the read refuses
+// (validated). Every read checks it, so it is the route's own 500.
 var errRowRefused = errors.New("searchconnectors: the read model refuses this row")
 
-// errNotAnObject is a truthy value that is not an object where the route
-// calls `.get` on it, or `in` on a number: an AttributeError or a TypeError,
-// caught by the same `except Exception`.
+// errNotAnObject is a set value that is not an object where the route reads
+// keys out of it. It is the route's own 500, as errRowRefused is.
 var errNotAnObject = errors.New("searchconnectors: a json value is not the object the route reads it as")
 
-// validated is SearchSourceConnectorRead.model_validate(connector), for the
-// three things it can refuse about a row:
+// validated checks the three things a read refuses about a row:
 //
-//   - `config: dict[str, Any]` -- the column is NOT NULL but holds any JSON,
-//     the scalar `null` included;
-//   - validate_connector_config, which for a mailbox connection requires
-//     `accounts` to be absent, null or a list whose every entry is an object
-//     with a truthy `_encrypted`;
-//   - validate_periodic_indexing, over the connection's own columns, which
-//     are vestigial for every type but MCP and are validated all the same.
+//   - the config must be an object -- the column is NOT NULL but holds any
+//     JSON, the scalar `null` included;
+//   - for a mailbox connection, `accounts` must be absent, null or a list
+//     whose every entry is an object with a set `_encrypted`, so no
+//     plaintext credential is ever shown;
+//   - periodic indexing, over the connection's own columns, which are
+//     vestigial for every type but MCP and are validated all the same.
 //
 // It returns the config, which from here on is known to be an object.
-func validated(connection Connection) (*pythonjson.Object, error) {
-	config, isObject := connection.Config.(*pythonjson.Object)
+func validated(connection Connection) (*wirejson.Object, error) {
+	config, isObject := connection.Config.(*wirejson.Object)
 	if !isObject {
 		return nil, errRowRefused
 	}
 	if connection.Type == mailboxType {
-		// assert_accounts_are_encrypted(config.get("accounts")).
+		// Every stored account must be sealed.
 		switch accounts := config.GetOrNil("accounts").(type) {
 		case nil:
 		case []any:
 			for _, entry := range accounts {
-				account, isAccount := entry.(*pythonjson.Object)
+				account, isAccount := entry.(*wirejson.Object)
 				if !isAccount || !truthy(account.GetOrNil("_encrypted")) {
 					return nil, errRowRefused
 				}
@@ -86,11 +83,11 @@ func validated(connection Connection) (*pythonjson.Object, error) {
 	return config, nil
 }
 
-// shownConfig is the first half of _readable: the row validated over its
-// whole stored config, and then only the public part of that config shown
-// (public_config.go). The order matters and is Python's: a row the read
-// model refuses is refused whatever a reader would have been shown of it.
-func shownConfig(connection Connection) (*pythonjson.Object, error) {
+// shownConfig is the row validated over its whole stored config, and then
+// only the public part of that config shown (public_config.go). The order
+// matters: a row the read refuses is refused whatever a reader would have
+// been shown of it.
+func shownConfig(connection Connection) (*wirejson.Object, error) {
 	config, err := validated(connection)
 	if err != nil {
 		return nil, err
@@ -101,7 +98,7 @@ func shownConfig(connection Connection) (*pythonjson.Object, error) {
 // renderConnection is one connection as the list, the read by id and the
 // switch all answer it. The indexing fields are the row's own columns: with
 // one owner there is one schedule, and nothing overrides it.
-func renderConnection(connection Connection, config *pythonjson.Object) ([]byte, error) {
+func renderConnection(connection Connection, config *wirejson.Object) ([]byte, error) {
 	written, err := writeMapping(config)
 	if err != nil {
 		return nil, err
@@ -112,7 +109,7 @@ func renderConnection(connection Connection, config *pythonjson.Object) ([]byte,
 		name  string
 		value any
 	}{
-		{"created_at", pythonjson.PydanticDateTime(connection.CreatedAt)},
+		{"created_at", wirejson.DateTimeZ(connection.CreatedAt)},
 		{"id", connection.ID},
 		{"name", connection.Name},
 		{"connector_type", connection.Type},
@@ -141,7 +138,7 @@ func momentOrNull(moment *time.Time) any {
 	if moment == nil {
 		return nil
 	}
-	return pythonjson.PydanticDateTime(*moment)
+	return wirejson.DateTimeZ(*moment)
 }
 
 func numberOrNull(number *int64) any {
@@ -151,12 +148,11 @@ func numberOrNull(number *int64) any {
 	return *number
 }
 
-// renderServer is that model as pydantic-core serialises it, which is the
-// one step that happens after the route has returned. The outermost keys of
-// `server_config` are the three field names, so writeMapping's rule for a
-// key holding a surrogate has nothing to apply to; everything below them is
-// `Any`.
-func renderServer(connection Connection, masked *pythonjson.Object) ([]byte, error) {
+// renderServer writes that answer, the one step that happens after the
+// route's own work is done. The outermost keys of `server_config` are the
+// three field names, so no outermost key can hold a surrogate; everything
+// below them is any JSON (asAnswered).
+func renderServer(connection Connection, masked *wirejson.Object) ([]byte, error) {
 	written, err := writeMapping(masked)
 	if err != nil {
 		return nil, err
@@ -172,8 +168,8 @@ func renderServer(connection Connection, masked *pythonjson.Object) ([]byte, err
 		{"server_config", written},
 		{"enabled", connection.Enabled},
 		{"user_id", connection.UserID},
-		{"created_at", pythonjson.PydanticDateTime(connection.CreatedAt)},
-		{"updated_at", pythonjson.PydanticDateTime(connection.UpdatedAt)},
+		{"created_at", wirejson.DateTimeZ(connection.CreatedAt)},
+		{"updated_at", wirejson.DateTimeZ(connection.UpdatedAt)},
 	} {
 		if text, rendered := field.value.([]byte); rendered {
 			body.raw(field.name, text)

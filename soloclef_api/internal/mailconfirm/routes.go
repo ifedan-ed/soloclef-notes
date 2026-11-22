@@ -12,9 +12,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
 )
 
@@ -89,7 +89,7 @@ func (r Routes) waiting(ctx huma.Context) {
 	// Drafts come and go by the minute; a cached list would offer one
 	// already sent.
 	c.response.Header().Set("Cache-Control", "no-store")
-	pythonjson.Send(c.response, http.StatusOK, rendered)
+	wirejson.Send(c.response, http.StatusOK, rendered)
 }
 
 type call struct {
@@ -133,7 +133,7 @@ func (r Routes) answer(c call, view maildrafts.View) {
 	}
 	// The go-ahead's token is in this body: nothing on the way may keep it.
 	c.response.Header().Set("Cache-Control", "no-store")
-	pythonjson.Send(c.response, http.StatusOK, rendered)
+	wirejson.Send(c.response, http.StatusOK, rendered)
 }
 
 // statusOf is the HTTP status of each of the guard's refusals.

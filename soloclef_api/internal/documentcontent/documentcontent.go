@@ -3,11 +3,9 @@
 //
 //	GET /api/v1/documents/{document_id}/editor-content
 //
-// # What it does better than the Python
+// # Guarantees
 //
-//   - **A read writes nothing.** The Python route converted an old editor
-//     format and stored the result, or stitched the chunks back together,
-//     inside a GET. Here a document's Markdown is a column it always has
+//   - **A read writes nothing.** A document's Markdown is a column it always has
 //     (`documents.content`, which the chunks are cut from), and the person's
 //     own edited text (`source_markdown`) wins when there is one.
 //   - **One statement**, which names the owner and counts the chunks.

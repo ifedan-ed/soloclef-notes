@@ -36,7 +36,7 @@ func unverifiedIssuer(token string) (string, bool) {
 	}
 	// _load reads the signature segment as well, and a token it cannot read
 	// there is a token it cannot read at all.
-	if _, err := decodePythonBase64URL(segments[2]); err != nil {
+	if _, err := decodeLenientBase64URL(segments[2]); err != nil {
 		return "", false
 	}
 
@@ -53,7 +53,7 @@ func unverifiedIssuer(token string) (string, bool) {
 
 // decodeSegment reads one base64url segment as a JSON object.
 func decodeSegment(segment string) (map[string]json.RawMessage, bool) {
-	decoded, err := decodePythonBase64URL(segment)
+	decoded, err := decodeLenientBase64URL(segment)
 	if err != nil {
 		return nil, false
 	}

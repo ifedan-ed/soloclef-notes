@@ -36,9 +36,7 @@ test.describe("Automations", () => {
 		await page.getByRole("tab", { name: "Form" }).click();
 		await expectNoOverflow(page, "new automation");
 		// Nothing gates creation on a model: a run uses the account's chat
-		// model, and the form says which that is. (The Python tier wanted an
-		// image and a vision model chosen first, which this stack never had,
-		// so there the button stayed disabled.)
+		// model, and the form says which that is.
 		await expect(page.getByRole("combobox", { name: "Runs on" })).toContainText("Your chat model");
 		const create = page.getByRole("button", { name: "Create automation" }).first();
 		await expect(create).toBeEnabled();

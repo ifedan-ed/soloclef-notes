@@ -28,11 +28,10 @@ const (
 // wraps what it returns in the code that stage stands for, so the code comes
 // from where the job failed.
 //
-// The Python worker matched words in the exception's text instead ("render"
-// anywhere meant render_failed, "verif" verification_failed), which put a
-// model's unreadable reply about rendering under render_failed and needed a
-// special case to undo. The code is a fact about the stage, not about the
-// wording of whatever went wrong in it.
+// Matching words in the error's text instead ("render" anywhere meaning
+// render_failed) would put a model's unreadable reply about rendering under
+// render_failed. The code is a fact about the stage, not about the wording
+// of whatever went wrong in it.
 type failure struct {
 	code string
 	err  error

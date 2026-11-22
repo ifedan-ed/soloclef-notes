@@ -12,8 +12,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/pythonjson"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
 // Lister reads an account's links.
@@ -66,18 +66,18 @@ func (r ListRoute) serve(ctx huma.Context) {
 	}
 	// The clock is read once, so every link in one answer is judged against
 	// the same instant.
-	body, err := pythonjson.Marshal(BuildList(links, strings.TrimRight(r.FrontendURL, "/"), time.Now().UTC()))
+	body, err := wirejson.Marshal(BuildList(links, strings.TrimRight(r.FrontendURL, "/"), time.Now().UTC()))
 	if err != nil {
 		failed("could not render the public link list", err)
 		return
 	}
-	pythonjson.Send(response, http.StatusOK, body)
+	wirejson.Send(response, http.StatusOK, body)
 }
 
 // noCaller is the reason logged when a route runs with nobody signed in.
 const noCaller = "the route ran without an authenticated caller"
 
-// serverError logs what went wrong and answers the tier's sanitised 500. The
+// serverError logs what went wrong and answers the API's sanitised 500. The
 // cause is for the log only. The CORS headers are left on the answer, so the
 // web app can read the envelope and show its request id.
 func serverError(

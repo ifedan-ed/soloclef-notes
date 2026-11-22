@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/pythonjson"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/orderedjson"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/restclient"
 )
 
@@ -33,18 +33,18 @@ func recording(t *testing.T, reply string) (*restclient.Client, *capture) {
 			seen.path = request.URL.Path
 			seen.query = request.URL.RawQuery
 			seen.accept = request.Header.Get("Accept")
-			seen.clientTag = request.Header.Get("X-SurfSense-Client")
+			seen.clientTag = request.Header.Get("X-Soloclef-Client")
 			seen.contentType = request.Header.Get("Content-Type")
 			seen.body = string(raw)
 			_, _ = writer.Write([]byte(reply))
 		}))
 	t.Cleanup(backend.Close)
-	return restclient.New(backend.URL+"/api/v1", time.Second, "ss_pat_test"), seen
+	return restclient.New(backend.URL+"/api/v1", time.Second, "sc_pat_test"), seen
 }
 
-// The header name keeps that exact spelling. A rebrand's find-and-replace once
-// turned it into one with a space in it, which is not a legal header name, and
-// every request the client made was refused before it left the process.
+// The header name keeps that exact spelling: the API reads it, and a name with
+// a space in it is not a legal header name, so every request would be refused
+// before it left the process.
 func TestEveryRequestCarriesTheClientHeader(t *testing.T) {
 	client, seen := recording(t, `{}`)
 	if _, err := client.Do(context.Background(),
@@ -52,7 +52,7 @@ func TestEveryRequestCarriesTheClientHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	if seen.clientTag != "mcp" {
-		t.Errorf("X-SurfSense-Client is %q, want \"mcp\"", seen.clientTag)
+		t.Errorf("X-Soloclef-Client is %q, want \"mcp\"", seen.clientTag)
 	}
 	if seen.accept != "application/json" {
 		t.Errorf("Accept is %q", seen.accept)
@@ -62,9 +62,8 @@ func TestEveryRequestCarriesTheClientHeader(t *testing.T) {
 	}
 }
 
-// Written order, not sorted order: httpx sends the parameters as the call wrote
-// them, and a request that arrives in another order is another request in a log
-// and in a replayed capture.
+// Written order, not sorted order: a request that arrives in another order is
+// another request in a log and in a replayed capture.
 func TestQueryParametersKeepTheOrderTheCallWroteThem(t *testing.T) {
 	client, seen := recording(t, `{}`)
 	_, err := client.Do(context.Background(), restclient.Call{
@@ -112,10 +111,10 @@ func TestAJSONBodyKeepsItsMemberOrder(t *testing.T) {
 	_, err := client.Do(context.Background(), restclient.Call{
 		Method: "POST",
 		Path:   "/documents/search-semantic",
-		JSONBody: pythonjson.NewObject(
-			pythonjson.Field("query", pythonjson.Str("x")),
-			pythonjson.Field("top_k", pythonjson.Num(5)),
-			pythonjson.Field("document_types", pythonjson.Nothing()),
+		JSONBody: orderedjson.NewObject(
+			orderedjson.Field("query", orderedjson.Str("x")),
+			orderedjson.Field("top_k", orderedjson.Num(5)),
+			orderedjson.Field("document_types", orderedjson.Nothing()),
 		),
 	})
 	if err != nil {
@@ -173,9 +172,8 @@ func TestAnAcceptOverrideReachesTheBackend(t *testing.T) {
 	if seen.accept != "text/markdown" {
 		t.Errorf("Accept is %q", seen.accept)
 	}
-	// A reply that is not JSON comes back as the text it is, which is how the
-	// Python client's body parsing behaves.
-	if reply.Kind != pythonjson.String || reply.String != "---\ntitle: x\n---\n" {
+	// A reply that is not JSON comes back as the text it is.
+	if reply.Kind != orderedjson.String || reply.String != "---\ntitle: x\n---\n" {
 		t.Errorf("reply is %+v, want the markdown as text", reply)
 	}
 }
@@ -187,7 +185,7 @@ func TestAnEmptyReplyIsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reply.Kind != pythonjson.Null {
+	if reply.Kind != orderedjson.Null {
 		t.Errorf("reply is %+v, want nothing", reply)
 	}
 }

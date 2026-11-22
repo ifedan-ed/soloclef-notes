@@ -27,7 +27,7 @@ func (c Changes) Mentions() bool {
 	return c.Name.Present || c.Prompt.Present || c.Mode.Present
 }
 
-// ReadChanges validates the body as PromptUpdate (app/schemas/prompts.py).
+// ReadChanges validates an update's body.
 //
 // The fields are read in declaration order (name, prompt, mode), because that
 // is the order their failures are reported in whatever order the request

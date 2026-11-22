@@ -14,7 +14,7 @@ import (
 // Store is this slice's statements over the pool.
 //
 // Every read is on the pool and only the restore's writes are in a
-// transaction, which is the shape every write of this tier has
+// transaction, which is the shape every write of the API has
 // (internal/documentdeletion).
 //
 // Every method that reads a document, a chunk or a folder takes the account

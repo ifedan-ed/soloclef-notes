@@ -18,7 +18,7 @@ import { expect, nbPath, openNotebook, showPanel, test, waitForChatReady } from 
  * citations, follow-ups, save to note.
  *
  * Answers come from the real backend's /api/v1/new_chat stream with the E2E
- * fake chat model (tests/e2e/fakes/chat_llm.py): "E2E_ANSWER" gets a fixed
+ * fake chat model (docker/e2e-web-go/model-stub/stub.py): "E2E_ANSWER" gets a fixed
  * answer and "E2E_CITE:<chunk id>" gets one citing that chunk. Suggested
  * questions, follow-ups and source guides come from the fake quick-tasks model.
  * "E2E_KB_SCOPE" runs the real knowledge-base subagent and search, and the fake
@@ -43,7 +43,7 @@ async function setScopeCookie(
 	).json()) as { id: string };
 	await page.context().addCookies([
 		{
-			name: "surfsense_retrieval_scope_v2",
+			name: "soloclef_retrieval_scope",
 			value: encodeURIComponent(`${me.id}:${scope}`),
 			url: `${baseURL}/dashboard`,
 		},

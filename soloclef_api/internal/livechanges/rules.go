@@ -28,6 +28,7 @@ var Rules = []Rule{
 	{Prefix: "/api/v1/prompts"},
 	{Prefix: "/api/v1/feedback"},
 	{Prefix: "/api/v1/client-errors"},
+	{Prefix: "/api/v1/errors"},
 	{Prefix: "/api/v1/logs"},
 	{Prefix: "/api/v1/model-connections"},
 	{Prefix: "/api/v1/models"},
@@ -44,8 +45,6 @@ var Rules = []Rule{
 	{Prefix: "/api/v1/notebooks/{notebook_id}/research/search"},
 	{Prefix: "/api/v1/connectors/{connector_id}/nextcloud/import/preview"},
 	{Prefix: "/api/v1/connectors/email-imap/test"},
-	{Prefix: "/api/v1/connectors/email-imap/accounts/{account_id}/test"},
-	{Prefix: "/api/v1/connectors/jmap/accounts/{account_id}/test"},
 	{Prefix: "/api/v1/connectors/mcp/test"},
 	{Prefix: "/api/v1/connectors/mcp/oauth/discover"},
 	{Prefix: "/api/v1/connectors/mcp/{connector_id}/oauth/start"},
@@ -117,6 +116,8 @@ var Rules = []Rule{
 	{Prefix: "/api/v1/automations/{automation_id}", Changes: []Template{{Kind: lc.Automations, IDFrom: "automation_id"}}},
 
 	// Connections. Removing one, or asking it to sync, reaches its documents.
+	// A saved mailbox's test lands here too: it records its result on the
+	// mailbox, which the Connectors page shows.
 	{Prefix: "/api/v1/connectors", Changes: []Template{{Kind: lc.Connectors}}},
 	{Prefix: "/api/v1/connectors/{connector_id}", Changes: []Template{
 		{Kind: lc.Connectors, IDFrom: "connector_id"}, {Kind: lc.Documents}}},

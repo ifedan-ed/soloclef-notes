@@ -14,7 +14,7 @@ export const agentToolsAtom = atomWithQuery((_get) => ({
 
 // One list per browser: the tools are the account's, and an account has one
 // chat, so there is nothing further to key the choice by.
-const STORAGE_KEY = "surfsense-disabled-tools";
+const STORAGE_KEY = "soloclef-disabled-tools";
 
 function loadDisabledTools(): string[] {
 	if (typeof window === "undefined") return [];

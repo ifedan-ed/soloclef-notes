@@ -111,12 +111,12 @@ func TestSendNamesNoBlobWhoseFileWasNotVouchedFor(t *testing.T) {
 		{Status: 200, Body: json.RawMessage(`{"accountId":"A","blobId":"G1","type":"application/pdf","size":5}`)},
 	}}
 	client := Client{Network: server, Timeout: time.Second, AttachmentTimeout: time.Second}
-	session, err := client.Session(context.Background(), "https://mail.example.test", Credential{AccessToken: "t"})
+	session, err := client.Session(context.Background(), "https://mail.example.test", Credential{Username: "u", Password: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	files := &opened{closeErr: changed}
-	_, err = client.Send(context.Background(), session, Credential{AccessToken: "t"}, Outgoing{
+	_, err = client.Send(context.Background(), session, Credential{Username: "u", Password: "t"}, Outgoing{
 		IdentityID: "i1", From: Address{Email: "ada@example.test"}, To: []Address{{Email: "ben@example.test"}}, Subject: "s", Body: "b",
 		Attachments: []OutgoingAttachment{{Name: "a.pdf", Type: "application/pdf", Size: 5, Open: files.file([]byte("%PDF!"))}},
 	})
@@ -129,7 +129,7 @@ func TestSendNamesNoBlobWhoseFileWasNotVouchedFor(t *testing.T) {
 	session.MaxSizeUpload = 4
 	server.replies = []exchangeFixture{{Status: 200, Body: json.RawMessage(`{"methodResponses":[["Mailbox/get",{"list":[{"id":"d","name":"Drafts","role":"drafts"}]},"m"],["Identity/get",{"list":[{"id":"i1","email":"ada@example.test"}]},"i"]]}`)}}
 	files = &opened{}
-	_, err = client.Send(context.Background(), session, Credential{AccessToken: "t"}, Outgoing{
+	_, err = client.Send(context.Background(), session, Credential{Username: "u", Password: "t"}, Outgoing{
 		IdentityID: "i1", From: Address{Email: "ada@example.test"}, To: []Address{{Email: "ben@example.test"}}, Subject: "s", Body: "b",
 		Attachments: []OutgoingAttachment{{Name: "a.pdf", Type: "application/pdf", Size: 5, Open: files.file([]byte("%PDF!"))}},
 	})

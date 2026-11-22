@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-var live = Table{Default: "surfsense"}
+var live = Table{Default: "notes"}
 
 // The queues are built from the default queue's name, so the names here are
 // the names the deployment's worker consumes.
 func TestTheQueueNamesAreTheDeployedOnes(t *testing.T) {
-	want := []string{"surfsense", "surfsense.heavy"}
+	want := []string{"notes", "notes.heavy"}
 	if got := live.Queues(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Queues = %q", got)
 	}
@@ -20,12 +20,12 @@ func TestTheQueueNamesAreTheDeployedOnes(t *testing.T) {
 // a file upload; routing a fast task to the heavy queue puts it behind one.
 func TestEveryRoutedTaskGoesWhereItBelongs(t *testing.T) {
 	cases := map[string]string{
-		"podcast.draft_transcript":           "surfsense.heavy",
-		"deliverables.execute_queued":        "surfsense.heavy",
-		"notebook_autoname":                  "surfsense",
-		"delete_folder_documents_background": "surfsense",
-		"erase_account":                      "surfsense",
-		"":                                   "surfsense",
+		"podcast.draft_transcript":           "notes.heavy",
+		"deliverables.execute_queued":        "notes.heavy",
+		"notebook_autoname":                  "notes",
+		"delete_folder_documents_background": "notes",
+		"erase_account":                      "notes",
+		"":                                   "notes",
 	}
 	for task, want := range cases {
 		if got := live.QueueFor(task); got != want {

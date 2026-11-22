@@ -1,8 +1,7 @@
 -- +goose Up
 
--- The baseline: the whole schema of the Go version of Soloclef, written fresh
--- for an empty database. There is no data migration behind it and no earlier
--- revision; the Python version's database stays where it is, as an archive.
+-- The baseline: the whole schema of Soloclef, written fresh for an empty
+-- database. There is no data migration behind it and no earlier revision.
 --
 -- The rules every table here follows:
 --
