@@ -104,11 +104,11 @@ func TestARangeListsEachOccurrenceInTheReadersZone(t *testing.T) {
 func TestEveryChangeAsksAndNothingIsWrittenUnapproved(t *testing.T) {
 	f, tools := calendarWorld(t)
 	for _, made := range tools.ForTurn(ada) {
-		changing := slices.Contains(ChangingNames(), made.Name)
+		changing := slices.Contains(AlwaysAskNames(), made.Name)
 		switch {
 		case changing && (made.Approval != tool.AlwaysAsk || made.MustAsk == nil || !made.MustAsk(nil) || made.Parallel):
 			t.Errorf("%s changes something and does not always ask", made.Name)
-		case !changing && (made.Approval == tool.Auto || made.MustAsk != nil) && made.Name != CreateTool && made.Name != TrashTool:
+		case !changing && (made.Approval == tool.Auto || made.MustAsk != nil):
 			t.Errorf("%s reads and is declared %v", made.Name, made.Approval)
 		}
 		if changing {

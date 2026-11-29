@@ -25,8 +25,10 @@ func device(t *testing.T, pool *pgxpool.Pool, userID, platform string, appVersio
 		VALUES ($1::uuid, md5(random()::text), now() + interval '30 days', $2, $3::uuid)`, userID, revoked, family)
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
-		INSERT INTO push_devices (user_id, token, kind, platform, app_version, update_notified_version, session_family_id)
-		VALUES ($1::uuid, 'ExponentPushToken[' || md5(random()::text) || ']', 'expo', $2, $3, $4, $5::uuid)
+		INSERT INTO push_devices (user_id, token, kind, apns_environment, platform, app_version, update_notified_version, session_family_id)
+		VALUES ($1::uuid, md5(random()::text) || md5(random()::text),
+		        CASE WHEN $2 = 'ios' THEN 'apns' ELSE 'fcm' END, CASE WHEN $2 = 'ios' THEN 'production' END,
+		        $2, $3, $4, $5::uuid)
 		RETURNING id`, userID, platform, appVersion, told, family).Scan(&id); err != nil {
 		t.Fatal(err)
 	}

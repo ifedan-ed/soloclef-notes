@@ -376,11 +376,9 @@ func (s Specialist) runPython(ctx context.Context, bench Bench, code string) (sa
 	if err := bench.WriteFile(ctx, script, []byte(code)); err != nil {
 		return sandbox.Result{}, err
 	}
-	// The trap removes the script however the run ends. The image's
-	// environment script puts the chosen Python and its libraries on the
-	// path.
-	return bench.Run(ctx, "script="+quoted(script)+`; trap 'rm -f -- "$script"' EXIT; cd -- /workspace && `+
-		`. /opt/code-interpreter/code-interpreter-env.sh python "${PYTHON_VERSION:-3.12}" >/dev/null 2>&1 && python3 "$script"`)
+	// The trap removes the script however the run ends. The image has one
+	// Python, with the document libraries, on the sandbox's PATH.
+	return bench.Run(ctx, "script="+quoted(script)+`; trap 'rm -f -- "$script"' EXIT; cd -- /workspace && python3 "$script"`)
 }
 
 // shownOutput is a command's result as the model reads it.

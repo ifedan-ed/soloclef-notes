@@ -36,9 +36,9 @@ var snapshots embed.FS
 // A Build is one installed phone build and the contract it was compiled
 // against.
 type Build struct {
-	// Dir is the snapshot's directory name, its id ("ios-1.1.0-build4").
+	// Dir is the snapshot's directory name, its id ("ios-1.2.0-build5-fd7be7fc9").
 	Dir string `json:"-"`
-	// Name is how a person names it: "iPhone 1.1.0 (App Store build 4)".
+	// Name is how a person names it: "iPhone 1.2.0 (App Store build 5)".
 	Name       string `json:"build"`
 	Platform   string `json:"platform"`
 	AppVersion string `json:"app_version"`

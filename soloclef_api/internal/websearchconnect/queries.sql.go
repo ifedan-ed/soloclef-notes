@@ -10,12 +10,50 @@ import (
 	"time"
 )
 
+const choose = `-- name: Choose :one
+UPDATE web_search_connections
+SET uses = $1
+WHERE user_id = $2::uuid AND provider = $3
+RETURNING provider, key_mask, project_id, uses, updated_at
+`
+
+type ChooseParams struct {
+	Uses     string
+	UserID   string
+	Provider string
+}
+
+type ChooseRow struct {
+	Provider  string
+	KeyMask   string
+	ProjectID *string
+	Uses      string
+	UpdatedAt time.Time
+}
+
+// Sets which key the account uses for a provider it has a key of its own
+// for. No row is "no key of its own": there is nothing to choose between.
+// The key's date is left as it is: the key did not change.
+func (q *Queries) Choose(ctx context.Context, arg ChooseParams) (ChooseRow, error) {
+	row := q.db.QueryRow(ctx, choose, arg.Uses, arg.UserID, arg.Provider)
+	var i ChooseRow
+	err := row.Scan(
+		&i.Provider,
+		&i.KeyMask,
+		&i.ProjectID,
+		&i.Uses,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const connect = `-- name: Connect :one
-INSERT INTO web_search_connections (user_id, provider, api_key, key_mask, project_id)
-VALUES ($1::uuid, $2, $3, $4, $5)
+INSERT INTO web_search_connections (user_id, provider, api_key, key_mask, project_id, uses)
+VALUES ($1::uuid, $2, $3, $4, $5, 'own')
 ON CONFLICT (user_id, provider) DO UPDATE
-SET api_key = EXCLUDED.api_key, key_mask = EXCLUDED.key_mask, project_id = EXCLUDED.project_id, updated_at = now()
-RETURNING provider, key_mask, project_id, updated_at
+SET api_key = EXCLUDED.api_key, key_mask = EXCLUDED.key_mask, project_id = EXCLUDED.project_id,
+    uses = 'own', updated_at = now()
+RETURNING provider, key_mask, project_id, uses, updated_at
 `
 
 type ConnectParams struct {
@@ -30,11 +68,13 @@ type ConnectRow struct {
 	Provider  string
 	KeyMask   string
 	ProjectID *string
+	Uses      string
 	UpdatedAt time.Time
 }
 
-// Connects a provider, or replaces its key: one key per provider per
-// account, and the newest one checked is the one kept.
+// Adds the account's own key for a provider, or replaces it: one key per
+// provider per account, the newest one checked is the one kept, and adding
+// a key chooses it.
 func (q *Queries) Connect(ctx context.Context, arg ConnectParams) (ConnectRow, error) {
 	row := q.db.QueryRow(ctx, connect,
 		arg.UserID,
@@ -48,6 +88,7 @@ func (q *Queries) Connect(ctx context.Context, arg ConnectParams) (ConnectRow, e
 		&i.Provider,
 		&i.KeyMask,
 		&i.ProjectID,
+		&i.Uses,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -55,7 +96,7 @@ func (q *Queries) Connect(ctx context.Context, arg ConnectParams) (ConnectRow, e
 
 const connectionsOfOwner = `-- name: ConnectionsOfOwner :many
 
-SELECT provider, key_mask, project_id, updated_at
+SELECT provider, key_mask, project_id, uses, updated_at
 FROM web_search_connections
 WHERE user_id = $1::uuid
 ORDER BY provider
@@ -65,17 +106,19 @@ type ConnectionsOfOwnerRow struct {
 	Provider  string
 	KeyMask   string
 	ProjectID *string
+	Uses      string
 	UpdatedAt time.Time
 }
 
-// An account's own Exa and Tavily keys and Browserbase account
-// (web_search_connections). Every
-// statement names the owner, so another account's connection is the same
-// "not connected" as one never made. The sealed key is written here and
-// read by the chat's tools (soloclef_assistant/websearch); no statement of
-// this package selects it.
-// The providers the account has connected, with the mask the screen shows
-// (and a Browserbase account's project, which is an id, not a secret).
+// An account's own Exa and Tavily keys and Browserbase account, and its
+// choice of its own or the server's (web_search_connections). Every
+// statement names the owner, so another account's key is the same "no key
+// of its own" as one never added. The sealed key is written here and read
+// by the chat's tools (soloclef_assistant/websearch); no statement of this
+// package selects it.
+// The providers the account has a key of its own for, with the mask the
+// screen shows (and a Browserbase account's project, which is an id, not a
+// secret) and which key it chose.
 func (q *Queries) ConnectionsOfOwner(ctx context.Context, userID string) ([]ConnectionsOfOwnerRow, error) {
 	rows, err := q.db.Query(ctx, connectionsOfOwner, userID)
 	if err != nil {
@@ -89,6 +132,7 @@ func (q *Queries) ConnectionsOfOwner(ctx context.Context, userID string) ([]Conn
 			&i.Provider,
 			&i.KeyMask,
 			&i.ProjectID,
+			&i.Uses,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -111,8 +155,8 @@ type DisconnectParams struct {
 	Provider string
 }
 
-// Removes the account's key for a provider. The count is the answer: 0 is
-// "not connected".
+// Removes the account's own key for a provider, and its choice with it.
+// The count is the answer: 0 is "no key of its own".
 func (q *Queries) Disconnect(ctx context.Context, arg DisconnectParams) (int64, error) {
 	result, err := q.db.Exec(ctx, disconnect, arg.UserID, arg.Provider)
 	if err != nil {

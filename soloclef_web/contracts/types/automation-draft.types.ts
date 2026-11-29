@@ -32,5 +32,12 @@ export const automationDraft = z.object({
 	/** The folders the draft's (or its automation's) event trigger waits on, by name. */
 	folders: z.array(z.object({ id: z.number(), title: z.string() })),
 	created_at: z.string(),
+	/**
+	 * Names the request as stored. The card's edits are kept on the draft,
+	 * each saved over the version it showed, so the chat's revision starts
+	 * from them. Optional: a server without it keeps no edits, and the card
+	 * then sends them with Create only.
+	 */
+	version: z.string().optional(),
 });
 export type AutomationDraft = z.infer<typeof automationDraft>;

@@ -32,6 +32,14 @@ import {
 	useAccountSettings,
 	useUpdateAccountSettings,
 } from "@/features/account-settings/hooks/use-account-settings";
+import {
+	type KeyAccess,
+	type KeyTool,
+	scopeIsComplete,
+	scopeSummary,
+	scopeToSend,
+} from "@/features/api-key-scopes/lib/scopes";
+import { KeyScopeFields } from "@/features/api-key-scopes/ui/key-scope-fields";
 import { usePats } from "@/hooks/use-pats";
 import { copyToClipboard as copyToClipboardUtil } from "@/lib/utils";
 
@@ -66,6 +74,8 @@ export function ApiKeyContent() {
 	const [createOpen, setCreateOpen] = useState(false);
 	const [label, setLabel] = useState("");
 	const [expiresInDays, setExpiresInDays] = useState("");
+	const [access, setAccess] = useState<KeyAccess>("read");
+	const [chosenTools, setChosenTools] = useState<Set<KeyTool>>(new Set());
 	const [copiedToken, setCopiedToken] = useState(false);
 	const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null);
 
@@ -86,11 +96,14 @@ export function ApiKeyContent() {
 		await createToken({
 			label: trimmedLabel,
 			expires_in_days: expiresInDays ? Number(expiresInDays) : null,
+			...scopeToSend(access, chosenTools),
 		});
 		setLabel("");
 		setExpiresInDays("");
+		setAccess("read");
+		setChosenTools(new Set());
 		setCreateOpen(false);
-	}, [accessOff, createToken, expiresInDays, label, updateSettings]);
+	}, [access, accessOff, chosenTools, createToken, expiresInDays, label, updateSettings]);
 
 	const turnOnAccess = useCallback(async () => {
 		try {
@@ -201,6 +214,9 @@ export function ApiKeyContent() {
 											<p className="truncate font-mono text-xs text-muted-foreground">
 												{token.prefix}...
 											</p>
+											<p className="text-xs text-muted-foreground" data-testid="key-scope">
+												{scopeSummary(token.access, token.tools)}
+											</p>
 											<p className="text-xs text-muted-foreground">
 												Expires: {expiresAt ? expiresAt.toLocaleDateString() : "Never"} · Last used:{" "}
 												{token.last_used_at
@@ -258,6 +274,12 @@ export function ApiKeyContent() {
 								placeholder="Never expires"
 							/>
 						</div>
+						<KeyScopeFields
+							access={access}
+							onAccessChange={setAccess}
+							chosen={chosenTools}
+							onChosenChange={setChosenTools}
+						/>
 					</div>
 					<DialogFooter>
 						<Button
@@ -274,7 +296,12 @@ export function ApiKeyContent() {
 							size="sm"
 							onClick={handleCreate}
 							className="relative text-sm h-9 min-w-[128px]"
-							disabled={isMutating || updateSettings.isPending || !label.trim()}
+							disabled={
+								isMutating ||
+								updateSettings.isPending ||
+								!label.trim() ||
+								!scopeIsComplete(access, chosenTools)
+							}
 						>
 							<span className={isMutating ? "opacity-0" : ""}>
 								{accessOff ? "Turn on and create" : "Create API key"}

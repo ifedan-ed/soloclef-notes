@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/academic"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/addsources"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/answerpdf"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/automationdrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailattachments"
@@ -108,6 +109,9 @@ type Settings struct {
 	// FiguresResvg and FiguresFontDir are what an infographic's PNG is
 	// drawn with: resvg and figures-go's fonts (deliverables.Settings).
 	FiguresResvg, FiguresFontDir string
+	// AnswerPDFTypst and AnswerPDFFontDir are what an answer's PDF is
+	// typeset with: Typst and its fonts (answerpdf.NewTypesetter).
+	AnswerPDFTypst, AnswerPDFFontDir string
 	// SandboxEnabled says reports, slides, spreadsheets and interactive
 	// pages are built, in the sandbox Sandbox describes. Off, a person who
 	// asks for one is told it is not available here.
@@ -128,12 +132,13 @@ type Settings struct {
 	// app password is sent to. Optional: without it no chat is offered the
 	// Nextcloud tools.
 	NextcloudURL string
-	// Browser is the deployment's Browserbase key mode, for the browser
-	// reader (browse_page). Off, no chat is offered it.
+	// Browser is the browser reader (browse_page) as the chat offers it,
+	// with the deployment's own Browserbase account if it has one.
 	Browser assembly.BrowserSettings
-	// Web is Exa's and Tavily's key mode and, in server mode, the server's
-	// key: whose key each chat's web search uses.
-	Web map[websearch.Provider]websearch.ProviderSetting
+	// WebServerKeys is the deployment's own Exa and Tavily keys, each
+	// optional: each chat's web search uses the key its account chose, one
+	// of these or its own.
+	WebServerKeys map[websearch.Provider]string
 	// SendsMail says this deployment sends mail (SMTP_ENABLED), the value
 	// the automations routes are given: an automation the chat drafts may
 	// email its result only where saving one that does is accepted.
@@ -213,7 +218,7 @@ type Deps struct {
 	// its sources with (add_sources): the research box's import, built over
 	// the page reader and the scholarly sources this chat builds, so the two
 	// fetch, pace and guard in one way. browser is the browser reader, or
-	// nil where Browserbase is switched off. It is a constructor and not a
+	// nil where it is not offered. It is a constructor and not a
 	// value because those are made here (assembly.NewTools).
 	Sources func(pages *pagereader.Reader, browser *browserbase.Reader, papers *academic.Sources) (addsources.Adder, error)
 }
@@ -371,9 +376,9 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		NCBITool: settings.NCBITool, NCBIEmail: settings.NCBIEmail, NCBIAPIKey: settings.NCBIAPIKey,
 		ValkeyURL: settings.ValkeyURL, Brand: settings.Brand,
 		SecretKey: settings.SecretKey, MicrosoftMail: settings.MicrosoftMail, GoogleDrive: settings.GoogleDrive,
-		NextcloudURL: settings.NextcloudURL,
-		Browser:      settings.Browser,
-		Web:          settings.Web,
+		NextcloudURL:  settings.NextcloudURL,
+		Browser:       settings.Browser,
+		WebServerKeys: settings.WebServerKeys,
 		// What a file a tool fetches is read with: the parsers uploads are
 		// read with, and the vision model a picture is described by for an
 		// account that chose none.
@@ -471,10 +476,20 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 		closeTools()
 		return nil, nil, err
 	}
+	// An answer's PDF is typeset in this process (answerpdf/render.go
+	// says why that is safe); the check that Typst runs and has its fonts
+	// stops the API here, at start, if either is wrong.
+	typesetter, err := answerpdf.NewTypesetter(ctx, settings.AnswerPDFTypst, settings.AnswerPDFFontDir)
+	if err != nil {
+		coordinator.Close()
+		closeTools()
+		return nil, nil, err
+	}
 	// What this function opened, closed together.
 	closeAll := func() {
 		coordinator.Close()
 		closeTools()
+		typesetter.Close()
 	}
 	registry, err := turns.New(turns.Config{
 		Store: coordinator, Lifetime: leaseLifetime, Heartbeat: leaseHeartbeat,
@@ -538,7 +553,7 @@ func NewService(ctx context.Context, settings Settings, deps Deps) (*Service, fu
 			return forgetSandbox(ctx, threadID)
 		},
 		Tools:    pickerTools(assembly),
-		Print:    answerPrinter(specialist.Workshop),
+		Print:    typesetter.Render,
 		Events:   deps.Events,
 		StopWait: threadStopWait,
 		Logger:   deps.Logger,

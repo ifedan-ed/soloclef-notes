@@ -24,27 +24,18 @@ import (
 // AnswerPDFPath is one answer of a thread as a PDF (soloclef_assistant/answerpdf).
 const AnswerPDFPath = "/api/v1/threads/{thread_id}/messages/{message_id}/pdf"
 
-// Print typesets an answer of the caller's thread. It runs in the thread's
-// own sandbox, so it is handed in by the chat, which holds the sandbox
-// client. It answers ErrPrintUnavailable or ErrPrintBusy when no sandbox
-// can be had.
-type Print func(ctx context.Context, userID string, threadID int64, doc answerpdf.Document) ([]byte, error)
+// Print typesets an answer (answerpdf.Typesetter.Render), handed in by the
+// chat, which makes the typesetter at start.
+type Print func(ctx context.Context, doc answerpdf.Document) ([]byte, error)
 
-// Why an answer could not be printed, in words for the person.
-var (
-	// ErrPrintUnavailable is a deployment with no sandbox service.
-	ErrPrintUnavailable = errors.New("PDF export is not available on this server.")
-	// ErrPrintBusy is an account whose sandboxes are all in use.
-	ErrPrintBusy = errors.New("All of your code sandboxes are in use. Try again in a few minutes.")
-)
-
-// printLimit bounds one export, sandbox included. It is held under the
-// phone app's 30 seconds for a read's answer to begin (READ_ANSWER_MS in
-// soloclef_mobile/src/lib/api/client.ts), so a stuck render is answered with
-// a sentence the app can show rather than dropped as a lost connection. A
-// typical answer takes a few seconds; the first export of a thread a few
-// more while its sandbox starts.
-const printLimit = 25 * time.Second
+// printLimit bounds one export, a wait for a free typesetting slot
+// included. It is held under the phone app's 30 seconds for a read's
+// answer to begin (READ_ANSWER_MS in soloclef_mobile/src/lib/api/client.ts),
+// so a stuck render is answered with a sentence the app can show rather
+// than dropped as a lost connection. A typical answer takes a tenth of a
+// second; a table of thousands of rows a few seconds. A variable only so
+// the test of a slow render need not wait for it.
+var printLimit = 25 * time.Second
 
 const (
 	answerAbsent = "Answer not found"
@@ -59,8 +50,9 @@ const (
 var errAnswerAbsent = &refusal{status: http.StatusNotFound, message: answerAbsent}
 
 // answerPDF answers the PDF of one answer of the caller's thread: its
-// question as the title, the day it was written, the answer, and the
-// sources its citations point at.
+// question as the title, the day it was written, the answer with the
+// figures and tables its cards drew, and the sources its citations point
+// at.
 //
 // An answer of another account's thread is "Thread not found", as on every
 // thread route; an id in the caller's thread that is not an answer (a
@@ -86,7 +78,9 @@ func (r Routes) answerPDF(ctx huma.Context) {
 		answer.refuse(err, "could not read the answer")
 		return
 	}
-	numbered := answerpdf.Number(texts(found.Answer))
+	// The answer's texts and what its cards drew, in order; a figure is
+	// drawn again here, from its call's arguments (answerpdf.ReadAnswer).
+	numbered := answerpdf.Number(answerpdf.ReadAnswer(found.Answer))
 	passages, err := s.Store.CitedPassages(ctx.Context(), caller.UserID, answerpdf.ChunkIDs(numbered.Citations))
 	if err != nil {
 		answer.fail("could not name the answer's sources", err)
@@ -96,20 +90,14 @@ func (r Routes) answerPDF(ctx huma.Context) {
 	doc := answerpdf.Document{
 		Question: question,
 		Date:     found.CreatedAt.In(zone),
-		Answer:   numbered.Text,
+		Parts:    numbered.Parts,
 		Sources:  answerpdf.Sources(numbered.Citations, passages),
 	}
 
 	printing, cancel := context.WithTimeout(ctx.Context(), printLimit)
 	defer cancel()
-	pdf, err := s.Print(printing, caller.UserID, thread.ID, doc)
+	pdf, err := s.Print(printing, doc)
 	switch {
-	case errors.Is(err, ErrPrintUnavailable), errors.Is(err, ErrPrintBusy):
-		if errors.Is(err, ErrPrintBusy) {
-			answer.response.Header().Set("Retry-After", "60")
-		}
-		answer.errors.Write(answer.response, http.StatusServiceUnavailable, err.Error(), answer.requestID)
-		return
 	case err != nil && ctx.Context().Err() != nil:
 		// The caller went away; nobody is left to answer.
 		return
@@ -162,8 +150,9 @@ func readTimeZone(query map[string][]string) (*time.Location, *errorenvelope.Fai
 		Message: "time_zone must be an IANA time zone, such as Africa/Lagos"}
 }
 
-// texts are the text parts of a message's saved content, in order. Content
-// that is not a list of parts (a row written by something else) has none.
+// texts are the text parts of a message's saved content, in order: the
+// question's words. Content that is not a list of parts (a row written by
+// something else) has none.
 func texts(content []byte) []string {
 	var parts []struct {
 		Type string `json:"type"`

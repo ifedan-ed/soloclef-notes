@@ -1,9 +1,7 @@
-// Package delivery is the worker's side of push notifications: the jobs
-// that send an inbox row's push to the owner's phones and read Expo's
-// receipts afterwards.
+// Package delivery is the worker's side of push notifications: the job
+// that sends an inbox row's push to the owner's phones.
 //
 //	notifications.deliver_push          push a batch of inbox rows
-//	notifications.check_push_receipts   forget phones whose receipts say gone
 //
 // # When a push is sent
 //
@@ -25,13 +23,14 @@
 // # Sending
 //
 // Each phone is pushed by the sender its token's kind names
-// (push_devices.kind): an APNs token straight through Apple
-// (soloclef_notify/apns), an Expo token through Expo's service
-// (soloclef_notify/expo; Android phones, and an iPhone that has not
-// registered again since APNs came). An APNs token of the other environment
-// than the worker's (a development build signed in to the live server) is
-// left alone, not sent to be refused; with no Apple key set, APNs tokens are
-// not pushed at all and each delivery says so in the log.
+// (push_devices.kind), straight to its platform's own service: an APNs token
+// through Apple (soloclef_notify/apns), an FCM token through Google
+// (soloclef_notify/fcm). No third party relays a push. An APNs token of the
+// other environment than the worker's (a development build signed in to the
+// live server) is left alone, not sent to be refused. With no Apple key set
+// APNs tokens are not pushed, and with no Firebase service account set FCM
+// tokens are not: the phones stay registered, and each delivery says in the
+// log how many were left out.
 //
 // Messages go a hundred at a time per sender, a row's phones never split
 // across two requests of one sender. A failure that may pass (a rate limit,
@@ -39,11 +38,9 @@
 // republishes the job for exactly the rows and phones it did not reach, with
 // a growing countdown, up to Timing.Attempts in all: the retry waits in the
 // queue, never in a request, and a phone that took the push is not pushed it
-// again. A token the service says is gone (Expo's DeviceNotRegistered,
-// Apple's 410 or BadDeviceToken) is deleted at once. Expo's accepted tickets
-// are kept, and a receipts check is scheduled, once per ReceiptDelay however
-// many pushes go out, to find the phones that turned out to be gone; Apple
-// answers each push at once, so there is nothing to check later.
+// again. A token the service says is gone (Google's UNREGISTERED or a token
+// it calls invalid, Apple's 410 or BadDeviceToken) is deleted at once. Both
+// services answer each push at once, so there is nothing to check later.
 package delivery
 
 import (
@@ -66,13 +63,6 @@ type Presence interface {
 	Active(ctx context.Context, userIDs []string, now time.Time) (map[string]bool, error)
 }
 
-// Fence lets one thing happen once in a span: the receipts check is
-// scheduled by the first delivery of a span and not by every one. Take
-// reports whether this caller won the key.
-type Fence interface {
-	Take(ctx context.Context, key string, hold time.Duration) (bool, error)
-}
-
 // Publisher puts a message on the queue (produce.Producer).
 type Publisher interface {
 	Send(ctx context.Context, message produce.Message) (string, error)
@@ -85,22 +75,15 @@ type Timing struct {
 	Attempts int
 	// Backoff is the first retry's wait; each later one doubles it.
 	Backoff time.Duration
-	// ReceiptDelay is how long after sending the receipts are asked for.
-	ReceiptDelay time.Duration
-}
-
-// ExpoSender is Expo's sender: it sends, and reads the receipts of what it
-// sent.
-type ExpoSender interface {
-	pushsend.Sender
-	pushsend.ReceiptReader
 }
 
 // Sending is what the jobs push with.
 type Sending struct {
-	// Expo pushes the phones registered with an Expo token and reads Expo's
-	// receipts.
-	Expo ExpoSender
+	// FCM pushes the Android phones registered with an FCM token, or is nil
+	// when the deployment has no Firebase service account
+	// (SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE): those phones are then not
+	// pushed, and each delivery logs how many were left out.
+	FCM pushsend.Sender
 	// APNs pushes the iPhones registered with an APNs token, or is nil when
 	// the deployment has no Apple key (SOLOCLEF_WORKER_APNS_*): those phones
 	// are then not pushed, and each delivery logs how many were left out.
@@ -115,12 +98,11 @@ type Sending struct {
 	Origin string
 }
 
-// Jobs runs the three tasks.
+// Jobs runs the delivery task.
 type Jobs struct {
 	Database  DBTX
 	Sending   Sending
 	Presence  Presence
-	Fence     Fence
 	Publisher Publisher
 	Timing    Timing
 	Log       *slog.Logger
@@ -131,7 +113,7 @@ type Jobs struct {
 // Check reports what is missing. Called once at start-up.
 func (j *Jobs) Check() error {
 	switch {
-	case j.Database == nil || j.Sending.Expo == nil || j.Presence == nil || j.Fence == nil || j.Publisher == nil || j.Log == nil:
+	case j.Database == nil || j.Presence == nil || j.Publisher == nil || j.Log == nil:
 		return errors.New("delivery: a dependency is missing")
 	case (j.Sending.APNs == nil) != (j.Sending.APNsEnvironment == ""):
 		return errors.New("delivery: APNs and its environment are set together or not at all")
@@ -139,7 +121,7 @@ func (j *Jobs) Check() error {
 		return fmt.Errorf("delivery: the APNs environment is %q; it is %q or %q", j.Sending.APNsEnvironment, apns.Production, apns.Sandbox)
 	case j.Sending.Origin == "":
 		return errors.New("delivery: the server's origin is not set")
-	case j.Timing.Attempts < 1 || j.Timing.Backoff <= 0 || j.Timing.ReceiptDelay <= 0:
+	case j.Timing.Attempts < 1 || j.Timing.Backoff <= 0:
 		return errors.New("delivery: the timing is incomplete")
 	}
 	return nil

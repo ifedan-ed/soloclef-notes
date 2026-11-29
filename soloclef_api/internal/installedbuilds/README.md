@@ -18,7 +18,7 @@ build and the commit its update was published from (or will be, while
 | --- | --- |
 | `build.json` | Which build, which platform and version, the commit the update was published from (`source_commit`), the branch the next update comes from, whether it is published, the update's ids once it is (`update_ids`, what phones running it report), and the sha256 of its `openapi.json` |
 | `openapi.json` | The app's own `soloclef_mobile/openapi.json` at that commit, byte for byte: the document the build's client was typed from. Its sha256 must equal the app's `src/lib/api/openapi.sha256` |
-| `calls.json` | Every route the build's source calls, with the query values it sends where the source pins them (the Inbox's `category=status|announcements`), and where it calls each |
+| `calls.json` | Every route the build's source calls, with the query values it sends where the source pins them (the Inbox's `category=status`), and where it calls each |
 | `resolutions.json` | The paths the source mentions that the extractor cannot read as calls (a stream, a download, a page opened in the browser), resolved by hand with the reason. A resolution matches its file and text, so the next update's snapshot reuses it where lines moved |
 | `exceptions.json` | Optional: the documented statuses the server answers this bundle with instead of the one it needs, on purpose (below) |
 
@@ -49,9 +49,9 @@ And here:
 A failure names the build that breaks, the request, and what it would read:
 
 ```
-GET /api/v1/notifications/unread-counts-batch (inbox): status: is missing; the build requires it
--- breaks iPhone 1.1.0 (App Store build 4), running the update from a7cd77fe1
-(snapshots/ios-1.1.0-build4-a7cd77fe1)
+GET /api/v1/folders (library): [0].created_by_id: is missing; the build requires it
+-- breaks iPhone 1.2.0 (App Store build 5), the update not yet published from fd7be7fc9
+(snapshots/ios-1.2.0-build5-fd7be7fc9)
 ```
 
 ## Running the contract test

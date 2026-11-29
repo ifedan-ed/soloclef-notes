@@ -743,13 +743,18 @@ services:
       SOLOCLEF_WORKER_VIDEO_MAX_RENDERS: ${SOLOCLEF_WORKER_VIDEO_MAX_RENDERS?}
       SOLOCLEF_WORKER_VIDEO_NARRATION_VOICE: ${SOLOCLEF_WORKER_VIDEO_NARRATION_VOICE?}
       SOLOCLEF_WORKER_VIDEO_NARRATION_INSTRUCTIONS: ${SOLOCLEF_WORKER_VIDEO_NARRATION_INSTRUCTIONS?}
-      # Phone pushes (internal/pushdelivery): the switch, the address phones
-      # are set to (the API's own public address, which a push names), and
-      # Expo's access token, which is optional on purpose: absent or empty
-      # means Expo's enhanced push security is off.
+      # Phone pushes (internal/pushdelivery): the switch, and the address
+      # phones are set to (the API's own public address, which a push names).
       SOLOCLEF_WORKER_PUSH_ENABLED: ${SOLOCLEF_WORKER_PUSH_ENABLED:?}
       SOLOCLEF_WORKER_PUBLIC_URL: ${SOLOCLEF_API_PUBLIC_URL:?}
-      SOLOCLEF_WORKER_EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN-}
+      # Android phones are pushed straight through Google's FCM
+      # (soloclef_notify/fcm) with the Firebase service account's JSON key,
+      # the fcm_service_account secret below, at
+      # /run/secrets/fcm_service_account. Empty is a worker with no Firebase
+      # account, whose Android phones are not pushed (it says so at start).
+      # The line must be in the settings file, empty or not, so a line left
+      # out is a mistake Compose names rather than Android quietly off.
+      SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE: ${SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE?}
       # iPhones are pushed straight through Apple (soloclef_notify/apns). The
       # five are set together or all left empty, which the worker checks:
       # empty is a worker with no Apple key, whose iPhones on Apple tokens
@@ -792,6 +797,10 @@ services:
       SOLOCLEF_WORKER_AUTOMATIONS_NCBI_TOOL: ${SOLOCLEF_API_NCBI_TOOL:?}
       # Optional, as it is to the API: present-but-empty is allowed.
       SOLOCLEF_WORKER_AUTOMATIONS_NCBI_EMAIL: ${SOLOCLEF_API_NCBI_EMAIL?}
+      # The NCBI key, the API's own file, optional as it is to the API: with
+      # it PubMed answers at 10 requests a second instead of 3. Mounted in
+      # the worker as in the API.
+      SOLOCLEF_WORKER_AUTOMATIONS_NCBI_API_KEY_FILE: ${SOLOCLEF_API_NCBI_API_KEY_FILE?}
       SOLOCLEF_WORKER_AUTOMATIONS_BRAND: ${SOLOCLEF_API_BRAND_NAME:?}
       SOLOCLEF_WORKER_AUTOMATIONS_MAX_STEPS: ${SOLOCLEF_API_CHAT_MAX_STEPS:?}
       # What a run reads its owner's connected mailboxes with and makes
@@ -813,13 +822,11 @@ services:
       # Nextcloud files on with the chat's own tools: optional
       # (present-but-empty allowed), and empty offers a run no such tools.
       SOLOCLEF_WORKER_AUTOMATIONS_NEXTCLOUD_BASE_URL: ${SOLOCLEF_API_NEXTCLOUD_BASE_URL?}
-      # Whose key a run's Exa and Tavily searches use: the API's own
-      # setting, so both tiers decide alike (the API's section says what
-      # each mode reads). In server mode the key's secret is mounted in the
-      # worker as in the API.
-      SOLOCLEF_WORKER_AUTOMATIONS_EXA_KEY_MODE: ${SOLOCLEF_API_EXA_KEY_MODE:?}
+      # The deployment's own Exa and Tavily keys, the API's own files, each
+      # optional: a run's searches use the key its owner chose, the
+      # server's or their own, by the API's rule. A key's secret is mounted
+      # in the worker as in the API.
       SOLOCLEF_WORKER_AUTOMATIONS_EXA_API_KEY_FILE: ${SOLOCLEF_API_EXA_API_KEY_FILE?}
-      SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_KEY_MODE: ${SOLOCLEF_API_TAVILY_KEY_MODE:?}
       SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_API_KEY_FILE: ${SOLOCLEF_API_TAVILY_API_KEY_FILE?}
       # The vision model (a fetched file's pictures) and a new podcast's
       # voices, each optional.
@@ -878,6 +885,10 @@ services:
       # names it. Compose cannot mount a secret on a condition, so it is
       # mounted always; a deployment without APNs points it at /dev/null.
       - apns_key
+      # The Firebase service account's key, read once at start when
+      # SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE names it; mounted always,
+      # /dev/null on a deployment without Android pushes, as apns_key.
+      - fcm_service_account
     volumes:
       - podcast_work:/var/lib/soloclef-worker/podcasts
       # The sandbox service's key, read only when an automation's sandbox is
@@ -1066,17 +1077,20 @@ services:
       # Optional to the API, so present-but-empty is allowed here: NCBI
       # answers without an address, at its lower rate.
       SOLOCLEF_API_NCBI_EMAIL: ${SOLOCLEF_API_NCBI_EMAIL?}
+      # Optional too: an NCBI API key as a file, mounted as a secret the way
+      # the Exa key is (below: ncbi_api_key, in the API and the worker),
+      # raises PubMed's rate from 3 to 10 requests a second.
+      SOLOCLEF_API_NCBI_API_KEY_FILE: ${SOLOCLEF_API_NCBI_API_KEY_FILE?}
       SOLOCLEF_API_CHAT_MAX_STEPS: ${SOLOCLEF_API_CHAT_MAX_STEPS:?}
       SOLOCLEF_API_CHAT_MAX_TURN_SECONDS: ${SOLOCLEF_API_CHAT_MAX_TURN_SECONDS:?}
-      # Whose key the outside services are used with, one required mode
-      # each: `server`, the deployment's own key for every account (nobody
-      # can see or change it), or `user`, each account's own key from its
-      # Connectors page. Browserbase (the browser for pages drawn by
-      # JavaScript) may also be `off`. In server mode the key file is
-      # required (and Browserbase's project); in the other modes they must
-      # be empty, so here they need only be present. A key is a file: a
-      # deployment in server mode adds the secret in a Compose override of
-      # its own, as single sign-on's (below), for example
+      # The deployment's own keys for the built-in services, each optional
+      # (present-but-empty allowed): Exa and Tavily (web search) and
+      # Browserbase (the browser for pages drawn by JavaScript, with its
+      # project id; key and project are set together or not at all). Every
+      # person can also add their own key in Connectors and chooses which
+      # one is used; empty here, everyone uses their own. A key is a file: a
+      # deployment that has one adds the secret in a Compose override of its
+      # own, as single sign-on's (below), for example
       #
       #   services:
       #     api:    {secrets: [exa_api_key]}
@@ -1087,11 +1101,8 @@ services:
       # and sets SOLOCLEF_API_EXA_API_KEY_FILE to /run/secrets/exa_api_key
       # (tavily_api_key and browserbase_api_key the same way; Browserbase is
       # the API's only, so it needs no worker mount).
-      SOLOCLEF_API_EXA_KEY_MODE: ${SOLOCLEF_API_EXA_KEY_MODE:?}
       SOLOCLEF_API_EXA_API_KEY_FILE: ${SOLOCLEF_API_EXA_API_KEY_FILE?}
-      SOLOCLEF_API_TAVILY_KEY_MODE: ${SOLOCLEF_API_TAVILY_KEY_MODE:?}
       SOLOCLEF_API_TAVILY_API_KEY_FILE: ${SOLOCLEF_API_TAVILY_API_KEY_FILE?}
-      SOLOCLEF_API_BROWSERBASE_KEY_MODE: ${SOLOCLEF_API_BROWSERBASE_KEY_MODE:?}
       SOLOCLEF_API_BROWSERBASE_API_KEY_FILE: ${SOLOCLEF_API_BROWSERBASE_API_KEY_FILE?}
       SOLOCLEF_API_BROWSERBASE_PROJECT_ID: ${SOLOCLEF_API_BROWSERBASE_PROJECT_ID?}
 
@@ -1105,6 +1116,10 @@ services:
       # than in the env file because the image decides where they are.
       SOLOCLEF_API_FIGURES_RESVG: /usr/local/bin/resvg
       SOLOCLEF_API_FIGURES_FONT_DIR: /usr/local/share/figures/fonts
+      # What an answer's "Download as PDF" is typeset with: the image's own
+      # Typst and the answer's fonts (soloclef_api/Dockerfile).
+      SOLOCLEF_API_ANSWER_PDF_TYPST: /usr/local/bin/typst
+      SOLOCLEF_API_ANSWER_PDF_FONT_DIR: /usr/local/share/answerpdf/fonts
       # The sandbox reports, slides, spreadsheets and pages are built in:
       # this stack's sandbox service (the sandboxd service, below). The
       # switch is required and is exactly true or false, and it is also what
@@ -1368,13 +1383,11 @@ services:
       # requires all of them and has no defaults.
       SOLOCLEF_SANDBOXD_STACK: ${COMPOSE_PROJECT_NAME}
       SOLOCLEF_SANDBOXD_IMAGE: *sandbox-image
-      # Facts of the sandbox image (docker/sandbox). PATH puts first the
-      # Python that carries the document libraries (the Dockerfile pins
-      # 3.12 for them; the image's own entrypoint, which a sandbox does not
-      # run, would have chosen it at start), then Node 22 for the docx
-      # library the Word skill may use, then the image's own. Commands run as the image's
-      # unprivileged user, uid 1000 ("ubuntu"), never as root.
-      SOLOCLEF_SANDBOXD_PATH: /opt/python/versions/cpython-3.12-linux-x86_64-gnu/bin:/opt/node/v22.2.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # Facts of the sandbox image (docker/sandbox). Its one Python, with
+      # the document libraries, is on the ordinary PATH. Commands
+      # run as the image's unprivileged user, uid 1000 ("sandbox"), never
+      # as root.
+      SOLOCLEF_SANDBOXD_PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       SOLOCLEF_SANDBOXD_USER: "1000:1000"
       SOLOCLEF_SANDBOXD_LISTEN: ":8080"
       SOLOCLEF_SANDBOXD_DOCKER_SOCKET: /var/run/docker.sock
@@ -1547,6 +1560,13 @@ secrets:
   # (10003): mode 0444, in a directory only the operator can enter.
   apns_key:
     file: ${SOLOCLEF_GO_APNS_KEY_SOURCE:?}
+  # The Firebase service account's JSON key (Firebase console, Project
+  # settings, Service accounts), read only by the worker, for pushing Android
+  # phones through FCM. Its own setting for the same reasons as apns_key:
+  # /dev/null without one, and mode 0444 in a directory only the operator
+  # can enter.
+  fcm_service_account:
+    file: ${SOLOCLEF_GO_FCM_SERVICE_ACCOUNT_SOURCE:?}
 
 # One volume a store, each this project's own (soloclefgo_postgres_data and
 # so on). `docker compose -p soloclefgo ... down` keeps them; `down -v`

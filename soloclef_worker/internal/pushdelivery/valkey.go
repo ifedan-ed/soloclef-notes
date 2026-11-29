@@ -35,16 +35,6 @@ func (p Presence) Active(ctx context.Context, userIDs []string, now time.Time) (
 	return looking, nil
 }
 
-// Fence is delivery.Fence: SET NX with an expiry.
-type Fence struct {
-	Redis redis.UniversalClient
-}
-
-// Take is delivery.Fence.
-func (f Fence) Take(ctx context.Context, key string, hold time.Duration) (bool, error) {
-	return f.Redis.SetNX(ctx, key, "1", hold).Result()
-}
-
 // Broker is produce.Broker over the worker's Redis client.
 type Broker struct {
 	Redis redis.UniversalClient

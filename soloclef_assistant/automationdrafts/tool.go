@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +54,12 @@ type Checker interface {
 
 // Drafts keeps drafts and reads what a draft may name (Store).
 type Drafts interface {
-	Save(ctx context.Context, userID string, request []byte, replaces string) (string, error)
+	// Save keeps a draft; with a revision, it supersedes that draft only
+	// if it still holds the revision's version (ErrRevisionStale).
+	Save(ctx context.Context, userID string, request []byte, revision Revision) (Saved, error)
+	// Current is a waiting draft as stored, the person's card edits
+	// included, and its version (ErrNotWaiting when there is none).
+	Current(ctx context.Context, userID, draftID string) ([]byte, string, error)
 	Notebooks(ctx context.Context, userID string) ([]Choice, error)
 	Folders(ctx context.Context, userID string) ([]Choice, error)
 }
@@ -124,36 +130,50 @@ var draftIDs = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // draft makes one draft: the result for the model, or the problems that
 // kept it from being shown, or an error that is not the draft's fault.
 func (t *Tools) draft(ctx context.Context, userID string, raw json.RawMessage) (string, []string, error) {
-	// The account's notebooks and folders are read only when the draft
-	// names one, which most do not.
-	var choices here
 	var peek struct {
 		OnlyNotebook *string `json:"answer_only_from_notebook"`
 		SaveTo       *string `json:"save_results_to_notebook"`
 		Folder       *string `json:"when_document_arrives_in_folder"`
+		Replaces     string  `json:"replaces_draft_id"`
+		Version      string  `json:"draft_version"`
 	}
 	_ = json.Unmarshal(raw, &peek)
-	if peek.OnlyNotebook != nil || peek.SaveTo != nil {
-		notebooks, err := t.Drafts.Notebooks(ctx, userID)
-		if err != nil {
-			return "", nil, t.failure(ctx, "the notebooks could not be read", err)
-		}
-		choices.notebooks, choices.cut = notebooks, choices.cut || len(notebooks) == maxChoices
-	}
-	if peek.Folder != nil {
-		folders, err := t.Drafts.Folders(ctx, userID)
-		if err != nil {
-			return "", nil, t.failure(ctx, "the folders could not be read", err)
-		}
-		choices.folders, choices.cut = folders, choices.cut || len(folders) == maxChoices
-	}
-	request, args, problems := build(raw, choices)
-	if len(problems) > 0 {
-		return "", problems, nil
-	}
-	replaces := strings.TrimSpace(args.Replaces)
+	replaces := strings.TrimSpace(peek.Replaces)
 	if replaces != "" && !draftIDs.MatchString(replaces) {
 		return "", []string{"replaces_draft_id must be the draft_id a draft of this conversation was given; leave it out for a new draft"}, nil
+	}
+	// The account's notebooks and folders are read only when the draft
+	// names one, which most do not, or to show a revised draft's by name.
+	revising := replaces != ""
+	choices, err := t.choices(ctx, userID, revising || peek.OnlyNotebook != nil || peek.SaveTo != nil, revising || peek.Folder != nil)
+	if err != nil {
+		return "", nil, err
+	}
+	var request []byte
+	var revision Revision
+	if revising {
+		// A revision starts from the draft as it is stored now, the
+		// person's edits on its card included (revise.go).
+		current, version, err := t.Drafts.Current(ctx, userID, replaces)
+		switch {
+		case errors.Is(err, ErrNotWaiting):
+			return "", []string{"replaces_draft_id is not a draft that is still waiting (it was created, discarded or replaced already); make a new draft without it"}, nil
+		case err != nil:
+			return "", nil, t.failure(ctx, "the draft to change could not be read", err)
+		}
+		if strings.TrimSpace(peek.Version) != version {
+			return "", nil, t.outdatedDraft(replaces, current, version, choices)
+		}
+		var problems []string
+		if request, problems = revised(current, raw, choices); len(problems) > 0 {
+			return "", problems, nil
+		}
+		revision = Revision{DraftID: replaces, Version: version}
+	} else {
+		var problems []string
+		if request, _, problems = build(raw, choices); len(problems) > 0 {
+			return "", problems, nil
+		}
 	}
 	// The create route's own check: what Create will accept, asked now.
 	problems, err := t.Checker.Check(ctx, userID, request)
@@ -163,14 +183,52 @@ func (t *Tools) draft(ctx context.Context, userID string, raw json.RawMessage) (
 	if len(problems) > 0 {
 		return "", problems, nil
 	}
-	id, err := t.Drafts.Save(ctx, userID, request, replaces)
+	saved, err := t.Drafts.Save(ctx, userID, request, revision)
 	switch {
+	case errors.Is(err, ErrRevisionStale):
+		// The person changed it between the read above and the write:
+		// shown again as it now stands; nothing was stored.
+		if current, version, readErr := t.Drafts.Current(ctx, userID, replaces); readErr == nil {
+			return "", nil, t.outdatedDraft(replaces, current, version, choices)
+		}
+		return "", []string{"replaces_draft_id is not a draft that is still waiting (it was created, discarded or replaced already); make a new draft without it"}, nil
 	case errors.Is(err, ErrNotWaiting):
 		return "", []string{"replaces_draft_id is not a draft that is still waiting (it was created, discarded or replaced already); make a new draft without it"}, nil
 	case err != nil:
 		return "", nil, t.failure(ctx, "the draft could not be kept", err)
 	}
-	return resultPrefix + id + "\n" + t.summary(request), nil, nil
+	return resultPrefix + saved.ID + "\n" + t.summary(request, saved), nil, nil
+}
+
+// choices reads the account's notebooks and folders, each only when asked.
+func (t *Tools) choices(ctx context.Context, userID string, notebooks, folders bool) (here, error) {
+	var choices here
+	if notebooks {
+		list, err := t.Drafts.Notebooks(ctx, userID)
+		if err != nil {
+			return here{}, t.failure(ctx, "the notebooks could not be read", err)
+		}
+		choices.notebooks, choices.cut = list, choices.cut || len(list) == maxChoices
+	}
+	if folders {
+		list, err := t.Drafts.Folders(ctx, userID)
+		if err != nil {
+			return here{}, t.failure(ctx, "the folders could not be read", err)
+		}
+		choices.folders, choices.cut = list, choices.cut || len(list) == maxChoices
+	}
+	return choices, nil
+}
+
+// outdatedDraft is the refusal of a revision of an outdated version, with
+// the draft as it now stands. It is not a problem with the draft the model
+// wrote, so it does not count towards maxRefusedDrafts.
+func (t *Tools) outdatedDraft(draftID string, current []byte, version string, choices here) error {
+	f, ok := fieldsOf(current)
+	if !ok {
+		return errors.New("this draft is not one this tool can revise; make a new draft without replaces_draft_id")
+	}
+	return outdated(draftID, version, f, choices)
 }
 
 // failure logs what went wrong and tells the model, in a sentence it can
@@ -189,7 +247,7 @@ const resultPrefix = "automation_draft_id="
 
 // summary is what the model is told about a draft on its card: what it
 // will do and when it first runs, and that it is not saved.
-func (t *Tools) summary(request []byte) string {
+func (t *Tools) summary(request []byte, saved Saved) string {
 	var drafted struct {
 		Name     string `json:"name"`
 		Triggers []struct {
@@ -215,7 +273,8 @@ func (t *Tools) summary(request []byte) string {
 	return "The draft " + quoteName(drafted.Name) + " is on a card in front of the user." + when +
 		" It has NOT been created: only the user can create it, by pressing Create on the card, where they can change any field first. " +
 		"Do not say it was created. Tell the user in a sentence that it is ready to check, mentioning the first run in their time zone, and anything you assumed. " +
-		"If they then ask for a change in words, call " + ToolName + " again with the whole automation as it should be and replaces_draft_id set to this draft's id.\n"
+		"If they then ask for a change in words, call " + ToolName + " again with replaces_draft_id=" + strconv.Quote(saved.ID) +
+		", draft_version=" + strconv.Quote(saved.Version) + " and only the arguments that change; the rest keep the draft's values, including any the user changed on the card.\n"
 }
 
 // firstRun is a schedule's next fire, written in its own zone.

@@ -3,7 +3,6 @@ package studiogenerate
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"sync"
 	"testing"
 
@@ -70,11 +69,7 @@ func TestAnInfographicIsDrawnInTheDialogsOrientation(t *testing.T) {
 		t.Errorf("the default orientation drew %+v", drawn)
 	}
 
-	// A style only the installed phone builds still offer is made in auto.
+	// A style only an image model could paint is refused: no app offers it.
 	status, body = h.as(alice, "POST", generate, `{"kind":"infographic","style":"kawaii","request_id":"i3"}`)
-	expect(t, "an installed build's retired style", status, body, 201, `"style":"auto"`)
-	h.until("the third run finishes", "(SELECT 1 FROM deliverable_jobs WHERE kind = 'artifact' AND status = 'ready' HAVING count(*) = 3) AS finished")
-	if drawn := h.posters.asked(); len(drawn) != 3 || drawn[2].Style != "sketch-note" {
-		t.Errorf("a retired style drew %s", fmt.Sprint(drawn[len(drawn)-1].Style))
-	}
+	expect(t, "an image model's style", status, body, 422, "style")
 }

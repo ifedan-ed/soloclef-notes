@@ -33,9 +33,10 @@ type entry struct{ name, group string }
 // (create_automation, draft_email): they only prepare something the person
 // creates or sends, or discards, on the card, so no mark applies to them
 // (soloclef_assistant/assembly, cardIsTheQuestion). The Nextcloud tools that
-// change a contact, an event or a note are left out for the same reason the
-// other way round: each asks every time, whatever is marked
-// (nextcloudtools.ChangingNames), so a mark would promise nothing.
+// change something (a file, a contact, an event or a note) are left out for
+// the same reason the other way round: each asks every time, whatever is
+// marked (nextcloudtools.AlwaysAskNames), so a mark would promise nothing.
+// Nextcloud is listed with its reading tools alone.
 var catalogue = func() []entry {
 	// Adding papers and pages to a notebook's sources is listed with the
 	// documents it adds to: a person who wants to approve each paper too
@@ -66,8 +67,6 @@ var catalogue = func() []entry {
 		entry{drivetools.TrashTool, "Google Drive"},
 		entry{nextcloudtools.SearchTool, "Nextcloud"},
 		entry{nextcloudtools.ReadTool, "Nextcloud"},
-		entry{nextcloudtools.CreateTool, "Nextcloud"},
-		entry{nextcloudtools.TrashTool, "Nextcloud"},
 		entry{nextcloudtools.SearchContactTool, "Nextcloud"},
 		entry{nextcloudtools.ReadContactTool, "Nextcloud"},
 		entry{nextcloudtools.CalendarsTool, "Nextcloud"},

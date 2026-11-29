@@ -113,9 +113,36 @@ func (q *Queries) FolderTitles(ctx context.Context, arg FolderTitlesParams) ([]F
 	return items, nil
 }
 
+const lockDraftForEdit = `-- name: LockDraftForEdit :one
+SELECT status, encode(sha256(convert_to(request::text, 'UTF8')), 'hex')::text AS version
+FROM automation_drafts
+WHERE id = $1 AND user_id = $2
+FOR UPDATE
+`
+
+type LockDraftForEditParams struct {
+	ID     string
+	UserID string
+}
+
+type LockDraftForEditRow struct {
+	Status  string
+	Version string
+}
+
+// The draft a card's edit is saved over, locked, with its status and
+// version: an edit is written only over the version the card was showing.
+func (q *Queries) LockDraftForEdit(ctx context.Context, arg LockDraftForEditParams) (LockDraftForEditRow, error) {
+	row := q.db.QueryRow(ctx, lockDraftForEdit, arg.ID, arg.UserID)
+	var i LockDraftForEditRow
+	err := row.Scan(&i.Status, &i.Version)
+	return i, err
+}
+
 const readDraft = `-- name: ReadDraft :one
 
-SELECT id, request, status, replaced_by, automation_id, created_at
+SELECT id, request, status, replaced_by, automation_id, created_at,
+       encode(sha256(convert_to(request::text, 'UTF8')), 'hex')::text AS version
 FROM automation_drafts
 WHERE id = $1 AND user_id = $2
 `
@@ -132,10 +159,15 @@ type ReadDraftRow struct {
 	ReplacedBy   *string
 	AutomationID *int64
 	CreatedAt    time.Time
+	Version      string
 }
 
 // Every statement names the draft by its id and its owner together, so
 // another account's draft id reads and changes nothing.
+// version is the SHA-256 of the request as Postgres holds it (jsonb's text
+// is canonical: one value, one text), so the card and the chat's tool
+// (soloclef_assistant/automationdrafts) name the same draft content the
+// same way without either computing it differently.
 func (q *Queries) ReadDraft(ctx context.Context, arg ReadDraftParams) (ReadDraftRow, error) {
 	row := q.db.QueryRow(ctx, readDraft, arg.ID, arg.UserID)
 	var i ReadDraftRow
@@ -146,6 +178,29 @@ func (q *Queries) ReadDraft(ctx context.Context, arg ReadDraftParams) (ReadDraft
 		&i.ReplacedBy,
 		&i.AutomationID,
 		&i.CreatedAt,
+		&i.Version,
 	)
 	return i, err
+}
+
+const saveDraftEdit = `-- name: SaveDraftEdit :execrows
+UPDATE automation_drafts
+SET request = $1, updated_at = now()
+WHERE id = $2 AND user_id = $3 AND status = 'pending'
+`
+
+type SaveDraftEditParams struct {
+	Request []byte
+	ID      string
+	UserID  string
+}
+
+// The person's edit on the card, kept on the draft so that a revision the
+// chat makes afterwards starts from it.
+func (q *Queries) SaveDraftEdit(ctx context.Context, arg SaveDraftEditParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveDraftEdit, arg.Request, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

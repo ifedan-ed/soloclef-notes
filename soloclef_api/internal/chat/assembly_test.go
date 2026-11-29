@@ -70,8 +70,8 @@ func (s *shelf) DocumentsInFolders(context.Context, string, []int64) ([]int64, e
 // connected is the web search providers an account has keys for.
 type connected map[websearch.Provider]bool
 
-func (c connected) Key(_ context.Context, _ string, p websearch.Provider) (string, bool, error) {
-	return "key", c[p], nil
+func (c connected) Key(_ context.Context, _ string, p websearch.Provider) (websearch.Key, bool, error) {
+	return websearch.Key{Value: "key", Own: true}, c[p], nil
 }
 
 // artifacts records what the specialist saved, storing the file for real.

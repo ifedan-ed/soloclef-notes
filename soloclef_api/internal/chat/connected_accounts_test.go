@@ -93,8 +93,16 @@ func (noAttachments) Resolve(context.Context, string, mailattachments.Request, i
 
 type noDrafts struct{}
 
-func (noDrafts) Create(context.Context, string, string, maildrafts.Message, string) (maildrafts.Created, error) {
+func (noDrafts) Create(context.Context, string, string, maildrafts.Message) (maildrafts.Created, error) {
 	return maildrafts.Created{}, maildrafts.ErrNoDraft
+}
+
+func (noDrafts) Revise(context.Context, string, string, maildrafts.Message, maildrafts.Revision) (maildrafts.Created, error) {
+	return maildrafts.Created{}, maildrafts.ErrNoDraft
+}
+
+func (noDrafts) Current(context.Context, string, string) (maildrafts.Draft, error) {
+	return maildrafts.Draft{}, maildrafts.ErrNoDraft
 }
 
 func (noMail) FolderNames(context.Context, imapmail.Settings) ([]string, error) { return nil, nil }
@@ -367,9 +375,9 @@ func TestEveryOfferedToolIsInTheCatalogue(t *testing.T) {
 		case assembly.MemoryToolName, assembly.KnowledgeBaseName, deliverables.DelegateName, automationdrafts.ToolName, mailtools.DraftTool, figuretool.ToolName:
 			continue
 		}
-		// A change to a Nextcloud contact, event or note asks every time,
-		// so no mark applies to it either.
-		if slices.Contains(nextcloudtools.ChangingNames(), name) {
+		// A change to a Nextcloud file, contact, event or note asks every
+		// time, so no mark applies to it either.
+		if slices.Contains(nextcloudtools.AlwaysAskNames(), name) {
 			if listed[name] {
 				t.Errorf("%s asks every time and is listed on the settings page", name)
 			}

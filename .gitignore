@@ -60,3 +60,5 @@ next-env.d.ts
 
 # The API binary go build ./cmd/api writes here; never tracked.
 /soloclef_api/api
+# The quick start's secret files (docker/quickstart/init-secrets.sh).
+docker/quickstart/secrets/

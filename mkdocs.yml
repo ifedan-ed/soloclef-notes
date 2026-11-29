@@ -42,6 +42,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Self-hosting:
+      - Quick start: quick-start.md
       - Install: self-hosting.md
       - Optional features: optional-features.md
       - Updating and backups: operations.md

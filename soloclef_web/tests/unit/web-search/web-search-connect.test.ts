@@ -3,7 +3,11 @@ import { mock, test } from "node:test";
 import { connectableSource, connectLinkFor } from "@/features/notebooks/lib/research-connect-link";
 import {
 	connectionOf,
+	keyChoiceOf,
+	keyStatusOf,
+	type WebSearchConnection,
 	webSearchConnectApi,
+	webSearchConnection,
 } from "@/features/web-search-connect/api/web-search-connect-api";
 import {
 	isResearchSourcesKey,
@@ -12,15 +16,14 @@ import {
 } from "@/features/web-search-connect/model/web-search-providers";
 import { baseApiService } from "@/lib/apis/base-api.service";
 
-test("the key is sent once, to its provider's route, and removed by DELETE", async (t) => {
-	const saved = {
-		provider: "exa",
-		mode: "user",
-		connected: true,
-		key_mask: "••••abcd",
-		project_id: null,
-		connected_at: "2026-11-12T10:00:00Z",
-	};
+const ownKey = { key_mask: "••••abcd", project_id: null, added_at: "2026-11-12T10:00:00Z" };
+
+function row(over: Partial<WebSearchConnection>): WebSearchConnection {
+	return { provider: "exa", server_key: false, own_key: null, uses: null, ...over };
+}
+
+test("the key is sent once, to its provider's route; removed by DELETE; chosen by PUT …/uses", async (t) => {
+	const saved = row({ own_key: ownKey, uses: "own" });
 	const put = mock.method(baseApiService, "put", async () => saved);
 	const del = mock.method(baseApiService, "delete", async () => null);
 	const get = mock.method(baseApiService, "get", async () => ({ providers: [saved] }));
@@ -37,6 +40,10 @@ test("the key is sent once, to its provider's route, and removed by DELETE", asy
 		body: { api_key: "bb-key", project_id: "proj-1" },
 	});
 
+	await webSearchConnectApi.choose("tavily", "server");
+	assert.equal(put.mock.calls[2].arguments[0], "/api/v1/connectors/web-search/tavily/uses");
+	assert.deepEqual(put.mock.calls[2].arguments[2], { body: { uses: "server" } });
+
 	await webSearchConnectApi.disconnect("tavily");
 	assert.equal(del.mock.calls[0].arguments[0], "/api/v1/connectors/web-search/tavily");
 
@@ -44,25 +51,41 @@ test("the key is sent once, to its provider's route, and removed by DELETE", asy
 	assert.equal(get.mock.calls[0].arguments[0], "/api/v1/connectors/web-search");
 });
 
-test("a list not yet in is unknown, and a provider the server leaves out is not offered", () => {
+test("the answer's shape is read exactly: a choice is server, own or none", () => {
+	assert.equal(
+		webSearchConnection.safeParse(row({ server_key: true, uses: "server" })).success,
+		true
+	);
+	assert.equal(webSearchConnection.safeParse({ ...row({}), uses: "user" }).success, false);
 	assert.equal(connectionOf(undefined, "tavily"), undefined);
-	const exa = {
-		provider: "exa" as const,
-		mode: "server" as const,
-		connected: true,
-		key_mask: null,
-		project_id: null,
-		connected_at: null,
-	};
-	assert.equal(connectionOf([exa], "exa"), exa);
-	// Browserbase switched off on this server: no row, so no card.
-	assert.equal(connectionOf([exa], "browserbase"), null);
+	assert.equal(connectionOf([row({})], "browserbase"), null);
 });
 
-test("the research box's Connect leads to that provider's card, and only for a missing key", () => {
+test("the card says whose key is used, and the dialog opens on it", () => {
+	// No key anywhere.
+	assert.deepEqual(keyStatusOf(row({})), { kind: "none" });
+	assert.equal(keyChoiceOf(row({})), "own");
+	// Only the server's.
+	assert.deepEqual(keyStatusOf(row({ server_key: true, uses: "server" })), { kind: "server" });
+	assert.equal(keyChoiceOf(row({ server_key: true, uses: "server" })), "server");
+	// Their own, chosen.
+	const mine = row({ server_key: true, own_key: ownKey, uses: "own" });
+	assert.deepEqual(keyStatusOf(mine), { kind: "own", mask: "••••abcd" });
+	assert.equal(keyChoiceOf(mine), "own");
+	// Their own kept, the server's chosen.
+	assert.deepEqual(keyStatusOf(row({ server_key: true, own_key: ownKey, uses: "server" })), {
+		kind: "server",
+	});
+	// The server's chosen and gone: not set up, and the dialog shows their key.
+	const stale = row({ own_key: ownKey, uses: null });
+	assert.deepEqual(keyStatusOf(stale), { kind: "none" });
+	assert.equal(keyChoiceOf(stale), "own");
+});
+
+test("the research box's link leads to that provider's dialog, and only for a missing key", () => {
 	assert.equal(connectableSource("exa", "not_connected"), "exa");
 	assert.equal(connectableSource("tavily", "not_connected"), "tavily");
-	// Nothing to connect: a source this server does not search, or a scholarly one.
+	// Nothing to set up: a source this server does not search, or a scholarly one.
 	assert.equal(connectableSource("exa", "not_available"), null);
 	assert.equal(connectableSource("pubmed", "not_connected"), null);
 	assert.equal(connectableSource("exa", undefined), null);

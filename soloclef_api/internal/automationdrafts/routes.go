@@ -21,22 +21,25 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 )
 
-// Routes serves the two routes. Every field is required.
+// Routes serves the three routes. Every field is required.
 type Routes struct {
-	Pool   *pgxpool.Pool
-	Errors errorenvelope.Writer
-	Logger *slog.Logger
+	Pool *pgxpool.Pool
+	// Checker is the create route's check, which a card's edit must pass
+	// to be kept (edit.go).
+	Checker Checker
+	Errors  errorenvelope.Writer
+	Logger  *slog.Logger
 }
 
 // Check reports what is missing. Called once at start-up.
 func (r Routes) Check() error {
-	if r.Pool == nil || r.Logger == nil {
-		return errors.New("automationdrafts: Pool and Logger are required")
+	if r.Pool == nil || r.Checker == nil || r.Logger == nil {
+		return errors.New("automationdrafts: Pool, Checker and Logger are required")
 	}
 	return nil
 }
 
-// Register adds the two operations.
+// Register adds the three operations.
 func (r Routes) Register(api huma.API) {
 	type draft struct {
 		DraftID string `path:"draft_id" doc:"The draft's id"`
@@ -47,6 +50,7 @@ func (r Routes) Register(api huma.API) {
 	}{
 		{http.MethodGet, DraftPath, "get-automation-draft", "An automation the chat drafted, as its card shows it", r.read},
 		{http.MethodPost, DiscardPath, "discard-automation-draft", "Set aside an automation draft that is still waiting", r.discard},
+		{http.MethodPut, DraftPath, "edit-automation-draft", "Keep the person's edit of a waiting automation draft, made over the version named", r.edit},
 	} {
 		serve := route.serve
 		huma.Register(api, huma.Operation{
@@ -133,6 +137,9 @@ type view struct {
 	// listing of every folder.
 	Folders   []folderView `json:"folders"`
 	CreatedAt time.Time    `json:"created_at"`
+	// Version names the request as stored: a card's edit, and the chat's
+	// revision, are each made over a version and refused if it changed.
+	Version string `json:"version"`
 }
 
 func (r Routes) read(c call) {
@@ -174,7 +181,7 @@ func (r Routes) answer(c call, status int) {
 		return
 	}
 	out := view{ID: row.ID, Status: row.Status, Request: row.Request, AutomationID: row.AutomationID,
-		ReplacedBy: row.ReplacedBy, Folders: []folderView{}, CreatedAt: row.CreatedAt}
+		ReplacedBy: row.ReplacedBy, Folders: []folderView{}, CreatedAt: row.CreatedAt, Version: row.Version}
 	ids := eventFolders(row.Request)
 	if row.AutomationID != nil {
 		saved, err := q.CreatedAutomation(ctx, CreatedAutomationParams{AutomationID: *row.AutomationID, UserID: c.userID})

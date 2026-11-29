@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
@@ -33,32 +32,25 @@ func complete(t *testing.T) map[string]string {
 		NCBITool: "soloclef", Brand: "Soloclef Notes", MaxSteps: "40",
 		SecretKeyFile: secretFile(t, "fake-secret-key"), SandboxEnabled: "false",
 		FiguresResvg: "/usr/local/bin/resvg", FiguresFontDir: "/usr/local/share/figures/fonts",
-		ExaKeyMode: "user", TavilyKeyMode: "user",
 	}
 }
 
-// Whose key a run's searches use is the same explicit choice the API's
-// is: server mode needs the key file and uses it for everyone, user mode
-// refuses one, and nothing else is a mode.
-func TestTheWebSearchKeyModes(t *testing.T) {
-	settings := complete(t)
-	settings[ExaKeyMode], settings[ExaAPIKeyFile] = "server", secretFile(t, "server-exa-key")
-	cfg, err := LoadConfig(env(settings))
-	if err != nil || cfg.Web[websearch.Exa] != (websearch.ProviderSetting{Mode: keymode.Server, ServerKey: "server-exa-key"}) ||
-		cfg.Web[websearch.Tavily] != (websearch.ProviderSetting{Mode: keymode.User}) {
-		t.Fatalf("server and user: %+v %v", cfg.Web, err)
+// The deployment's own search keys are optional: none is a deployment
+// where everyone adds their own. A file named must be there.
+func TestTheServersSearchKeysAreOptional(t *testing.T) {
+	cfg, err := LoadConfig(env(complete(t)))
+	if err != nil || len(cfg.WebServerKeys) != 0 {
+		t.Fatalf("none: %v %v", cfg.WebServerKeys, err)
 	}
-	for name, change := range map[string]func(map[string]string){
-		ExaAPIKeyFile:    func(s map[string]string) { s[ExaKeyMode] = "server" },
-		TavilyAPIKeyFile: func(s map[string]string) { s[TavilyAPIKeyFile] = "/run/secrets/tavily" },
-		TavilyKeyMode:    func(s map[string]string) { s[TavilyKeyMode] = "off" },
-		ExaKeyMode:       func(s map[string]string) { delete(s, ExaKeyMode) },
-	} {
-		settings := complete(t)
-		change(settings)
-		if _, err := LoadConfig(env(settings)); err == nil || !strings.Contains(err.Error(), name) {
-			t.Errorf("%s: %v", name, err)
-		}
+	settings := complete(t)
+	settings[ExaAPIKeyFile] = secretFile(t, "server-exa-key")
+	cfg, err = LoadConfig(env(settings))
+	if err != nil || len(cfg.WebServerKeys) != 1 || cfg.WebServerKeys[websearch.Exa] != "server-exa-key" {
+		t.Fatalf("Exa's: %v %v", cfg.WebServerKeys, err)
+	}
+	settings[TavilyAPIKeyFile] = "/nonexistent/tavily"
+	if _, err := LoadConfig(env(settings)); err == nil || !strings.Contains(err.Error(), TavilyAPIKeyFile) {
+		t.Errorf("a key file that is not there: %v", err)
 	}
 }
 

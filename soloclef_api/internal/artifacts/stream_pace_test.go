@@ -25,6 +25,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/gatedanalytics"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/rollingdeadline"
 	"git.danvics.com/danvics/soloclef/soloclef_filestore"
 )
 
@@ -103,6 +104,13 @@ func onTheWire(t testing.TB, s *studio, store filestore.Store, rows FileRows) *w
 	chain := requestcontext.Middleware(logger, corsmirror.NewPolicy([]string{origin}).Middleware(measured))
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As cmd/api's serve does: without it a write is "accepted" by the
+	// kernel's send buffer, and the stall timeout times that buffer
+	// draining rather than the viewer reading.
+	listener, err = rollingdeadline.Paced(listener)
 	if err != nil {
 		t.Fatal(err)
 	}

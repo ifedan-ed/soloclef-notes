@@ -122,4 +122,57 @@ func TestAKeyIsItsMakersAndIsShownOnce(t *testing.T) {
 	if stored() != 2 {
 		t.Errorf("%d keys are stored, want hers and his", stored())
 	}
+
+	// A limited key is stored with its scope, listed with it, and the gate
+	// reads it back; the key describes itself on the current route, and a
+	// session is described as all access.
+	status, _, raw = as(alice, principal.MethodSession, http.MethodPost, CreatePath,
+		`{"label": "Open WebUI", "access": "read", "tools": ["pubmed", "notes_search"]}`)
+	if status != http.StatusOK || !strings.Contains(raw, `"access":"read","tools":["notes_search","pubmed"]`) {
+		t.Fatalf("a read-only create answered %d %s", status, raw)
+	}
+	var limited struct {
+		ID    int64  `json:"id"`
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(raw), &limited); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, list := as(alice, principal.MethodSession, http.MethodGet, ListPath, ""); status != http.StatusOK ||
+		!strings.Contains(list, `"label":"Open WebUI"`) || !strings.Contains(list, `"access":"all","tools":[]`) {
+		t.Errorf("her list with a limited key answered %d %s", status, list)
+	}
+	key, ok, err := principal.PostgresDirectory{Pool: pool, Logger: logger}.PersonalAccessTokenOwner(t.Context(), principal.HashToken(limited.Token), now)
+	if err != nil || !ok || key.Access != "read" || strings.Join(key.Tools, ",") != "notes_search,pubmed" {
+		t.Errorf("the gate's lookup of the limited key: %+v %v %v", key, ok, err)
+	}
+	current := func(caller principal.Principal) (int, string) {
+		request := httptest.NewRequest(http.MethodGet, CurrentPath, nil)
+		request = request.WithContext(principal.WithPrincipal(request.Context(), caller))
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder.Code, recorder.Body.String()
+	}
+	status, body := current(principal.Principal{UserID: alice, Method: principal.MethodPersonalAccessToken,
+		KeyID: limited.ID, KeyAccess: "read", KeyTools: []string{"notes_search", "pubmed"}})
+	if status != http.StatusOK || !strings.Contains(body, `"label":"Open WebUI"`) || !strings.Contains(body, `"access":"read"`) {
+		t.Errorf("the key describing itself answered %d %s", status, body)
+	}
+	// Another account's key id names nothing of hers.
+	if status, body := current(principal.Principal{UserID: bob, Method: principal.MethodPersonalAccessToken, KeyID: limited.ID}); status != http.StatusUnauthorized {
+		t.Errorf("his caller with her key id answered %d %s", status, body)
+	}
+	if status, body := current(principal.Principal{UserID: alice, Method: principal.MethodSession}); status != http.StatusOK ||
+		body != `{"id":null,"label":null,"expires_at":null,"access":"all","tools":[]}` {
+		t.Errorf("a session on the current route answered %d %s", status, body)
+	}
+	// A read-only key with the document-changing group is refused, and not
+	// stored.
+	if status, _, raw := as(alice, principal.MethodSession, http.MethodPost, CreatePath,
+		`{"label": "x", "access": "read", "tools": ["documents_write"]}`); status != http.StatusUnprocessableEntity {
+		t.Errorf("a read-only key that writes answered %d %s", status, raw)
+	}
+	if stored() != 3 {
+		t.Errorf("%d keys are stored, want three", stored())
+	}
 }

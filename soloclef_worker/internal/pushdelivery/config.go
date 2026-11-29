@@ -1,17 +1,18 @@
 // Package pushdelivery is the worker's half of notifications: its settings,
-// the Valkey reads the delivery needs (presence, a fence) in the worker's
-// own Redis client, the notifier the jobs call when they finish, and the
-// two delivery jobs (soloclef_notify/delivery) registered in the job
-// table.
+// the Valkey read the delivery needs (presence) in the worker's own Redis
+// client, the notifier the jobs call when they finish, and the delivery
+// job (soloclef_notify/delivery) registered in the job table.
 package pushdelivery
 
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"git.danvics.com/danvics/soloclef/soloclef_notify/apns"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/delivery"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm"
 )
 
 // The settings.
@@ -25,12 +26,15 @@ const (
 	// address). Required when Enabled is true: a push names its server so
 	// the app can ignore one from a server it is no longer set to.
 	PublicURL = "SOLOCLEF_WORKER_PUBLIC_URL"
-	// ExpoAccessToken is the Expo access token, needed only when the Expo
-	// project has "enhanced push security" switched on. It is one optional
-	// setting: absent or empty means that security is off and no token is
-	// sent. Present means it is on and the token is sent with every
-	// request. Nothing else turns it on or off.
-	ExpoAccessToken = "SOLOCLEF_WORKER_EXPO_ACCESS_TOKEN"
+	// FCMServiceAccountFile is the path of the Firebase service account's
+	// JSON key file (a secret file mount, read once at start), which Android
+	// phones are pushed through Google's FCM with. Empty means this worker
+	// has no Firebase account: Android phones are not pushed (said at start
+	// and by every delivery that leaves one out), and nothing else is tried.
+	// The Firebase project is the one the key file names (its project_id):
+	// a key serves one project, so a second setting for it could only
+	// disagree with the key.
+	FCMServiceAccountFile = "SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE"
 
 	// Apple's push service, which iPhones registered with an APNs token are
 	// pushed through directly. The five are set together or not at all:
@@ -68,8 +72,10 @@ func (a APNsConfig) Set() bool { return a.KeyFile != "" }
 type Config struct {
 	Enabled bool
 	// Origin is PublicURL as the phone app compares it.
-	Origin      string
-	AccessToken string
+	Origin string
+	// FCMFile is the Firebase service account's key file, "" when the
+	// deployment has none (Android off).
+	FCMFile string
 	// APNs is unset when the deployment has no Apple key.
 	APNs APNsConfig
 }
@@ -96,7 +102,24 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Enabled: true, Origin: origin, AccessToken: value(ExpoAccessToken), APNs: apple}, nil
+	return Config{Enabled: true, Origin: origin, FCMFile: value(FCMServiceAccountFile), APNs: apple}, nil
+}
+
+// FCMAccount reads the Firebase service account's key file now, so a missing
+// file or one that is not a service account's key stops the worker at start
+// rather than failing every Android phone's push later. The error names the
+// setting and what is wrong, never a value from the file (it holds a
+// private key).
+func FCMAccount(path string) (*fcm.Account, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", FCMServiceAccountFile, err)
+	}
+	account, err := fcm.ParseAccount(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", FCMServiceAccountFile, err)
+	}
+	return account, nil
 }
 
 // loadAPNs reads Apple's five settings: all of them, or none. The key id and

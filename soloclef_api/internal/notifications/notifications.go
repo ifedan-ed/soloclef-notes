@@ -93,8 +93,3 @@ var statusTypes = []string{"connector_indexing", "connector_deletion", "document
 // a client that asks for a removed tab is told rather than shown the
 // Status tab under its heading.
 const statusCategory = "status"
-
-// retiredAnnouncementsCategory is the Inbox tab iPhone 1.1.0 from the App
-// Store still asks for; it is always empty (view.go, routes.go).
-// installed-builds: notifications-announcements-tab
-const retiredAnnouncementsCategory = "announcements"

@@ -51,31 +51,59 @@ INSERT INTO folders (id, user_id, name, "position") VALUES (5, '`+ada+`', 'Paper
 		return state, replacedBy
 	}
 
-	first, err := store.Save(ctx, ada, []byte(`{"name":"First"}`), "")
+	made, err := store.Save(ctx, ada, []byte(`{"name":"First"}`), Revision{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	first := made.ID
 	if state, _ := status(first); state != "pending" {
 		t.Fatalf("a new draft is %s", state)
 	}
-	// A newer draft replaces a waiting one, in one transaction.
-	second, err := store.Save(ctx, ada, []byte(`{"name":"Second"}`), first)
+	request, version, err := store.Current(ctx, ada, first)
+	if err != nil || version != made.Version || len(version) != 64 || string(request) != `{"name": "First"}` {
+		t.Fatalf("current = %s %q, %v (made %q)", request, version, err, made.Version)
+	}
+	// The person edits it on the card (the API's route writes the row):
+	// a revision of the version before the edit is refused and stores nothing.
+	if _, err := pool.Exec(ctx, `UPDATE automation_drafts SET request = '{"name":"First, edited"}' WHERE id = $1`, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Save(ctx, ada, []byte(`{"name":"Stale"}`), Revision{DraftID: first, Version: made.Version}); !errors.Is(err, ErrRevisionStale) {
+		t.Fatalf("a revision of the version before the edit: %v", err)
+	}
+	if state, _ := status(first); state != "pending" {
+		t.Fatalf("a stale revision changed the draft: %s", state)
+	}
+	_, edited, err := store.Current(ctx, ada, first)
+	if err != nil || edited == made.Version {
+		t.Fatalf("the edit did not change the version: %q, %v", edited, err)
+	}
+	// A newer draft made from the current version replaces it, in one transaction.
+	next, err := store.Save(ctx, ada, []byte(`{"name":"Second"}`), Revision{DraftID: first, Version: edited})
 	if err != nil {
 		t.Fatal(err)
 	}
+	second := next.ID
 	if state, by := status(first); state != "superseded" || by == nil || *by != second {
 		t.Fatalf("the replaced draft: %s, %v", state, by)
+	}
+	if _, _, err := store.Current(ctx, ada, first); !errors.Is(err, ErrNotWaiting) {
+		t.Fatalf("a replaced draft is current: %v", err)
 	}
 	// Replacing one that no longer waits, or another account's, saves
 	// nothing at all.
 	var before int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM automation_drafts`).Scan(&before)
+	// (A refused stale revision above stored nothing either: two drafts.)
+	if before != 2 {
+		t.Fatalf("%d drafts, want 2", before)
+	}
 	for name, c := range map[string]struct{ owner, replaces string }{
 		"a replaced draft":   {ada, first},
 		"another's draft":    {ben, second},
 		"a draft never made": {ada, "99999999-9999-4999-8999-999999999999"},
 	} {
-		if _, err := store.Save(ctx, c.owner, []byte(`{"name":"Third"}`), c.replaces); !errors.Is(err, ErrNotWaiting) {
+		if _, err := store.Save(ctx, c.owner, []byte(`{"name":"Third"}`), Revision{DraftID: c.replaces, Version: next.Version}); !errors.Is(err, ErrNotWaiting) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

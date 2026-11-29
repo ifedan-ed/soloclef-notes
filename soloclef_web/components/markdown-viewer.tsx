@@ -2,6 +2,8 @@ import { createCodePlugin } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { Streamdown, type StreamdownProps } from "streamdown";
 import "katex/dist/katex.min.css";
+// Chemistry: \ce{…} and \pu{…}, which the chat writes and the answer PDF prints.
+import "katex/contrib/mhchem";
 import Image from "next/image";
 import { useMemo } from "react";
 import { CitationNumbersProvider } from "@/components/citations/citation-numbers-context";

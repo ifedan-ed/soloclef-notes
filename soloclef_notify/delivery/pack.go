@@ -6,7 +6,7 @@ import "git.danvics.com/danvics/soloclef/soloclef_notify/pushsend"
 type route int
 
 const (
-	viaExpo route = iota
+	viaFCM route = iota
 	viaAPNs
 )
 
@@ -14,7 +14,7 @@ func (r route) String() string {
 	if r == viaAPNs {
 		return "apns"
 	}
-	return "expo"
+	return "fcm"
 }
 
 // outgoing is one row's push to those of its owner's phones that one sender

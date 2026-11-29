@@ -2,7 +2,7 @@
 
 import { AlarmClock, AlertCircle, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { AutomationCreateRequest } from "@/contracts/types/automation.types";
@@ -11,6 +11,7 @@ import type {
 	AutomationDraftStatus,
 } from "@/contracts/types/automation-draft.types";
 import { describeCron } from "@/lib/automations/describe-cron";
+import { AUTOSAVE_DELAY_MS, requestToKeep } from "@/lib/automations/draft-autosave";
 import {
 	type DraftFields,
 	draftFieldProblems,
@@ -20,7 +21,7 @@ import {
 import { automationPath } from "@/lib/dashboard-paths";
 import { cn } from "@/lib/utils";
 import { AutomationDraftForm } from "./automation-draft-form";
-import { useAutomationDraft } from "./use-automation-draft";
+import { type SaveState, useAutomationDraft } from "./use-automation-draft";
 
 const TITLE: Record<AutomationDraftStatus, string> = {
 	pending: "Automation draft",
@@ -30,7 +31,7 @@ const TITLE: Record<AutomationDraftStatus, string> = {
 };
 
 const SUBTITLE: Record<AutomationDraftStatus, string> = {
-	pending: "Nothing is saved yet. Check it, change anything, then create it.",
+	pending: "Not created yet. Check it, change anything, then create it.",
 	created: "It is in your Automations.",
 	discarded: "Nothing was saved.",
 	superseded: "A newer draft below replaces this one.",
@@ -88,10 +89,12 @@ function settledSummary(draft: AutomationDraft): { name: string; when: string } 
  * field, and is the only way it becomes an automation: Create sends the
  * edited request through the ordinary create route with the draft's id.
  * Enter does nothing here, so a keystroke meant for the chat box can never
- * create one.
+ * create one. The person's edits are kept on the draft as they make them
+ * (use-automation-draft.ts, save), so a change asked of the chat afterwards
+ * starts from them.
  */
 export function AutomationDraftCard({ draftId }: { draftId: string }) {
-	const { state, create, discard } = useAutomationDraft(draftId);
+	const { state, create, discard, save } = useAutomationDraft(draftId);
 
 	if (state.phase === "loading") {
 		return (
@@ -114,7 +117,7 @@ export function AutomationDraftCard({ draftId }: { draftId: string }) {
 		);
 	}
 
-	const { draft, busy, refusal } = state;
+	const { draft, busy, refusal, saving, generation } = state;
 	const status = draft.status;
 	const summary = settledSummary(draft);
 	return (
@@ -131,11 +134,15 @@ export function AutomationDraftCard({ draftId }: { draftId: string }) {
 			<Divider />
 			{status === "pending" ? (
 				<PendingDraft
+					// A draft changed under the card starts the fields again from it.
+					key={generation}
 					draft={draft}
 					busy={busy}
 					refusal={refusal}
+					saving={saving}
 					onCreate={create}
 					onDiscard={discard}
+					onSave={save}
 				/>
 			) : (
 				<div className="space-y-1 px-4 py-3 sm:px-5">
@@ -167,21 +174,30 @@ function PendingDraft({
 	draft,
 	busy,
 	refusal,
+	saving,
 	onCreate,
 	onDiscard,
+	onSave,
 }: {
 	draft: AutomationDraft;
 	busy: "create" | "discard" | null;
 	refusal: string | null;
+	saving: SaveState;
 	onCreate: (request: AutomationCreateRequest) => void;
 	onDiscard: () => void;
+	onSave: (request: AutomationCreateRequest) => void;
 }) {
 	// The fields the card can edit; null for a draft of another shape, which
 	// is shown as it is and created as drafted.
 	const initial = useMemo(() => draftFields(draft.request), [draft.request]);
-	const [edited, setEdited] = useState<{ fields: DraftFields | null; problems: string[] }>(() => ({
+	const [edited, setEdited] = useState<{
+		fields: DraftFields | null;
+		problems: string[];
+		touched: boolean;
+	}>(() => ({
 		fields: initial,
 		problems: initial ? draftFieldProblems(initial) : [],
+		touched: false,
 	}));
 	const request = initial
 		? edited.fields
@@ -189,6 +205,17 @@ function PendingDraft({
 			: null
 		: draft.request;
 	const blocked = request === null || edited.problems.length > 0;
+	// What to keep on the draft, a moment after the person stops changing it.
+	const toKeep = initial
+		? requestToKeep(draft.request, request, edited.touched, edited.problems)
+		: null;
+	const keepKey = toKeep ? JSON.stringify(toKeep) : null;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: keepKey stands for toKeep's content; a new object of the same content is not a change
+	useEffect(() => {
+		if (!toKeep || busy !== null) return;
+		const timer = setTimeout(() => onSave(toKeep), AUTOSAVE_DELAY_MS);
+		return () => clearTimeout(timer);
+	}, [keepKey, busy, onSave]);
 
 	return (
 		<>
@@ -198,7 +225,7 @@ function PendingDraft({
 						draft={draft}
 						initial={initial}
 						disabled={busy !== null}
-						onChange={(fields, problems) => setEdited({ fields, problems })}
+						onChange={(fields, problems) => setEdited({ fields, problems, touched: true })}
 					/>
 				) : (
 					<div className="space-y-1">
@@ -248,6 +275,15 @@ function PendingDraft({
 				>
 					Discard
 				</Button>
+				{saving !== "idle" && (
+					<span
+						className="ml-auto text-xs text-muted-foreground"
+						aria-live="polite"
+						data-testid="automation-draft-saved"
+					>
+						{saving === "saving" ? "Saving…" : "Changes saved"}
+					</span>
+				)}
 			</div>
 		</>
 	);

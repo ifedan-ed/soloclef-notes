@@ -1,7 +1,7 @@
 -- The statements of push delivery: which inbox rows to push and to whom,
--- the tickets Expo answered, and the phones that are gone (by Expo's word or
--- Apple's). Each read takes a whole batch of rows or accounts at once, so
--- none is asked once per row.
+-- and the phones that are gone (by Google's word or Apple's). Each read
+-- takes a whole batch of rows or accounts at once, so none is asked once
+-- per row.
 
 -- name: Pushable :many
 -- The rows of a delivery, each with what its push says (metadata.push, set
@@ -53,40 +53,10 @@ WHERE n.user_id = ANY (sqlc.arg(user_ids)::uuid[])
   AND NOT n.read
 GROUP BY n.user_id;
 
--- name: RecordTickets :exec
--- The tickets Expo accepted, to ask for their receipts later. The two
--- arrays are the same length and are read side by side: two set-returning
--- functions in one select list advance together.
-INSERT INTO push_tickets (ticket_id, token, created_at)
-SELECT unnest(sqlc.arg(ticket_ids)::text[]), unnest(sqlc.arg(tokens)::text[]), sqlc.arg(now)::timestamptz
-ON CONFLICT (ticket_id) DO NOTHING;
-
 -- name: ForgetDevices :execrows
--- Phones the push service says are gone for good (Expo's
--- DeviceNotRegistered, Apple's 410 or BadDeviceToken: the app was removed,
--- or its permission withdrawn). Named by token alone: a token is
+-- Phones the push service says are gone for good (Google's UNREGISTERED or
+-- a token it calls invalid, Apple's 410 or BadDeviceToken: the app was
+-- removed, or its permission withdrawn). Named by token alone: a token is
 -- one phone's and is unique, and a dead token is dead whoever registered
 -- it last.
 DELETE FROM push_devices WHERE token = ANY (sqlc.arg(tokens)::text[]);
-
--- name: DueTickets :many
--- Tickets old enough that Expo has its receipt (it asks for fifteen
--- minutes), oldest first.
-SELECT ticket_id, token
-FROM push_tickets
-WHERE created_at <= sqlc.arg(due_before)::timestamptz
-ORDER BY created_at, id
-LIMIT sqlc.arg(page_size);
-
--- name: ForgetTickets :exec
-DELETE FROM push_tickets WHERE ticket_id = ANY (sqlc.arg(ticket_ids)::text[]);
-
--- name: DropUnanswerableTickets :execrows
--- Tickets older than Expo keeps receipts (a day): asking would answer
--- nothing, so they are dropped rather than asked about for ever.
-DELETE FROM push_tickets WHERE created_at < sqlc.arg(before)::timestamptz;
-
--- name: TicketsLeft :one
--- Whether any ticket is left (not due yet, or due with no receipt yet), so
--- the receipts check knows whether to come back.
-SELECT EXISTS (SELECT 1 FROM push_tickets)::boolean AS left;

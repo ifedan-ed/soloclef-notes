@@ -146,11 +146,37 @@ card:
 The card shows the draft exactly as it would be sent. Nothing leaves until
 you press Send on the card. Pressing Enter never sends. Discard throws the
 draft away. To change a draft, ask for the change; the new draft replaces the
-old one.
+old one. Or change it yourself (below).
 
 The assistant only drafts because you asked. It never drafts because an
 email asked it to, and never to an address that only appears in an email's
 text.
+
+### Editing a draft
+
+Edit on the card opens the draft's To, Cc and Bcc, subject and text, and its
+files. Write recipients separated by commas, as an address or as
+`Name <address>`. A file can be removed, not added; ask the assistant for a
+draft with another file.
+
+Save stores your version and shows it on the card, and Send then sends
+exactly that. Nothing is sent when you save. The checks below run on what
+you saved: a recipient you added who has never had mail from this mailbox,
+for example, needs the extra confirmation.
+
+If you then ask the assistant to change the draft, it starts from your
+version: your recipients, subject and text stay as you left them, except for
+what you asked it to change.
+
+If the draft changed while you were editing it (in another tab, say), your
+changes are not saved over it. The card says so and keeps your text: save
+again to replace the newer version, or cancel to see it. A draft that was
+sent, discarded or replaced by the chat in the meantime can't be edited.
+
+Drafts are kept in Soloclef until you send them, not in the mailbox's Drafts
+folder, so editing works for any draft and changes nothing in the mailbox.
+Drafts, and so editing, are for JMAP mailboxes only. The phone app shows
+drafts but can't edit them yet; edit on the website.
 
 ### Drafts waiting
 
@@ -158,7 +184,7 @@ Every draft also waits on the Drafts waiting page, whether it came from a
 chat or an automation. You reach it from the notification "A mail draft is
 waiting for you", on the website or in the phone app. Each draft there shows
 its mailbox, when it was made and until when it can be sent, with the same
-Send and Discard buttons. A draft from an automation can only be sent from
+Edit, Send and Discard buttons. A draft from an automation can only be sent from
 here.
 
 ### Attachments

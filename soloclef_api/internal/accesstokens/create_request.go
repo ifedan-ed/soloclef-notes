@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 )
@@ -25,11 +26,12 @@ const (
 
 var expiryTooLong = "Input should be less than or equal to " + strconv.Itoa(maxExpiryDays)
 
-// Requested is a validated create: the key's name, and how many days it
-// lives (nil for a key that never expires).
+// Requested is a validated create: the key's name, how many days it lives
+// (nil for a key that never expires) and what it may do.
 type Requested struct {
 	Label         string
 	ExpiresInDays *int64
+	Scope         apikeyscopes.Scope
 }
 
 // ExpiresAt is when a key created at now stops working, or nil for never.
@@ -42,8 +44,15 @@ func (r Requested) ExpiresAt(now time.Time) *time.Time {
 }
 
 // ReadCreate validates the body of a create: {"label": ..., "expires_in_days":
-// ... | null}. Every field is read even after one fails, so a body with two
-// faults is answered with both.
+// ... | null, "access": "all" | "read" | "write", "tools": [...]}. Every
+// field is read even after one fails, so a body with two faults is answered
+// with both.
+//
+// "access" left out is "all". That is the contract every client made before
+// scopes existed already relies on (the phone app's key screen sends only a
+// name and an expiry), and "all" is exactly what such a client was given
+// then; it is a documented meaning of the absent field, as a missing expiry
+// means "never", not a guess. "tools" left out is no groups.
 func ReadCreate(contentType string, body []byte) (Requested, []errorenvelope.Failure, error) {
 	object, failure, err := requestbody.Decode(contentType, body)
 	if err != nil {
@@ -69,6 +78,7 @@ func ReadCreate(contentType string, body []byte) (Requested, []errorenvelope.Fai
 	before := len(model.Failures())
 	days := model.OptionalNumber("expires_in_days")
 	failures = append(failures, model.Failures()[before:]...)
+	before = len(model.Failures())
 	switch {
 	case days.OutOfRange:
 		refuse("expires_in_days", expiryTooLong)
@@ -77,8 +87,34 @@ func ReadCreate(contentType string, body []byte) (Requested, []errorenvelope.Fai
 	case days.Value != nil && *days.Value > maxExpiryDays:
 		refuse("expires_in_days", expiryTooLong)
 	}
+	scope := readScope(model, refuse)
+	failures = append(failures, model.Failures()[before:]...)
 	if len(failures) > 0 {
 		return Requested{}, failures, nil
 	}
-	return Requested{Label: label, ExpiresInDays: days.Value}, nil, nil
+	return Requested{Label: label, ExpiresInDays: days.Value, Scope: scope}, nil, nil
+}
+
+// readScope reads "access" and "tools" and refuses a scope that cannot be
+// stored (apikeyscopes.Scope.Check), under the field a person would fix.
+func readScope(model *requestbody.Model, refuse func(field, message string)) apikeyscopes.Scope {
+	before := len(model.Failures())
+	access := model.TextOr("access", string(apikeyscopes.AccessAll), 1, 8)
+	names := model.TextList("tools")
+	if len(model.Failures()) > before {
+		// A field of the wrong type is already refused in its own words.
+		return apikeyscopes.Scope{}
+	}
+	scope := apikeyscopes.Scope{Access: apikeyscopes.Access(access), Tools: make([]apikeyscopes.Tool, len(names))}
+	for i, name := range names {
+		scope.Tools[i] = apikeyscopes.Tool(name)
+	}
+	if reason := scope.Check(); reason != "" {
+		field := "tools"
+		if scope.Access != apikeyscopes.AccessAll && scope.Access != apikeyscopes.AccessRead && scope.Access != apikeyscopes.AccessWrite {
+			field = "access"
+		}
+		refuse(field, reason)
+	}
+	return scope.Normalised()
 }

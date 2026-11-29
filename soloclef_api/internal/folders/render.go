@@ -12,8 +12,8 @@ import (
 // in this order.
 //
 // A folder's answer names no owner. The caller is the owner of every folder
-// they can be sent, so an owner field would say nothing, and leaving it out
-// means no answer here ever carries an account id.
+// they can be sent, so an owner field would say nothing, and keeping it
+// null means no answer here ever carries an account id.
 func Build(folder Folder) (*wirejson.Object, error) {
 	metadata, err := readMetadata(folder.Metadata)
 	if err != nil {
@@ -25,6 +25,10 @@ func Build(folder Folder) (*wirejson.Object, error) {
 	rendered.Set("name", folder.Name)
 	rendered.Set("position", folder.Position)
 	rendered.Set("parent_id", numberOrNil(folder.ParentID))
+	// iPhone 1.2.0 requires the key (nullable) and refuses a folder answer
+	// without it; null keeps the rule above: no account id.
+	// installed-builds: folders-created-by-id
+	rendered.Set("created_by_id", nil)
 	rendered.Set("created_at", wirejson.DateTimeZ(folder.CreatedAt))
 	rendered.Set("updated_at", wirejson.DateTimeZ(folder.UpdatedAt))
 	rendered.Set("metadata", metadata)

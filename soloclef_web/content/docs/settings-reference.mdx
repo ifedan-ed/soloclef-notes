@@ -146,10 +146,8 @@ own keys in a Compose override. See
 | `SOLOCLEF_WORKER_GOOGLE_DRIVE_ENABLED`, `SOLOCLEF_WORKER_GOOGLE_DRIVE_CONCURRENCY` | `true` when Google Drive is set up, and how many files one sync reads at once. |
 | `SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_ID`, `SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_SECRET_FILE`, `SOLOCLEF_API_MICROSOFT_MAIL_TENANT`, `SOLOCLEF_API_MICROSOFT_MAIL_REDIRECT_URI` | Optional, as a group. Microsoft sign-in for Outlook.com and Microsoft 365 mailboxes. |
 | `SOLOCLEF_API_MCP_OAUTH_REDIRECT_URI` | Optional. The public address followed by `/api/v1/connectors/mcp/oauth/callback`, for MCP servers that sign in with OAuth. |
-| `SOLOCLEF_API_EXA_KEY_MODE`, `SOLOCLEF_API_TAVILY_KEY_MODE` | `server` or `user`. Whose key Exa and Tavily search with: the server's own, for everyone, or each person's own from Settings, Connectors. See [Optional features](/docs/optional-features#exa-tavily-and-browserbase-keys). |
-| `SOLOCLEF_API_EXA_API_KEY_FILE`, `SOLOCLEF_API_TAVILY_API_KEY_FILE` | Required in server mode and empty otherwise. The file holding the server's key. |
-| `SOLOCLEF_API_BROWSERBASE_KEY_MODE` | `server`, `user` or `off`. Whose Browserbase account opens pages drawn by JavaScript, or whether the browser is offered at all. |
-| `SOLOCLEF_API_BROWSERBASE_API_KEY_FILE`, `SOLOCLEF_API_BROWSERBASE_PROJECT_ID` | Required in server mode and empty otherwise. The file holding the server's Browserbase key, and the project its sessions are opened in. |
+| `SOLOCLEF_API_EXA_API_KEY_FILE`, `SOLOCLEF_API_TAVILY_API_KEY_FILE` | Optional. The file holding the server's own Exa or Tavily key. Each person can also add their own and chooses which is used. See [Optional features](/docs/optional-features#exa-tavily-and-browserbase-keys). |
+| `SOLOCLEF_API_BROWSERBASE_API_KEY_FILE`, `SOLOCLEF_API_BROWSERBASE_PROJECT_ID` | Optional, as a pair. The file holding the server's own Browserbase key, and the project its sessions are opened in. |
 
 MCP servers have no server settings. Each person adds their own under
 Settings, Connectors.
@@ -189,7 +187,8 @@ report holds are in [Optional features](/docs/optional-features#error-reports).
 | Setting | What it does |
 | --- | --- |
 | `SOLOCLEF_WORKER_PUSH_ENABLED` | `true` or `false`. Whether notifications are also pushed to phones. |
-| `EXPO_ACCESS_TOKEN` | Optional. Only if the app's Expo project has enhanced push security on. |
+| `SOLOCLEF_GO_FCM_SERVICE_ACCOUNT_SOURCE` | The Firebase service account's JSON key on the host, or `/dev/null` when there is none. Android phones are pushed through FCM with it. |
+| `SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE` | `/run/secrets/fcm_service_account` when there is a key, or empty. |
 | `SOLOCLEF_GO_APNS_KEY_SOURCE` | Apple's `.p8` push key on the host, or `/dev/null` when there is none. |
 | `SOLOCLEF_WORKER_APNS_KEY_FILE` | `/run/secrets/apns_key` when there is a key, or empty. |
 | `SOLOCLEF_WORKER_APNS_KEY_ID`, `SOLOCLEF_WORKER_APNS_TEAM_ID`, `SOLOCLEF_WORKER_APNS_TOPIC` | The key's ID, the Apple developer team's ID and the app's bundle ID. |

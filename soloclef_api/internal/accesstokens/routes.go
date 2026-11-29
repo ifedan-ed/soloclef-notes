@@ -55,6 +55,7 @@ type Routes struct {
 
 func (r Routes) Register(api huma.API) {
 	r.registerCreate(api)
+	r.registerCurrent(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "read-personal-access-tokens",
 		Method:      http.MethodGet,
@@ -142,14 +143,24 @@ func (r Routes) serveRevoke(ctx huma.Context) {
 	wirejson.SendNoContent(response)
 }
 
-// session is an authenticated caller whose credential is an interactive
-// session, and the 403 for one whose is not.
-func (r Routes) session(ctx huma.Context, response http.ResponseWriter, requestID string) (principal.Principal, bool) {
+// caller is the authenticated caller, or the 500 for a route that ran
+// without one.
+func (r Routes) caller(ctx huma.Context, response http.ResponseWriter, requestID string) (principal.Principal, bool) {
 	caller, authenticated := principal.FromContext(ctx.Context())
 	if !authenticated {
 		// Unreachable behind the gate; a 500 rather than an unauthenticated
 		// read of someone's keys if the wiring is ever wrong.
 		r.fail(ctx, response, requestID, "the route ran without an authenticated caller", nil)
+		return principal.Principal{}, false
+	}
+	return caller, true
+}
+
+// session is an authenticated caller whose credential is an interactive
+// session, and the 403 for one whose is not.
+func (r Routes) session(ctx huma.Context, response http.ResponseWriter, requestID string) (principal.Principal, bool) {
+	caller, ok := r.caller(ctx, response, requestID)
+	if !ok {
 		return principal.Principal{}, false
 	}
 	if !caller.IsSession() {

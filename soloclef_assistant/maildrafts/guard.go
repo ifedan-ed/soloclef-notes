@@ -44,12 +44,15 @@ type Created struct {
 	ExpiresAt time.Time
 }
 
-// Create stores a draft for its owner and returns its id. It sends
-// nothing and changes nothing in any mailbox. With replaces set, that
-// waiting draft is superseded by this one: a revision is a new draft, so
-// a card already on screen keeps showing the message it was made for and
-// any go-ahead issued for it no longer matches anything sendable.
-func (g *Guard) Create(ctx context.Context, ownerID, provider string, message Message, replaces string) (Created, error) {
+// Create stores a new draft for its owner and returns its id. It sends
+// nothing and changes nothing in any mailbox. A revision of a draft is
+// Revise (revise.go).
+func (g *Guard) Create(ctx context.Context, ownerID, provider string, message Message) (Created, error) {
+	return g.store(ctx, ownerID, provider, message, Revision{})
+}
+
+// store makes the draft, superseding the one revision names, if any.
+func (g *Guard) store(ctx context.Context, ownerID, provider string, message Message, revision Revision) (Created, error) {
 	if _, known := g.Senders[provider]; !known {
 		return Created{}, fmt.Errorf("%w: this kind of mailbox cannot send", errDraftInvalid)
 	}
@@ -64,7 +67,7 @@ func (g *Guard) Create(ctx context.Context, ownerID, provider string, message Me
 	now := g.Now()
 	draft := Draft{ID: id, Provider: provider, AccountID: message.AccountID, Message: message,
 		StoredHash: message.ContentHash(), Status: StatusPending, CreatedAt: now, ExpiresAt: now.Add(DraftLifetime)}
-	if err := g.Rows.Insert(ctx, ownerID, draft, replaces); err != nil {
+	if err := g.Rows.Insert(ctx, ownerID, draft, revision); err != nil {
 		return Created{}, err
 	}
 	label := ""

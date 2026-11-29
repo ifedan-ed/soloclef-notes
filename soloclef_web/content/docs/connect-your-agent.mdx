@@ -10,7 +10,8 @@ academic searches.
 
 Every agent connects with an API key: coding agents such as Claude Code,
 Codex and Cursor, Claude Desktop, and other MCP clients such as Open WebUI.
-The agent acts as you and can do with your documents whatever you can.
+The agent acts as you and can do what its key allows. A key made in Connect
+your agent has all access.
 
 ## Connect an agent
 
@@ -24,7 +25,9 @@ The agent acts as you and can do with your documents whatever you can.
    setup already holds your new key; copy it and follow the steps.
 
 You can also make a key in Settings, API access with Create API key, which
-lets you name it and set an expiry, and then choose Set up an agent.
+lets you name it, set an expiry and choose its access (all access, read only
+or read and write, and which tools), and then choose Set up an agent. An
+agent connected with a limited key is listed only the tools that key may use.
 
 The key is sent as an `Authorization: Bearer` header. A client that can't
 set that header can send it as `X-API-Key` instead.

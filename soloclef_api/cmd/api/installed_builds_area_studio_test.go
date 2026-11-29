@@ -153,60 +153,10 @@ INSERT INTO output_public_links (id, user_id, notebook_output_id, share_token, c
 		{Operation: "POST /api/v1/notebooks/{notebook_id}/studio/outputs/{output_id}/public-link", Path: "/api/v1/notebooks/4001/studio/outputs/4053/public-link", Body: `{"expires_in_days":null}`, Status: 200},
 		{Operation: "GET /api/v1/public/{share_token}", Path: "/api/v1/public/contract-share-open", Anonymous: true, Status: 200},
 		{Operation: "GET /api/v1/public/{share_token}/artifacts/{artifact_id}/content", Path: "/api/v1/public/contract-share-open/artifacts/4020/content", Anonymous: true, Status: 200},
-		// A shared chat's podcast card. Only a shared chat carried one, and
-		// chats can no longer be shared, so no link a build can open today
-		// leads here: the output link's page has no such card. A 404 is the
-		// truth, and PublicPodcastCard reads it as no transcript (res.ok is
-		// false) and a player that cannot load.
-		{Operation: "GET /api/v1/public/{share_token}/podcasts/{podcast_id}", Path: "/api/v1/public/contract-share-open/podcasts/4043", Anonymous: true, Status: 401,
-			Why: "only a shared chat had podcast cards and chats are no longer shared; the card treats a failed read as no transcript"},
-		{Operation: "GET /api/v1/public/{share_token}/podcasts/{podcast_id}/stream", Path: "/api/v1/public/contract-share-open/podcasts/4043/stream", Anonymous: true, Status: 401,
-			Why: "only a shared chat had podcast cards and chats are no longer shared; no output link leads here"},
-		// A live notebook link. Every notebook link was removed with
-		// migration 00019, so every token names nothing. No route serves the
-		// path, so a request without a credential meets the gate's 401
-		// (installedbuilds.Retired, gonePage); the bundle reads it as
-		// "gone", as a 404 (publicLinkFailure in publicApi.ts).
-		{Operation: "GET /api/v1/public-notebooks/{token}", Path: "/api/v1/public-notebooks/contract-notebook-link", Anonymous: true, Status: 401,
-			Why: "retired: no notebook link exists any more (installedbuilds.Retired)"},
-		{Operation: "GET /api/v1/public-notebooks/{token}/sources/{source_id}", Path: "/api/v1/public-notebooks/contract-notebook-link/sources/4010", Anonymous: true, Status: 401,
-			Why: "no notebook link exists any more; reached only from a live page that already said it is gone"},
-		{Operation: "GET /api/v1/public-notebooks/{token}/artifacts/{artifact_id}/manifest", Path: "/api/v1/public-notebooks/contract-notebook-link/artifacts/4020/manifest", Anonymous: true, Status: 401,
-			Why: "no notebook link exists any more; reached only from a live page that already said it is gone"},
-		{Operation: "GET /api/v1/public-notebooks/{token}/artifacts/{artifact_id}/download", Path: "/api/v1/public-notebooks/contract-notebook-link/artifacts/4020/download", Anonymous: true, Status: 401,
-			Why: "no notebook link exists any more; reached only from a live page that already said it is gone"},
 
-		// Settings, Public links: both lists, then a revoke.
+		// Settings, Public links: the list, then a revoke.
 		{Operation: "GET /api/v1/snapshots", Path: "/api/v1/snapshots", Status: 200},
-		// The installed builds read the notebook links beside the output
-		// links and show "Couldn't load" when either fails; branch
-		// fix/desktop-leftovers-tests answers an empty list
-		// (internal/retiredshare).
-		{Operation: "GET /api/v1/notebook-links", Path: "/api/v1/notebook-links", Status: 200},
 		{Operation: "DELETE /api/v1/snapshots/{snapshot_id}", Path: "/api/v1/snapshots/4061", Status: 200},
-		// A notebook link's revoke is offered only for a link the list
-		// showed, and the list is always empty now.
-		{Operation: "DELETE /api/v1/notebook-links/{link_id}", Path: "/api/v1/notebook-links/4070", Status: 404,
-			Why: "offered only for a listed notebook link, and none can be listed; the screen would say it could not revoke a link that does not exist"},
-
-		// The notebook menu's Share: a notebook's live link and a chat's
-		// snapshot. Only a Studio output can be shared now; branch
-		// fix/desktop-leftovers-tests answers both creates 403 in the error
-		// envelope, which the builds show as "This can't be shared publicly."
-		// (where a 404 said "try again" for ever).
-		// The notebook screen and its menu read the live link. With the
-		// route gone the read fails, and the menu reads a failed read as no
-		// link ("A live, read-only link"): nothing on screen breaks.
-		{Operation: "GET /api/v1/notebooks/{notebook_id}/public-link", Path: "/api/v1/notebooks/4001/public-link", Status: 405,
-			Why: "no notebook link exists any more; useNotebookLink's failed read leaves the menu showing no live link (liveOf(undefined) is null)"},
-		{Operation: "POST /api/v1/notebooks/{notebook_id}/public-link", Path: "/api/v1/notebooks/4001/public-link", Body: `{"expires_in_days":7,"regenerate":false}`, Status: 403,
-			Why: "a notebook can no longer be shared; the menu shows \"This can't be shared publicly.\" for a 403"},
-		{Operation: "POST /api/v1/threads/{thread_id}/snapshots", Path: "/api/v1/threads/4080/snapshots", Body: `{"expires_in_days":30}`, Status: 403,
-			Why: "a chat can no longer be shared; the menu shows \"This can't be shared publicly.\" for a 403"},
-		// Stop sharing is offered only while the menu shows a live link,
-		// which it never can now.
-		{Operation: "DELETE /api/v1/notebooks/{notebook_id}/public-link", Path: "/api/v1/notebooks/4001/public-link", Status: 405,
-			Why: "offered only for a live notebook link, and none exists; nothing is shared, so nothing is left running"},
 
 		// Renaming an output, then deleting it, last: the cases above read it.
 		{Operation: "PATCH /api/v1/notebooks/{notebook_id}/studio/outputs/{output_id}", Path: "/api/v1/notebooks/4001/studio/outputs/4055", Body: `{"title":"Tide deck, renamed"}`, Status: 200},

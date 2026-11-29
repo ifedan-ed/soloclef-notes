@@ -11,7 +11,11 @@
 // switch (internal/principal).
 package accesstokens
 
-import "time"
+import (
+	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
+)
 
 // Token is a personal_access_tokens row as PATRead renders it. The secret is
 // not among its columns: only the first sixteen characters are stored in the
@@ -23,4 +27,6 @@ type Token struct {
 	ExpiresAt  *time.Time
 	LastUsedAt *time.Time
 	CreatedAt  time.Time
+	// Scope is what the key may do (internal/apikeyscopes).
+	Scope apikeyscopes.Scope
 }

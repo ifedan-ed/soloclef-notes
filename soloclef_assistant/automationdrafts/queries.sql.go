@@ -9,6 +9,26 @@ import (
 	"context"
 )
 
+const draftWaits = `-- name: DraftWaits :one
+SELECT EXISTS (
+  SELECT 1 FROM automation_drafts
+  WHERE id = $1 AND user_id = $2 AND status = 'pending'
+) AS waits
+`
+
+type DraftWaitsParams struct {
+	ID     string
+	UserID string
+}
+
+// Whether a draft of the owner's is still waiting, whatever its version.
+func (q *Queries) DraftWaits(ctx context.Context, arg DraftWaitsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, draftWaits, arg.ID, arg.UserID)
+	var waits bool
+	err := row.Scan(&waits)
+	return waits, err
+}
+
 const folderChoices = `-- name: FolderChoices :many
 SELECT id, name FROM folders
 WHERE user_id = $1
@@ -51,7 +71,7 @@ func (q *Queries) FolderChoices(ctx context.Context, arg FolderChoicesParams) ([
 const insertDraft = `-- name: InsertDraft :one
 INSERT INTO automation_drafts (user_id, request)
 VALUES ($1, $2)
-RETURNING id
+RETURNING id, encode(sha256(convert_to(request::text, 'UTF8')), 'hex')::text AS version
 `
 
 type InsertDraftParams struct {
@@ -59,12 +79,20 @@ type InsertDraftParams struct {
 	Request []byte
 }
 
-// A draft that passed the create route's own checks, waiting on its card.
-func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (string, error) {
+type InsertDraftRow struct {
+	ID      string
+	Version string
+}
+
+// A draft that passed the create route's own checks, waiting on its card,
+// and its version: the SHA-256 of the request as Postgres holds it (jsonb's
+// text is canonical), computed the same way the card's route computes it
+// (soloclef_api/internal/automationdrafts).
+func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (InsertDraftRow, error) {
 	row := q.db.QueryRow(ctx, insertDraft, arg.UserID, arg.Request)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+	var i InsertDraftRow
+	err := row.Scan(&i.ID, &i.Version)
+	return i, err
 }
 
 const notebookChoices = `-- name: NotebookChoices :many
@@ -111,20 +139,54 @@ const supersedeDraft = `-- name: SupersedeDraft :execrows
 UPDATE automation_drafts
 SET status = 'superseded', replaced_by = $1, updated_at = now()
 WHERE id = $2 AND user_id = $3 AND status = 'pending'
+  AND encode(sha256(convert_to(request::text, 'UTF8')), 'hex') = $4::text
 `
 
 type SupersedeDraftParams struct {
 	ReplacedBy *string
 	ID         string
 	UserID     string
+	Version    string
 }
 
 // The draft a newer one replaces, as its owner's and only while it still
-// waits: a created draft is an automation and stays so.
+// waits (a created draft is an automation and stays so) and still holds
+// the version the revision was made from: one the person edited on its
+// card since is not replaced by a revision of what was there before.
 func (q *Queries) SupersedeDraft(ctx context.Context, arg SupersedeDraftParams) (int64, error) {
-	result, err := q.db.Exec(ctx, supersedeDraft, arg.ReplacedBy, arg.ID, arg.UserID)
+	result, err := q.db.Exec(ctx, supersedeDraft,
+		arg.ReplacedBy,
+		arg.ID,
+		arg.UserID,
+		arg.Version,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const waitingDraft = `-- name: WaitingDraft :one
+SELECT request, encode(sha256(convert_to(request::text, 'UTF8')), 'hex')::text AS version
+FROM automation_drafts
+WHERE id = $1 AND user_id = $2 AND status = 'pending'
+`
+
+type WaitingDraftParams struct {
+	ID     string
+	UserID string
+}
+
+type WaitingDraftRow struct {
+	Request []byte
+	Version string
+}
+
+// A draft of the owner's still waiting, as stored (the person's card edits
+// included), with its version: what a revision starts from.
+func (q *Queries) WaitingDraft(ctx context.Context, arg WaitingDraftParams) (WaitingDraftRow, error) {
+	row := q.db.QueryRow(ctx, waitingDraft, arg.ID, arg.UserID)
+	var i WaitingDraftRow
+	err := row.Scan(&i.Request, &i.Version)
+	return i, err
 }

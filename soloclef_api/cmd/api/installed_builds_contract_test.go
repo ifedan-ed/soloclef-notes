@@ -9,6 +9,8 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -70,8 +72,10 @@ type contractCase struct {
 	// query string. {{name}} is replaced by a value an earlier case
 	// captured.
 	Path string
-	// Body is the JSON body the build sends, or "" for none.
-	Body string
+	// Body is the body the build sends, or "" for none: JSON unless
+	// ContentType names another type.
+	Body        string
+	ContentType string
 	// Upload is a multipart body's fields, sent as the app's upload task
 	// sends them (fields first, then each file); nil for none.
 	Upload *upload
@@ -164,6 +168,22 @@ func TestInstalledBuildsAgainstTheRealServer(t *testing.T) {
 	if _, _, err := signin.SetPassword(ctx, pool, signin.NewHasher(1), "alice@example.test", contractPassword, time.Now().UTC()); err != nil {
 		t.Fatalf("setting Alice's password: %v", err)
 	}
+	// No request leaves this machine: a route that would reach an outside
+	// service on a transport cloned from the default one (the web search
+	// providers', Browserbase's) is sent to a proxy nothing listens on, so
+	// it fails at once, whatever network the test runs on. The server
+	// clones the transport at start, so this is set before it starts; the
+	// environment's proxy variables could not do it, because the standard
+	// library reads them once per process.
+	defaults := http.DefaultTransport.(*http.Transport)
+	proxy := defaults.Proxy
+	defaults.Proxy = func(request *http.Request) (*url.URL, error) {
+		if address, err := netip.ParseAddr(request.URL.Hostname()); err == nil && address.IsLoopback() {
+			return nil, nil
+		}
+		return url.Parse("http://127.0.0.1:9")
+	}
+	t.Cleanup(func() { defaults.Proxy = proxy })
 	settings := contractSettings(t)
 	writeContractFiles(t, settings)
 	emptyContractValkey(t)
@@ -385,6 +405,9 @@ func sendCase(client *http.Client, address, path string, c contractCase, session
 		body, contentType = strings.NewReader(placeholder.ReplaceAllStringFunc(c.Body, func(found string) string {
 			return captured[placeholder.FindStringSubmatch(found)[1]]
 		})), "application/json"
+		if c.ContentType != "" {
+			contentType = c.ContentType
+		}
 	}
 	request, err := http.NewRequest(method(c), "http://"+address+path, body)
 	if err != nil {
@@ -393,11 +416,8 @@ func sendCase(client *http.Client, address, path string, c contractCase, session
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
 	}
-	// What the installed builds send on every request (their
-	// lib/api/client.ts). The API reads nothing from this header any more;
-	// it is sent here because those builds still send it, and it must not
-	// change any answer. Newer builds send X-Soloclef-Client: app instead.
-	request.Header.Set("X-SurfSense-Client-Platform", "mobile")
+	// What the build sends on every request (lib/api/clientHeader.ts).
+	request.Header.Set("X-Soloclef-Client", "app")
 	switch {
 	case c.Bearer != "":
 		request.Header.Set("Authorization", "Bearer "+placeholder.ReplaceAllStringFunc(c.Bearer, func(found string) string {
@@ -434,40 +454,44 @@ func contractSettings(t *testing.T) config.Config {
 	const nowhere = "http://127.0.0.1:9"
 	valkey := os.Getenv(contractValkey)
 	values := map[string]string{
-		"LISTEN_ADDRESS":                 "127.0.0.1:0",
-		"LOG_LEVEL":                      "error",
-		"SHUTDOWN_GRACE_SECONDS":         "5",
-		"DATABASE_URL":                   os.Getenv(contractDatabase),
-		"DATABASE_MAX_CONNECTIONS":       "8",
-		"SESSION_SECRET":                 contractSessionSecret,
-		"REDIS_URL":                      valkey,
-		"CELERY_BROKER_URL":              valkey,
-		"CELERY_DEFAULT_QUEUE":           "contract",
-		"ERROR_REPORT_URL":               "https://errors.example.test/report",
-		"PUBLIC_URL":                     "https://notes.example.test",
-		"FRONTEND_URL":                   "https://notes.example.test",
-		"ALLOWED_ORIGINS":                "https://notes.example.test",
-		"FILE_STORAGE_BACKEND":           "local",
-		"FILE_STORAGE_LOCAL_PATH":        filepath.Join(dir, "files"),
-		"LITELLM_URL":                    nowhere,
-		"LITELLM_KEY_FILE":               keyFile,
-		"CHAT_MODEL":                     "contract-chat",
-		"EMBEDDING_MODEL":                "contract-embedding",
-		"EMBEDDING_DIMENSION":            "8",
-		"QDRANT_URL":                     nowhere,
-		"QDRANT_CHUNK_COLLECTION":        "contract",
-		"QDRANT_SEARCH_HNSW_EF":          "64",
-		"QDRANT_QUANTIZED":               "false",
-		"QDRANT_SEARCH_RESCORE":          "false",
-		"QDRANT_SEARCH_OVERSAMPLING":     "1",
-		"NCBI_TOOL":                      "soloclef-contract-test",
-		"CHAT_MAX_STEPS":                 "4",
-		"CHAT_MAX_TURN_SECONDS":          "30",
-		"SANDBOX_ENABLED":                "false",
-		"BROWSERBASE_KEY_MODE":           "off",
-		"EXA_KEY_MODE":                   "user",
-		"TAVILY_KEY_MODE":                "user",
-		"ERROR_REPORTS_ENABLED":          "false",
+		"LISTEN_ADDRESS":             "127.0.0.1:0",
+		"LOG_LEVEL":                  "error",
+		"SHUTDOWN_GRACE_SECONDS":     "5",
+		"DATABASE_URL":               os.Getenv(contractDatabase),
+		"DATABASE_MAX_CONNECTIONS":   "8",
+		"SESSION_SECRET":             contractSessionSecret,
+		"REDIS_URL":                  valkey,
+		"CELERY_BROKER_URL":          valkey,
+		"CELERY_DEFAULT_QUEUE":       "contract",
+		"ERROR_REPORT_URL":           "https://errors.example.test/report",
+		"PUBLIC_URL":                 "https://notes.example.test",
+		"FRONTEND_URL":               "https://notes.example.test",
+		"ALLOWED_ORIGINS":            "https://notes.example.test",
+		"FILE_STORAGE_BACKEND":       "local",
+		"FILE_STORAGE_LOCAL_PATH":    filepath.Join(dir, "files"),
+		"LITELLM_URL":                nowhere,
+		"LITELLM_KEY_FILE":           keyFile,
+		"CHAT_MODEL":                 "contract-chat",
+		"EMBEDDING_MODEL":            "contract-embedding",
+		"EMBEDDING_DIMENSION":        "8",
+		"QDRANT_URL":                 nowhere,
+		"QDRANT_CHUNK_COLLECTION":    "contract",
+		"QDRANT_SEARCH_HNSW_EF":      "64",
+		"QDRANT_QUANTIZED":           "false",
+		"QDRANT_SEARCH_RESCORE":      "false",
+		"QDRANT_SEARCH_OVERSAMPLING": "1",
+		"NCBI_TOOL":                  "soloclef-contract-test",
+		"CHAT_MAX_STEPS":             "4",
+		"CHAT_MAX_TURN_SECONDS":      "30",
+		"SANDBOX_ENABLED":            "false",
+		// On, as a deployment runs: the build asks GET /api/v1/errors and
+		// sends only while it says app. The collector is an address
+		// nothing listens on; a report is answered before it is forwarded.
+		"ERROR_REPORTS_ENABLED":          "true",
+		"ERROR_REPORTS_ENVIRONMENT":      "contract",
+		"ERROR_REPORTS_WEB_DSN_FILE":     filepath.Join(dir, "dsn-web"),
+		"ERROR_REPORTS_APP_DSN_FILE":     filepath.Join(dir, "dsn-app"),
+		"ERROR_REPORTS_SERVER_DSN_FILE":  filepath.Join(dir, "dsn-server"),
 		"SIGNUP_ALLOWED":                 "false",
 		"OIDC_ENABLED":                   "false",
 		"SMTP_ENABLED":                   "false",
@@ -483,6 +507,20 @@ func contractSettings(t *testing.T) config.Config {
 		// server start as a deployment does, which checks both.
 		"FIGURES_RESVG":    filepath.Join(dir, "resvg"),
 		"FIGURES_FONT_DIR": filepath.Join(dir, "fonts"),
+		// A stand-in Typst and an empty font directory. The server still
+		// runs its start-up check as a deployment does: it executes the
+		// program, which lists the families answer.typ names. An answer's
+		// PDF route then runs whole (the answer read from Postgres, the
+		// document composed, the program run, the bytes checked and sent);
+		// only the typesetting is not real. The real Typst and fonts are
+		// held in soloclef_assistant/answerpdf (real_test.go).
+		"ANSWER_PDF_TYPST":    filepath.Join(dir, "typst"),
+		"ANSWER_PDF_FONT_DIR": filepath.Join(dir, "answer-fonts"),
+	}
+	for _, name := range []string{"ERROR_REPORTS_WEB_DSN_FILE", "ERROR_REPORTS_APP_DSN_FILE", "ERROR_REPORTS_SERVER_DSN_FILE"} {
+		if err := os.WriteFile(values[name], []byte("http://contract@127.0.0.1:9/1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.MkdirAll(values["FILE_STORAGE_LOCAL_PATH"], 0o700); err != nil {
 		t.Fatal(err)
@@ -494,6 +532,20 @@ func contractSettings(t *testing.T) config.Config {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(values["FIGURES_FONT_DIR"], "Stand-in.ttf"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// "fonts" answers the families the check asks for (a new one in
+	// answer.typ fails the start here, naming it, until it is added);
+	// "compile" reads the document and writes the smallest PDF the
+	// server's own check accepts (it must start with %PDF-).
+	typst := "#!/bin/sh\ncase \"$1\" in\n" +
+		"fonts) printf '%s\\n' Carlito 'Noto Sans CJK SC' 'Noto Sans Mono CJK SC' 'DejaVu Sans' 'DejaVu Sans Mono' 'Latin Modern Math' 'Latin Modern Roman' FreeSans 'Noto Color Emoji' ;;\n" +
+		"compile) cat >/dev/null; printf '%%PDF-1.7\\n%%%%EOF\\n' ;;\n" +
+		"*) exit 2 ;;\nesac\n"
+	if err := os.WriteFile(values["ANSWER_PDF_TYPST"], []byte(typst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(values["ANSWER_PDF_FONT_DIR"], 0o700); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := config.Load(func(name string) string { return values[strings.TrimPrefix(name, "SOLOCLEF_API_")] })

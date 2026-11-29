@@ -32,7 +32,9 @@
 // stall timeout. With the pieces below and a 60 second timeout that is 0.5
 // KB/s for a copied stream and 4.3 KB/s for a file sent by sendfile -- a
 // 45 MB video at that speed would take three hours, which no viewer is
-// waiting for.
+// waiting for. The floor is the client's own only on a connection accepted
+// through Paced (connections.go); on any other, a write is accepted by the
+// kernel's send buffer and the deadline times that buffer draining.
 //
 // # Sendfile, and why it is sent in pieces
 //

@@ -2,8 +2,9 @@
 // in every feature slice.
 //
 // The REST client is created from settings, then each slice registers its own
-// tools. There is no selection of any kind: the caller's API key is its
-// account, and the account is the whole scope of every tool.
+// tools. The caller's API key is its account; what the key may do (its
+// scope, internal/keyscope) decides which tools that caller is listed and may
+// call.
 package mcpserver
 
 import (
@@ -83,6 +84,8 @@ func Build(configuration settings.Settings) (*mcp.Server, *restclient.Client, er
 
 	server.AddReceivingMiddleware(unknownToolAsResult)
 	server.AddReceivingMiddleware(listInRegistrationOrder(order))
+	// Added last, so outermost (each call wraps the handler built so far).
+	server.AddReceivingMiddleware(withinKeyScope)
 	return server, client, nil
 }
 

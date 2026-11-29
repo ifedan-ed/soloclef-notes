@@ -26,7 +26,7 @@ func TestBrowserbaseConnectionsKeepTheirProject(t *testing.T) {
 INSERT INTO "user" (id, email) VALUES ('11111111-1111-4111-8111-111111111111', 'a@example.test');
 INSERT INTO web_search_connections (user_id, provider, api_key, key_mask) VALUES
  ('11111111-1111-4111-8111-111111111111', 'exa', 'sealed', '••••1234');`)
-	if _, err := schema.Migrate(ctx, pool, testKeys); err != nil {
+	if _, err := schema.UpTo(ctx, pool, browserbaseConnections, testKeys); err != nil {
 		t.Fatalf("migrating: %v", err)
 	}
 	exec(t, pool, `INSERT INTO web_search_connections (user_id, provider, api_key, key_mask, project_id) VALUES

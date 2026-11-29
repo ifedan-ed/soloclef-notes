@@ -45,6 +45,7 @@ const view = {
 		failure: null,
 		superseded_by: null,
 		blocked: null,
+		content_hash: "sha256:abc",
 	},
 	confirmation: {
 		token: "tok-once",

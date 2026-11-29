@@ -61,11 +61,11 @@ func (shelf) ChunkIDsOfDocuments(context.Context, string, []int64) ([]int64, err
 
 func (shelf) DocumentsInFolders(context.Context, string, []int64) ([]int64, error) { return nil, nil }
 
-// noKeys is an account with no web search connected.
+// noKeys is an account with no web search key to use.
 type noKeys struct{}
 
-func (noKeys) Key(context.Context, string, websearch.Provider) (string, bool, error) {
-	return "", false, nil
+func (noKeys) Key(context.Context, string, websearch.Provider) (websearch.Key, bool, error) {
+	return websearch.Key{}, false, nil
 }
 
 // account is the prompt's rows and the model choice of the one account.

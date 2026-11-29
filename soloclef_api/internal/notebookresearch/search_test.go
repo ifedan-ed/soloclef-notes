@@ -170,7 +170,7 @@ func TestWhyASourceGaveNothing(t *testing.T) {
 	}{
 		"PubMed is down":          {Routes{Papers: &papers{failing: map[string]error{"pubmed": errUnreachable}}, Web: web{}}, "pubmed", "source_busy", "PubMed didn't answer"},
 		"PubMed runs out of time": {Routes{Papers: &papers{failing: map[string]error{"pubmed": context.DeadlineExceeded}}, Web: web{}}, "pubmed", "source_timeout", "too long"},
-		"Exa is not connected":    {Routes{Papers: &papers{}, Web: web{}}, "exa", "source_not_connected", "Exa isn't connected"},
+		"Exa is not set up":       {Routes{Papers: &papers{}, Web: web{}}, "exa", "source_not_connected", "Exa isn't set up"},
 		"Tavily refuses the key":  {Routes{Papers: &papers{}, Web: web{connected: both, failing: map[websearch.Provider]error{websearch.Tavily: websearch.ErrKeyRejected}}}, "tavily", "source_key_rejected", "Tavily refused"},
 		"Exa is out of quota":     {Routes{Papers: &papers{}, Web: web{connected: both, failing: map[websearch.Provider]error{websearch.Exa: websearch.ErrQuota}}}, "exa", "source_quota", "out of credit"},
 		"Scholar is not searched": {Routes{Papers: &papers{}, Web: web{}}, "google_scholar", "source_unavailable", "Google Scholar can't be searched on this server"},

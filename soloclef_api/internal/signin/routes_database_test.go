@@ -17,7 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/knowndevice"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signintries"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/testpostgres"
 )
 
@@ -41,6 +43,8 @@ type harness struct {
 	// routes is what h.api serves, and mail everything it was asked to send.
 	routes Routes
 	mail   *recordingMailer
+	// tries holds the routes' counts of wrong passwords (tries.go).
+	tries *signintries.MemoryStore
 }
 
 func newHarness(t *testing.T) (*harness, func(sql string, args ...any) int) {
@@ -62,9 +66,16 @@ func newHarness(t *testing.T) (*harness, func(sql string, args ...any) int) {
 	h := &harness{t: t, clock: time.Now().UTC().Truncate(time.Second), pool: pool}
 	h.api = humago.New(http.NewServeMux(), huma.DefaultConfig("test", "0"))
 	h.mail = &recordingMailer{}
+	h.tries = &signintries.MemoryStore{}
+	devices, err := knowndevice.NewKeys(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.routes = Routes{
-		Pool:   pool,
-		Secret: secret,
+		Pool:    pool,
+		Secret:  secret,
+		Tries:   signintries.Counter{Store: h.tries, Now: func() time.Time { return h.clock }},
+		Devices: devices,
 		Cookies: CookiePolicy{SessionName: "s_session", RefreshName: "s_refresh",
 			SameSite: "lax", SecurePolicy: "auto"},
 		Hasher: NewHasher(2),
@@ -206,6 +217,9 @@ func TestEveryRefusedSignInIsTheSameAnswer(t *testing.T) {
 		{"an account with no password", "sso@example.test", alicePassword},
 		{"no password at all", "alice@example.test", ""},
 	} {
+		// Each case on a fresh count: the waits that wrong passwords earn
+		// are tries.go's to test (tries_database_test.go).
+		h.tries.Reset()
 		for _, answer := range []*httptest.ResponseRecorder{h.webSignIn(c.address, c.password), h.phoneSignIn(c.address, c.password, "phone")} {
 			if answer.Code != http.StatusBadRequest || !strings.Contains(answer.Body.String(), `"message":"LOGIN_BAD_CREDENTIALS"`) {
 				t.Errorf("%s: %d %s", c.name, answer.Code, answer.Body)
@@ -247,7 +261,7 @@ func TestARefreshRotatesAndASpentTokenUsedLaterEndsOnlyThatSignIn(t *testing.T) 
 	bob := pairOf(t, h.phoneSignIn("bob@example.test", bobPassword, "Bob's phone"))
 	alice := pairOf(t, h.phoneSignIn("alice@example.test", alicePassword, "Alice's phone"))
 	h.exec(`INSERT INTO push_devices (user_id, token, kind, platform, session_family_id) VALUES
- ($1, 'ExponentPushToken[bob]', 'expo', 'ios', $2), ($3, 'ExponentPushToken[alice]', 'expo', 'ios', $4)`,
+ ($1, 'fcm-token-bob', 'fcm', 'ios', $2), ($3, 'fcm-token-alice', 'fcm', 'ios', $4)`,
 		testpostgres.Bob, *bob.SessionID, testpostgres.Alice, *alice.SessionID)
 
 	h.clock = h.clock.Add(10 * time.Minute)

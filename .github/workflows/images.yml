@@ -1,0 +1,190 @@
+# Builds every image the stack runs (docker/docker-compose.go.yml) and
+# publishes it to the GitHub Container Registry as
+# ghcr.io/<owner>/soloclef-<image>, for amd64 and arm64.
+#
+# Tags:
+#   latest             the newest build of the default branch
+#   <short sha>        every build, e.g. 1a2b3c4
+#   1.4.0, 1.4         from a v1.4.0 tag
+#
+# docker/quickstart runs these images instead of building them.
+#
+# How a multi-CPU image is made here: each image is built once per CPU on a
+# runner of that CPU (no emulation, so the Rust and cgo builds run at native
+# speed), pushed by digest only, and then one job per image joins the two
+# digests under the tags. An image is published only when both of its builds
+# succeeded; one image failing does not hold back the others.
+
+name: Images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# A newer push to the same branch or tag replaces a build still running.
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.image.name }} (${{ matrix.cpu.arch }})
+    runs-on: ${{ matrix.cpu.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # One entry per image: its build context, Dockerfile and stage, as
+        # docker/docker-compose.go.yml builds it.
+        image:
+          - { name: api, context: ., file: soloclef_api/Dockerfile, target: "" }
+          - { name: worker, context: ., file: soloclef_worker/Dockerfile, target: "" }
+          - { name: indexer, context: ., file: soloclef_worker/Dockerfile.indexer, target: "" }
+          - { name: migrate, context: ., file: soloclef_schema/Dockerfile, target: "" }
+          - { name: parse-service, context: soloclef_parse_service, file: soloclef_parse_service/Dockerfile, target: "" }
+          - { name: mcp, context: soloclef_mcp_go, file: soloclef_mcp_go/Dockerfile, target: production }
+          - { name: sandboxd, context: soloclef_sandboxd, file: soloclef_sandboxd/Dockerfile, target: production }
+          - { name: sandbox, context: docker/sandbox, file: docker/sandbox/Dockerfile, target: "" }
+          # The web app's static files inside Caddy (the compose `proxy`
+          # service), built without any one server's settings.
+          - { name: web, context: soloclef_web, file: soloclef_web/Dockerfile, target: site }
+        cpu:
+          - { arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v5
+
+      # Registry names must be lower case; a fork's owner may not be.
+      - name: Image name
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "IMAGE=ghcr.io/${owner}/soloclef-${{ matrix.image.name }}" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      # Labels only here (source, revision, version); the tags are put on in
+      # the merge job, once both CPUs are built.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
+          target: ${{ matrix.image.target }}
+          platforms: ${{ matrix.cpu.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Only the web app reads a build argument: the commit its browser
+          # crash reports name. The other Dockerfiles ignore it.
+          build-args: |
+            NEXT_PUBLIC_BUILD_COMMIT=${{ env.SHORT_SHA }}
+          # Pushed under its digest alone, without a tag.
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          # One cache per image and CPU, so builds never evict each other's.
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.cpu.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.cpu.arch }}
+
+      # The digest, handed to the merge job as an empty file named after it.
+      - name: Keep the digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          touch "$RUNNER_TEMP/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.image.name }}-${{ matrix.cpu.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: publish ${{ matrix.name }}
+    needs: build
+    # Runs even when some builds failed, so each image is judged on its own
+    # two builds; a cancelled run publishes nothing.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [api, worker, indexer, migrate, parse-service, mcp, sandboxd, sandbox, web]
+    steps:
+      - name: Image name
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "IMAGE=ghcr.io/${owner}/soloclef-${{ matrix.name }}" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-${{ matrix.name }}-*
+          merge-multiple: true
+
+      # Both CPUs or nothing: an image that runs on one of them only would
+      # fail on the other with no hint why.
+      - name: Check both builds
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          count="$(find . -maxdepth 1 -type f | wc -l)"
+          if [ "$count" -ne 2 ]; then
+            echo "::error::${{ matrix.name }}: expected 2 builds (amd64, arm64), found $count; not published"
+            exit 1
+          fi
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        env:
+          # Annotations go on the multi-CPU index, which is what GHCR shows.
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short,prefix=
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # One index over the two digests, under every tag the metadata step
+      # chose, carrying its annotations (source repository, description).
+      - name: Publish
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          args=()
+          while IFS= read -r tag; do args+=(--tag "$tag"); done \
+            < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          while IFS= read -r note; do args+=(--annotation "$note"); done \
+            < <(jq -r '.annotations[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          for digest in *; do args+=("${IMAGE}@sha256:${digest}"); done
+          docker buildx imagetools create "${args[@]}"
+
+      - name: Show
+        run: docker buildx imagetools inspect "${IMAGE}:${{ steps.meta.outputs.version }}"

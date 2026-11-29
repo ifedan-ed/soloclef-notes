@@ -251,7 +251,6 @@ func TestRollingBackToZeroLeavesNothingAndTheMigrationsApplyAgain(t *testing.T) 
 var ownedThroughAParent = map[string]string{
 	"user":                       "the account itself",
 	"site_settings":              "the operator's, not an account's",
-	"push_tickets":               "keyed by a device's token; the provider's receipt names no account",
 	"models":                     "owned through its connection, which is the operator's or one account's",
 	"connections":                "user_id is NULL for the operator's own connection",
 	"document_versions":          "owned through its document",

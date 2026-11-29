@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/knowndevice"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/oidc"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signin"
@@ -231,6 +232,10 @@ func newHarness(t *testing.T) *harness {
 	envelope := errorenvelope.Writer{ReportURL: "https://notes.example/contact"}
 	verifier := oidc.NewVerifier(h.provider.issuer, testClientID)
 	verifier.Now, verifier.Directory.Now = now, now
+	devices, err := knowndevice.NewKeys(testSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.routes = Routes{
 		Enabled: true,
 		Settings: Settings{
@@ -243,6 +248,7 @@ func newHarness(t *testing.T) *harness {
 			Pool: h.pool, Secret: testSecret,
 			Cookies: signin.CookiePolicy{SessionName: "s_session", RefreshName: "s_refresh", SameSite: "lax", SecurePolicy: "always"},
 			Hasher:  signin.NewHasher(1), Errors: envelope, Logger: logger, Now: now,
+			Devices: devices,
 		},
 		Secret: testSecret,
 		Errors: envelope,

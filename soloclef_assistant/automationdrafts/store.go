@@ -23,37 +23,71 @@ type Choice struct {
 // that is still waiting.
 var ErrNotWaiting = errors.New("automationdrafts: the draft to replace is not waiting")
 
+// ErrRevisionStale is a revision of a version of the draft that is no
+// longer the stored one: the person edited it on its card since (revise.go).
+var ErrRevisionStale = errors.New("automationdrafts: the draft changed since the revision was based on it")
+
+// Revision names the draft a new one replaces and the version of it the new
+// one was made from. The zero Revision is a new draft.
+type Revision struct {
+	DraftID string
+	Version string
+}
+
+// Saved is a draft just kept: its id and its version.
+type Saved struct {
+	ID      string
+	Version string
+}
+
 // Store keeps drafts in automation_drafts and reads what a draft may name.
 type Store struct {
 	Pool *pgxpool.Pool
 }
 
 // Save stores a checked request as a draft waiting on its card, and returns
-// its id. With replaces, the older draft is set aside in the same
-// transaction, so the older card says "replaced" exactly when the newer one
-// exists; a replaces that is not the caller's waiting draft saves nothing
-// (ErrNotWaiting).
-func (s Store) Save(ctx context.Context, userID string, request []byte, replaces string) (string, error) {
-	var id string
+// its id and version. With a revision, the older draft is set aside in the
+// same transaction, so the older card says "replaced" exactly when the
+// newer one exists, and only if it still holds the version the revision was
+// made from: ErrRevisionStale when the person edited it since, ErrNotWaiting
+// when it is not the caller's waiting draft. Either saves nothing.
+func (s Store) Save(ctx context.Context, userID string, request []byte, revision Revision) (Saved, error) {
+	var saved Saved
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := New(tx)
-		var err error
-		if id, err = q.InsertDraft(ctx, InsertDraftParams{UserID: userID, Request: request}); err != nil {
-			return err
-		}
-		if replaces == "" {
-			return nil
-		}
-		changed, err := q.SupersedeDraft(ctx, SupersedeDraftParams{ReplacedBy: &id, ID: replaces, UserID: userID})
+		row, err := q.InsertDraft(ctx, InsertDraftParams{UserID: userID, Request: request})
 		if err != nil {
 			return err
 		}
-		if changed == 0 {
-			return ErrNotWaiting
+		saved = Saved{ID: row.ID, Version: row.Version}
+		if revision.DraftID == "" {
+			return nil
 		}
-		return nil
+		changed, err := q.SupersedeDraft(ctx, SupersedeDraftParams{ReplacedBy: &row.ID, ID: revision.DraftID, UserID: userID, Version: revision.Version})
+		if err != nil || changed == 1 {
+			return err
+		}
+		waits, err := q.DraftWaits(ctx, DraftWaitsParams{ID: revision.DraftID, UserID: userID})
+		if err != nil {
+			return err
+		}
+		if waits {
+			return ErrRevisionStale
+		}
+		return ErrNotWaiting
 	})
-	return id, err
+	return saved, err
+}
+
+// Current is a draft of the caller's that still waits, as stored (the
+// person's edits on its card included), and its version; ErrNotWaiting when
+// there is none.
+func (s Store) Current(ctx context.Context, userID, draftID string) ([]byte, string, error) {
+	row, err := New(s.Pool).WaitingDraft(ctx, WaitingDraftParams{ID: draftID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", ErrNotWaiting
+	}
+	return row.Request, row.Version, err
 }
 
 // Notebooks are the caller's notebooks, newest first.

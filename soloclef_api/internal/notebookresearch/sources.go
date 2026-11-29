@@ -87,7 +87,7 @@ func (r Routes) find(ctx context.Context, userID, source, query string, deep boo
 		case err == nil:
 			return webRows(results, source), nil
 		case errors.Is(err, websearch.ErrNotConnected):
-			return nil, &failure{"source_not_connected", sourceNames[source] + " isn't connected. Add its connector in Settings, then search again."}
+			return nil, &failure{"source_not_connected", sourceNames[source] + " isn't set up. Add a key in Settings, Connectors, then search again."}
 		case errors.Is(err, websearch.ErrKeyRejected):
 			return nil, &failure{"source_key_rejected", sourceNames[source] + " refused your API key. Check its connector."}
 		case errors.Is(err, websearch.ErrQuota):
@@ -258,7 +258,8 @@ type sourcesStatus struct {
 
 // The reasons a source is greyed out.
 const (
-	// notConnected: the account has not connected the service's key.
+	// notConnected: there is no key for the account to use, the server's
+	// or its own.
 	notConnected = "not_connected"
 	// notAvailable: this server does not search the source at all.
 	notAvailable = "not_available"

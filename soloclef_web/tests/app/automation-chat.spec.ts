@@ -156,3 +156,49 @@ test("a vague request gets a question, and an impossible one is told what cannot
 			path: `${SHOTS}/automation-cannot-${testInfo.project.name}.png`,
 		});
 });
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`the chat's change to a draft keeps what the person edited on the card (${scheme})`, async ({
+		page,
+		notebook,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await page.addInitScript((value) => localStorage.setItem("soloclef-theme", value), scheme);
+		const project = testInfo.project.name;
+		const drafted = uniqueName("E2E revise");
+		const edited = `${drafted} (mine)`;
+		await page.goto(`/dashboard/notebooks/${notebook.id}`);
+		const width = page.viewportSize()?.width ?? 1280;
+		if (width < 1024) await page.getByRole("tab", { name: /^Chat/ }).click();
+		await waitForChatReady(page);
+		await send(page, `Create an automation that E2E_AUTOMATION_DRAFT ${drafted}`);
+		const first = page.getByTestId("automation-draft-card").last();
+		await expect(first.getByLabel("Name")).toHaveValue(drafted, { timeout: 30_000 });
+
+		// The person renames it on the card; the change is kept on the draft.
+		await first.getByLabel("Name").fill(edited);
+		await expect(first.getByTestId("automation-draft-saved")).toHaveText("Changes saved");
+		await first.getByTestId("automation-draft-saved").scrollIntoViewIfNeeded();
+		if (SHOTS)
+			await page.screenshot({ path: `${SHOTS}/automation-draft-saved-${scheme}-${project}.png` });
+
+		// The chat is asked for another change. Its revision of the version it
+		// drafted is refused and it is shown the person's; the new card keeps
+		// the person's name and has the chat's new task.
+		await send(page, "Make it three bullet points instead. E2E_AUTOMATION_REVISE");
+		await expect(assistantMessages(page).last()).toContainText("the new card keeps your changes", {
+			timeout: 30_000,
+		});
+		// The revision replaced the person's draft (the store supersedes it in the
+		// same transaction); the chat shows the newest turn's card.
+		const revised = page.getByTestId("automation-draft-card").last();
+		await expect(revised.getByTestId("automation-draft-title")).toHaveText("Automation draft");
+		await expect(revised.getByLabel("Name")).toHaveValue(edited);
+		await expect(revised.getByLabel("What it does")).toHaveValue(
+			"E2E revised: summarise this week's documents in three bullet points."
+		);
+		await revised.getByLabel("What it does").scrollIntoViewIfNeeded();
+		if (SHOTS)
+			await page.screenshot({ path: `${SHOTS}/automation-draft-revised-${scheme}-${project}.png` });
+	});
+}

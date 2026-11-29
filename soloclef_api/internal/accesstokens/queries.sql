@@ -10,7 +10,9 @@ SELECT id,
        token_prefix,
        expires_at,
        last_used_at,
-       created_at
+       created_at,
+       access,
+       tools
 FROM personal_access_tokens
 WHERE user_id = $1
 ORDER BY created_at DESC, id DESC;
@@ -25,8 +27,17 @@ WHERE id = $1 AND user_id = $2;
 
 -- name: InsertToken :one
 -- A new key: its owner, the hash of the key and the short prefix the list
--- shows, never the key itself (create_route.go). created_at is the
--- database's, so a key minted in a transaction is stamped with its time.
-INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+-- shows, never the key itself (create_route.go), and what it may do
+-- (internal/apikeyscopes). created_at is the database's, so a key minted in
+-- a transaction is stamped with its time.
+INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label, expires_at, access, tools)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id, expires_at;
+
+-- name: CurrentToken :one
+-- The key a request presented, as /api/v1/pats/current describes it. Keyed
+-- by the account as well as the id the gate resolved, so the row is always
+-- the caller's own.
+SELECT id, label, access, tools, expires_at
+FROM personal_access_tokens
+WHERE id = $1 AND user_id = $2;

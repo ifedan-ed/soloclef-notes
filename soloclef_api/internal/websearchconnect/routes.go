@@ -18,23 +18,23 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
+	"git.danvics.com/danvics/soloclef/soloclef_assistant/keychoice"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/pagereader/browserbase"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/mcpserver"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/sealedsecret"
 )
 
-// Routes serves the three routes. All fields are required.
+// Routes serves the four routes. All fields are required.
 type Routes struct {
 	Rows     Rows
 	Verifier Verifier
 	// Browser checks a Browserbase account before it is saved.
 	Browser BrowserVerifier
-	// Modes is each provider's key mode (exa, tavily, browserbase), as the
-	// deployment set it; Browserbase alone may be off, and is then not
-	// listed at all.
-	Modes map[string]keymode.Mode
+	// ServerKeys says which providers (exa, tavily, browserbase) the
+	// deployment has a key of its own for: every provider is named, true
+	// or false. It is never the key: these routes have no use for it.
+	ServerKeys map[string]bool
 	// Seal seals a key before it is stored: sealedsecret under the web
 	// search purpose, the one the chat's tools open it with.
 	Seal   sealedsecret.Seal
@@ -48,15 +48,12 @@ func (r Routes) Check() error {
 		return errors.New("websearchconnect: the rows, the verifiers, the seal and the logger are all required")
 	}
 	for _, provider := range allProviders {
-		mode, set := r.Modes[provider]
-		switch {
-		case !set:
-			return errors.New("websearchconnect: no key mode for " + provider)
-		case mode == keymode.Off && provider != Browserbase:
-			return errors.New("websearchconnect: only Browserbase may be off")
-		case mode != keymode.Server && mode != keymode.User && mode != keymode.Off:
-			return errors.New("websearchconnect: " + provider + "'s key mode is not one of server, user, off")
+		if _, said := r.ServerKeys[provider]; !said {
+			return errors.New("websearchconnect: whether the server has a key for " + provider + " is not said")
 		}
+	}
+	if len(r.ServerKeys) != len(allProviders) {
+		return errors.New("websearchconnect: ServerKeys names a provider that is not one")
 	}
 	return nil
 }
@@ -65,10 +62,12 @@ func (r Routes) Check() error {
 const (
 	sessionRequired  = "This action requires an interactive session"
 	unknownProvider  = "The providers are exa, tavily and browserbase"
-	serverProvided   = "This server provides its own key for this service; it cannot be changed here"
+	noServerKey      = "This server has no key for this service"
+	noOwnKey         = "Add your own key first"
+	usesRequired     = "Choose server or own"
 	projectRequired  = "Enter the Browserbase project id"
 	projectMalformed = "A project id is one line of letters, digits and dashes"
-	notConnected     = "This provider is not connected"
+	notConnected     = "You have no key of your own for this service"
 	keyRequired      = "Enter the API key"
 	keyMalformed     = "An API key is one line of letters, digits and punctuation, without spaces"
 )
@@ -76,7 +75,7 @@ const (
 // mostKeyBytes is the longest key accepted: far beyond either provider's.
 const mostKeyBytes = 512
 
-// Register adds the three operations.
+// Register adds the four operations.
 func (r Routes) Register(api huma.API) {
 	stream := func(serve func(huma.Context)) *huma.StreamResponse { return &huma.StreamResponse{Body: serve} }
 	type named struct {
@@ -84,50 +83,65 @@ func (r Routes) Register(api huma.API) {
 	}
 	huma.Register(api, huma.Operation{
 		OperationID: "web-search-connections", Method: http.MethodGet, Path: ListPath,
-		Summary:     "The account's web search connections",
-		Description: "Exa, Tavily and Browserbase, each with the deployment's key mode and, in user mode, connected or not with the stored key's mask. Never a key.",
+		Summary:     "The account's keys for Exa, Tavily and Browserbase",
+		Description: "Each provider: whether the server has a key, the account's own key's mask if it added one, and which of the two its calls use. Never a key.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.list), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "connect-web-search", Method: http.MethodPut, Path: ProviderPath,
-		Summary:     "Connect Exa, Tavily or Browserbase",
-		Description: "Checks the key (and Browserbase's project) with the provider, then stores it sealed. User mode and a session only.",
+		Summary:     "Add your own Exa, Tavily or Browserbase key",
+		Description: "Checks the key (and Browserbase's project) with the provider, then stores it sealed and chooses it. A session only.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *named) (*huma.StreamResponse, error) { return stream(r.connect), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "disconnect-web-search", Method: http.MethodDelete, Path: ProviderPath,
-		Summary:     "Disconnect Exa, Tavily or Browserbase",
-		Description: "Removes the stored key. User mode and a session only.", Tags: []string{"connectors"},
+		Summary:     "Remove your own Exa, Tavily or Browserbase key",
+		Description: "Removes the account's own key and its choice. A session only.", Tags: []string{"connectors"},
 	}, func(context.Context, *named) (*huma.StreamResponse, error) { return stream(r.disconnect), nil })
+	huma.Register(api, huma.Operation{
+		OperationID: "choose-web-search-key", Method: http.MethodPut, Path: UsesPath,
+		Summary:     "Choose which key Exa, Tavily or Browserbase uses",
+		Description: `Body {"uses": "server" | "own"}: the server's key, where it has one, or the account's own, once added. A session only.`,
+		Tags:        []string{"connectors"},
+	}, func(context.Context, *named) (*huma.StreamResponse, error) { return stream(r.choose), nil })
 }
 
 // allProviders are the three, in the order the screen lists them.
 var allProviders = []string{string(websearch.Exa), string(websearch.Tavily), Browserbase}
 
-// shown is one provider as the screen reads it. Mode is the deployment's:
-// "server" is connected for everyone, with nothing of the key shown;
-// "user" is this account's own connection, or none.
+// shown is one provider as the screen reads it. ServerKey says only that
+// the deployment has a key: nothing of it is ever shown. OwnKey is the
+// account's own key, or null. Uses is the key the account's calls use now
+// (keychoice.Decide, the rule the tools follow), or null when there is
+// none: the provider is not set up for the account.
 type shown struct {
-	Provider    string  `json:"provider"`
-	Mode        string  `json:"mode"`
-	Connected   bool    `json:"connected"`
-	KeyMask     *string `json:"key_mask"`
-	ProjectID   *string `json:"project_id"`
-	ConnectedAt *string `json:"connected_at"`
+	Provider  string  `json:"provider"`
+	ServerKey bool    `json:"server_key"`
+	OwnKey    *ownKey `json:"own_key"`
+	Uses      *string `json:"uses"`
 }
 
-func shownOf(provider string, mode keymode.Mode, connected *Connected) shown {
-	answer := shown{Provider: provider, Mode: string(mode)}
-	switch {
-	case mode == keymode.Server:
-		// Everyone's, and nobody's to see: no mask, no project, no date.
-		answer.Connected = true
-	case connected != nil:
-		at := connected.ConnectedAt.UTC().Format(time.RFC3339)
-		answer.Connected, answer.KeyMask, answer.ConnectedAt = true, &connected.KeyMask, &at
-		if connected.ProjectID != "" {
-			answer.ProjectID = &connected.ProjectID
+// ownKey is the account's own key as the screen shows it: its mask, and
+// Browserbase's project, which is an id and not a secret.
+type ownKey struct {
+	KeyMask   string  `json:"key_mask"`
+	ProjectID *string `json:"project_id"`
+	AddedAt   string  `json:"added_at"`
+}
+
+func shownOf(provider string, serverKey bool, stored *Connected) shown {
+	answer := shown{Provider: provider, ServerKey: serverKey}
+	var choice *keychoice.Uses
+	if stored != nil {
+		answer.OwnKey = &ownKey{KeyMask: stored.KeyMask, AddedAt: stored.ConnectedAt.UTC().Format(time.RFC3339)}
+		if stored.ProjectID != "" {
+			answer.OwnKey.ProjectID = &stored.ProjectID
 		}
+		choice = &stored.Uses
+	}
+	if uses, ok := keychoice.Decide(serverKey, choice); ok {
+		value := string(uses)
+		answer.Uses = &value
 	}
 	return answer
 }
@@ -142,18 +156,12 @@ func providerNamed(name string) (string, bool) {
 	return "", false
 }
 
-// userMode answers a change to a provider that is not the account's to
-// change (server mode, or Browserbase off), and reports whether it may go
-// on. Unknown providers are 404, as before.
-func (r Routes) userMode(c call, name string) (string, bool) {
+// known answers a path that names no provider, and reports whether the
+// request may go on.
+func (r Routes) known(c call, name string) (string, bool) {
 	provider, known := providerNamed(name)
-	mode := r.Modes[provider]
-	switch {
-	case !known || mode == keymode.Off:
+	if !known {
 		r.Errors.Write(c.response, http.StatusNotFound, unknownProvider, c.requestID)
-		return "", false
-	case mode == keymode.Server:
-		r.Errors.Write(c.response, http.StatusConflict, serverProvided, c.requestID)
 		return "", false
 	}
 	return provider, true
@@ -216,19 +224,13 @@ func (r Routes) list(ctx huma.Context) {
 		Providers []shown `json:"providers"`
 	}{Providers: make([]shown, 0, len(allProviders))}
 	for _, provider := range allProviders {
-		mode := r.Modes[provider]
-		if mode == keymode.Off {
-			continue
-		}
 		var held *Connected
-		// A key stored for a server-mode provider is not read: the mode
-		// decides, and the server's key is the one in use.
 		for index := range stored {
-			if mode == keymode.User && stored[index].Provider == provider {
+			if stored[index].Provider == provider {
 				held = &stored[index]
 			}
 		}
-		answer.Providers = append(answer.Providers, shownOf(provider, mode, held))
+		answer.Providers = append(answer.Providers, shownOf(provider, r.ServerKeys[provider], held))
 	}
 	r.send(c, http.StatusOK, answer)
 }
@@ -238,7 +240,7 @@ func (r Routes) connect(ctx huma.Context) {
 	if !ok {
 		return
 	}
-	provider, ok := r.userMode(c, ctx.Param("provider"))
+	provider, ok := r.known(c, ctx.Param("provider"))
 	if !ok {
 		return
 	}
@@ -317,9 +319,9 @@ func (r Routes) connect(ctx huma.Context) {
 		r.failed(c, "could not store the key", err)
 		return
 	}
-	r.Logger.LogAttrs(ctx.Context(), slog.LevelInfo, "web search connected",
+	r.Logger.LogAttrs(ctx.Context(), slog.LevelInfo, "an own web search key was added",
 		slog.String("user_id", c.caller.UserID), slog.String("provider", provider))
-	r.send(c, http.StatusOK, shownOf(provider, keymode.User, &stored))
+	r.send(c, http.StatusOK, shownOf(provider, r.ServerKeys[provider], &stored))
 }
 
 func (r Routes) disconnect(ctx huma.Context) {
@@ -327,7 +329,7 @@ func (r Routes) disconnect(ctx huma.Context) {
 	if !ok {
 		return
 	}
-	provider, ok := r.userMode(c, ctx.Param("provider"))
+	provider, ok := r.known(c, ctx.Param("provider"))
 	if !ok {
 		return
 	}
@@ -341,6 +343,61 @@ func (r Routes) disconnect(ctx huma.Context) {
 		return
 	}
 	wirejson.SendNoContent(c.response)
+}
+
+// choose sets which key the account's calls use. A key that is not there
+// cannot be chosen: the server's where the deployment has none, the
+// account's own before it is added. Choosing the server's key with no key
+// of its own stores nothing, since the server's is then the only one, and
+// answers the provider as it stands.
+func (r Routes) choose(ctx huma.Context) {
+	c, ok := r.begin(ctx, true)
+	if !ok {
+		return
+	}
+	provider, ok := r.known(c, ctx.Param("provider"))
+	if !ok {
+		return
+	}
+	body, failure, err := requestbody.Decode(ctx.Header("Content-Type"), requestbody.Buffered(ctx.Context()))
+	if err != nil {
+		r.failed(c, "a body reached the route that was never buffered", err)
+		return
+	}
+	if failure != nil {
+		r.Errors.WriteValidation(c.response, c.requestID, []errorenvelope.Failure{*failure})
+		return
+	}
+	asked := ""
+	if body != nil {
+		asked, _ = body.GetOrNil("uses").(string)
+	}
+	uses, err := keychoice.Parse(asked)
+	if err != nil {
+		r.Errors.WriteValidation(c.response, c.requestID, []errorenvelope.Failure{
+			{Location: []string{requestbody.BodyRoot, "uses"}, Message: usesRequired}})
+		return
+	}
+	serverKey := r.ServerKeys[provider]
+	if uses == keychoice.Server && !serverKey {
+		r.Errors.Write(c.response, http.StatusConflict, noServerKey, c.requestID)
+		return
+	}
+	chosen, found, err := r.Rows.Choose(ctx.Context(), c.caller.UserID, provider, uses)
+	switch {
+	case err != nil:
+		r.failed(c, "could not store the choice", err)
+		return
+	case !found && uses == keychoice.Own:
+		r.Errors.Write(c.response, http.StatusConflict, noOwnKey, c.requestID)
+		return
+	case !found:
+		r.send(c, http.StatusOK, shownOf(provider, serverKey, nil))
+		return
+	}
+	r.Logger.LogAttrs(ctx.Context(), slog.LevelInfo, "a web search key was chosen",
+		slog.String("user_id", c.caller.UserID), slog.String("provider", provider), slog.String("uses", string(uses)))
+	r.send(c, http.StatusOK, shownOf(provider, serverKey, &chosen))
 }
 
 // keyRefusal is why a key is refused before the provider is asked, or "".

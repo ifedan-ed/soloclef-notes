@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -8,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
 
@@ -54,15 +54,12 @@ func completeEnvironment() map[string]string {
 		"SOLOCLEF_API_NCBI_TOOL":                  "example-notes",
 		"SOLOCLEF_API_FIGURES_RESVG":              "/usr/local/bin/resvg",
 		"SOLOCLEF_API_FIGURES_FONT_DIR":           "/usr/local/share/figures/fonts",
+		"SOLOCLEF_API_ANSWER_PDF_TYPST":           "/usr/local/bin/typst",
+		"SOLOCLEF_API_ANSWER_PDF_FONT_DIR":        "/usr/local/share/answerpdf/fonts",
 		"SOLOCLEF_API_CHAT_MAX_STEPS":             "24",
 		"SOLOCLEF_API_CHAT_MAX_TURN_SECONDS":      "600",
 		// Whether documents are built in a sandbox: said, never assumed.
 		"SOLOCLEF_API_SANDBOX_ENABLED": "false",
-		// Whose key the browser and the web searches use: said, never
-		// assumed.
-		"SOLOCLEF_API_BROWSERBASE_KEY_MODE": "off",
-		"SOLOCLEF_API_EXA_KEY_MODE":         "user",
-		"SOLOCLEF_API_TAVILY_KEY_MODE":      "user",
 		// Whether errors go to a collector: said, never assumed.
 		"SOLOCLEF_API_ERROR_REPORTS_ENABLED": "false",
 		// Who may make an account, and the two things that are switched on
@@ -190,9 +187,6 @@ func TestLoadReportsEverySettingThatCouldNameAServer(t *testing.T) {
 		"SOLOCLEF_API_CHAT_MAX_STEPS",
 		"SOLOCLEF_API_CHAT_MAX_TURN_SECONDS",
 		"SOLOCLEF_API_SANDBOX_ENABLED",
-		"SOLOCLEF_API_BROWSERBASE_KEY_MODE",
-		"SOLOCLEF_API_EXA_KEY_MODE",
-		"SOLOCLEF_API_TAVILY_KEY_MODE",
 		"SOLOCLEF_API_ERROR_REPORTS_ENABLED",
 		// What an upload may carry is the operator's decision.
 		"SOLOCLEF_API_UPLOAD_MAX_FILE_BYTES",
@@ -920,14 +914,10 @@ func TestLoadRequiresTheThreeSignInSwitchesAndReadsThemStrictly(t *testing.T) {
 	}
 }
 
-// With single sign-on off, none of its settings is read: a secret file that
-// does not exist is not a problem. With it on, every one is required, the
-// secret comes from its file, and the web app's address is required with it.
-// Each key mode is read exactly, and decides what else is read: server
-// mode requires the server's key (and Browserbase's project), and the
-// other modes refuse them, since nothing would read them. Only Browserbase
-// may be off.
-func TestLoadReadsEachKeyModeAndOnlyWhatItNeeds(t *testing.T) {
+// The deployment's own keys are each optional: none is a deployment
+// where everyone adds their own. A file named is read; Browserbase's key
+// and project come as a pair.
+func TestLoadReadsTheOptionalServerKeys(t *testing.T) {
 	key := filepath.Join(t.TempDir(), "service-key")
 	if err := os.WriteFile(key, []byte("live_example_key\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -935,56 +925,37 @@ func TestLoadReadsEachKeyModeAndOnlyWhatItNeeds(t *testing.T) {
 
 	values := completeEnvironment()
 	settings, err := Load(fakeEnvironment(values))
-	if err != nil || settings.BrowserbaseMode != keymode.Off || settings.BrowserbaseAPIKey != "" ||
-		settings.WebSearch[websearch.Exa] != (websearch.ProviderSetting{Mode: keymode.User}) ||
-		settings.WebSearch[websearch.Tavily] != (websearch.ProviderSetting{Mode: keymode.User}) {
-		t.Fatalf("user and off: %+v %+v %v", settings.BrowserbaseMode, settings.WebSearch, err)
+	if err != nil || settings.BrowserbaseAPIKey != "" || settings.BrowserbaseProjectID != "" || len(settings.WebSearchServerKeys) != 0 {
+		t.Fatalf("none: %q %q %v %v", settings.BrowserbaseAPIKey, settings.BrowserbaseProjectID, settings.WebSearchServerKeys, err)
 	}
 
-	// Server mode, without what it needs.
-	values["SOLOCLEF_API_BROWSERBASE_KEY_MODE"] = "server"
-	values["SOLOCLEF_API_EXA_KEY_MODE"] = "server"
-	_, err = Load(fakeEnvironment(values))
-	for _, name := range []string{"BROWSERBASE_API_KEY_FILE", "BROWSERBASE_PROJECT_ID", "EXA_API_KEY_FILE"} {
-		if err == nil || !strings.Contains(err.Error(), "SOLOCLEF_API_"+name+" is required") {
-			t.Errorf("server mode without %s: %v", name, err)
-		}
-	}
-
-	// Server mode, whole.
 	values["SOLOCLEF_API_BROWSERBASE_API_KEY_FILE"] = key
 	values["SOLOCLEF_API_BROWSERBASE_PROJECT_ID"] = " proj-123 "
 	values["SOLOCLEF_API_EXA_API_KEY_FILE"] = key
 	settings, err = Load(fakeEnvironment(values))
-	if err != nil || settings.BrowserbaseMode != keymode.Server || settings.BrowserbaseAPIKey != "live_example_key" ||
-		settings.BrowserbaseProjectID != "proj-123" ||
-		settings.WebSearch[websearch.Exa] != (websearch.ProviderSetting{Mode: keymode.Server, ServerKey: "live_example_key"}) {
-		t.Fatalf("server: %v %q %q %+v %v", settings.BrowserbaseMode, settings.BrowserbaseAPIKey,
-			settings.BrowserbaseProjectID, settings.WebSearch, err)
+	if err != nil || settings.BrowserbaseAPIKey != "live_example_key" || settings.BrowserbaseProjectID != "proj-123" ||
+		settings.WebSearchServerKeys[websearch.Exa] != "live_example_key" || len(settings.WebSearchServerKeys) != 1 {
+		t.Fatalf("some: %q %q %v %v", settings.BrowserbaseAPIKey, settings.BrowserbaseProjectID, settings.WebSearchServerKeys, err)
 	}
 
-	// A server's key given to a user mode is refused, not ignored.
-	values = completeEnvironment()
-	values["SOLOCLEF_API_TAVILY_API_KEY_FILE"] = key
-	values["SOLOCLEF_API_BROWSERBASE_PROJECT_ID"] = "proj-123"
-	_, err = Load(fakeEnvironment(values))
-	for _, want := range []string{"SOLOCLEF_API_TAVILY_API_KEY_FILE must be empty when SOLOCLEF_API_TAVILY_KEY_MODE is user",
-		"SOLOCLEF_API_BROWSERBASE_PROJECT_ID must be empty when SOLOCLEF_API_BROWSERBASE_KEY_MODE is off"} {
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("want %q, got %v", want, err)
-		}
-	}
-
-	// Only the exact values; and search cannot be off.
-	for name, value := range map[string]string{"SOLOCLEF_API_BROWSERBASE_KEY_MODE": "true", "SOLOCLEF_API_EXA_KEY_MODE": "off", "SOLOCLEF_API_TAVILY_KEY_MODE": "own"} {
-		values = completeEnvironment()
-		values[name] = value
-		if _, err := Load(fakeEnvironment(values)); err == nil || !strings.Contains(err.Error(), name+" must be") {
-			t.Errorf("%s=%q: %v", name, value, err)
+	// Half of Browserbase's pair, and a named file that is not there.
+	for name, change := range map[string]func(map[string]string){
+		"BROWSERBASE_API_KEY_FILE and SOLOCLEF_API_BROWSERBASE_PROJECT_ID must be set together": func(v map[string]string) {
+			v["SOLOCLEF_API_BROWSERBASE_PROJECT_ID"] = ""
+		},
+		"TAVILY_API_KEY_FILE names": func(v map[string]string) { v["SOLOCLEF_API_TAVILY_API_KEY_FILE"] = "/nonexistent/key" },
+	} {
+		changed := maps.Clone(values)
+		change(changed)
+		if _, err := Load(fakeEnvironment(changed)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("want %q, got %v", name, err)
 		}
 	}
 }
 
+// With single sign-on off, none of its settings is read: a secret file that
+// does not exist is not a problem. With it on, every one is required, the
+// secret comes from its file, and the web app's address is required with it.
 func TestLoadReadsSingleSignOnWholeOrNotAtAll(t *testing.T) {
 	values := completeEnvironment()
 	values["SOLOCLEF_API_OIDC_CLIENT_SECRET_FILE"] = "/nonexistent/secret"

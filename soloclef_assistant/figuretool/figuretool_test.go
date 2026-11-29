@@ -52,3 +52,11 @@ func TestARefusalAndAnotherTool(t *testing.T) {
 		t.Error("another tool's result was taken for a figure")
 	}
 }
+
+// The prompt line puts draw_figure first: it is figurekit's rule of when
+// to draw, then the rule that Mermaid is only for the kinds it lacks.
+func TestGuidanceKeepsDiagramsInTheTool(t *testing.T) {
+	if !strings.HasSuffix(Guidance, " "+OnlyThisTool) || !strings.Contains(OnlyThisTool, "Mermaid block only for a kind") || !strings.Contains(OnlyThisTool, ToolName) {
+		t.Errorf("Guidance = %q", Guidance)
+	}
+}

@@ -214,9 +214,20 @@ waiting. Every notification also stays in the inbox, pushed or not.
 SOLOCLEF_WORKER_PUSH_ENABLED=true
 ```
 
-Android phones are pushed through Expo's push service, which needs nothing
-more. Set `EXPO_ACCESS_TOKEN` only if the app's Expo project has enhanced
-push security turned on.
+Android phones are pushed straight to Google's Firebase Cloud Messaging
+(FCM). Google only delivers a push to the app built with that Firebase
+project, so as with Apple below, a server you run reaches only a copy of the
+app you build and publish yourself. Give the worker your Firebase project's
+service account key (Firebase console, Project settings, Service accounts,
+Generate new private key):
+
+```dotenv
+SOLOCLEF_GO_FCM_SERVICE_ACCOUNT_SOURCE=/srv/keys/firebase-service-account.json
+SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE=/run/secrets/fcm_service_account
+```
+
+Without one, leave the source as `/dev/null` and the file empty; Android
+users still see everything in the app's inbox.
 
 iPhones are pushed straight to Apple. Apple only accepts a push signed with
 a key from the developer team that publishes the app. For the App Store app
@@ -437,47 +448,44 @@ The value is a JSON list of host names or addresses.
 
 ## Exa, Tavily and Browserbase keys
 
-Exa and Tavily (web search) and Browserbase (a cloud browser) each have a
-key mode, which says whose key they are used with:
+Exa and Tavily (web search) and Browserbase (a cloud browser) are built in.
+The server may provide a key for each, and every person can add their own
+under Settings, Connectors, where it is checked with the provider and
+stored encrypted. Each person chooses, per service, which key their account
+uses: This server's key (offered only when the server has one) or My own
+key. Someone with no key of their own uses the server's; adding a key
+selects it. The server's key is never shown.
 
-- `server`: the server's own key, for everyone on it. Nobody can see, replace
-  or remove it; the Connectors page shows "Provided by this server".
-- `user`: each person connects their own key under Settings, Connectors, and
-  pays for their own use. A person who has not connected one is not offered
-  the service.
-- `off` (Browserbase only): the browser is not offered at all.
+A call uses the chosen key and nothing else. If someone's own key is
+refused, the call fails and says so; it is not tried again on the server's
+key, nor the other way round.
 
-The mode decides alone: a server-mode service never uses a person's key, and
-a user-mode one never uses the server's. In server mode put the key in a
-secret file mounted for the `api` service (and for `worker` too for Exa and
-Tavily, which automations search with; see Adding a secret file) and set:
+To provide a server key, put it in a secret file mounted for the `api`
+service (and for `worker` too for Exa and Tavily, which automations search
+with; see Adding a secret file) and set:
 
 ```dotenv
-SOLOCLEF_API_EXA_KEY_MODE=server
 SOLOCLEF_API_EXA_API_KEY_FILE=/run/secrets/exa_api_key
-SOLOCLEF_API_TAVILY_KEY_MODE=user
 SOLOCLEF_API_TAVILY_API_KEY_FILE=
-SOLOCLEF_API_BROWSERBASE_KEY_MODE=server
 SOLOCLEF_API_BROWSERBASE_API_KEY_FILE=/run/secrets/browserbase_api_key
 SOLOCLEF_API_BROWSERBASE_PROJECT_ID=<project id>
 ```
 
-In server mode the key file (and Browserbase's project id) is required and
-the API does not start without it; in the other modes those lines must be
-empty.
+An empty line means the server has no key for that service. Browserbase's
+key file and project id are set together or not at all.
 
 ### Browserbase
 
 The chat reads web pages by fetching them, which runs no JavaScript, so a page
-drawn by script reads as empty. With Browserbase on, the chat has a second
+drawn by script reads as empty. With Browserbase, the chat has a second
 tool, Open pages in a browser, which opens such a page in Browserbase's cloud
-browser and reads what it shows. The research box's Read page uses it too for
+browser and reads what it shows, for anyone with a Browserbase key to use. The research box's Read page uses it too for
 a page the fetch found drawn by script. Sessions are opened with recording and
 logging off and released as soon as the pages are read.
 
 A Browserbase account has an API key (Settings, API keys) and the id of the
-project sessions are opened in; in user mode each person enters both on the
-Browserbase card, and they are checked with Browserbase before they are
-saved. The addresses the model asks for are held to the page reader's rule: a
+project sessions are opened in; a person adding their own enters both in
+the Browserbase dialog, and they are checked with Browserbase before they
+are saved. The addresses the model asks for are held to the page reader's rule: a
 private, local or cloud-metadata address is refused before a browser is
 opened, and so is a page that ends up at one.

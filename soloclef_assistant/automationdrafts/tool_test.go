@@ -2,8 +2,11 @@ package automationdrafts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -17,7 +20,9 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_automations/definition"
 )
 
-// drafts keeps drafts in memory, as Store keeps them in Postgres.
+// drafts keeps drafts in memory, as Store keeps them in Postgres: each
+// waiting draft with its version, a revision superseding one only from its
+// current version. A test edits a waiting draft as the card would.
 type drafts struct {
 	saved     [][]byte
 	replaced  []string
@@ -25,18 +30,49 @@ type drafts struct {
 	folders   []Choice
 	reads     int
 	failSave  bool
+	waiting   map[string][]byte
 }
 
-func (d *drafts) Save(_ context.Context, _ string, request []byte, replaces string) (string, error) {
+// versionOf stands in for the database's version: any function of the
+// content will do here.
+func versionOf(request []byte) string {
+	digest := sha256.Sum256(request)
+	return hex.EncodeToString(digest[:])
+}
+
+func (d *drafts) Save(_ context.Context, _ string, request []byte, revision Revision) (Saved, error) {
 	if d.failSave {
-		return "", errors.New("connection refused")
+		return Saved{}, errors.New("connection refused")
 	}
-	if replaces == "99999999-9999-4999-8999-999999999999" {
-		return "", ErrNotWaiting
+	if revision.DraftID != "" {
+		current, waits := d.waiting[revision.DraftID]
+		switch {
+		case !waits:
+			return Saved{}, ErrNotWaiting
+		case versionOf(current) != revision.Version:
+			return Saved{}, ErrRevisionStale
+		}
+		delete(d.waiting, revision.DraftID)
+	}
+	if d.waiting == nil {
+		d.waiting = map[string][]byte{}
+	}
+	id := fmt.Sprintf("0b5c2f7e-1d2a-4c3b-9e8f-7a6b5c4d3e%02d", 0x2f+len(d.saved))
+	if len(d.saved) == 0 {
+		id = "0b5c2f7e-1d2a-4c3b-9e8f-7a6b5c4d3e2f"
 	}
 	d.saved = append(d.saved, request)
-	d.replaced = append(d.replaced, replaces)
-	return "0b5c2f7e-1d2a-4c3b-9e8f-7a6b5c4d3e2f", nil
+	d.replaced = append(d.replaced, revision.DraftID)
+	d.waiting[id] = request
+	return Saved{ID: id, Version: versionOf(request)}, nil
+}
+
+func (d *drafts) Current(_ context.Context, _, draftID string) ([]byte, string, error) {
+	current, waits := d.waiting[draftID]
+	if !waits {
+		return nil, "", ErrNotWaiting
+	}
+	return current, versionOf(current), nil
 }
 
 func (d *drafts) Notebooks(context.Context, string) ([]Choice, error) {

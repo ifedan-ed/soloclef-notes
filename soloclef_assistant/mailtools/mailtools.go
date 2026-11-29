@@ -168,7 +168,13 @@ type JMAPMail interface {
 // Drafts stores a draft with the send guard (maildrafts.Guard). It is the
 // only thing the mail tools can write, and it sends nothing.
 type Drafts interface {
-	Create(ctx context.Context, ownerID, provider string, message maildrafts.Message, replaces string) (maildrafts.Created, error)
+	Create(ctx context.Context, ownerID, provider string, message maildrafts.Message) (maildrafts.Created, error)
+	// Revise supersedes a draft with a new one, if it still holds the
+	// version the revision was made from (maildrafts.ErrRevisionStale).
+	Revise(ctx context.Context, ownerID, provider string, message maildrafts.Message, revision maildrafts.Revision) (maildrafts.Created, error)
+	// Current is a waiting draft as it is stored now, the user's edits
+	// included: what a revision starts from.
+	Current(ctx context.Context, ownerID, draftID string) (maildrafts.Draft, error)
 }
 
 // Tools makes the mail tools for a turn.

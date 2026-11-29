@@ -60,7 +60,11 @@
 //     a few run at once (passwords.go), so a burst of sign-ins queues instead
 //     of exhausting the container's memory.
 //   - **An unknown address costs what a known one does**, so the time a
-//     refusal takes does not say which addresses have accounts.
+//     refusal takes does not say which addresses have accounts; it is
+//     counted and made to wait as an account is, too (tries.go).
+//   - **Wrong passwords are counted per account before any is hashed**,
+//     with growing waits of at most a day and never a lock, and the
+//     owner's known devices in buckets of their own (tries.go).
 //   - **Signing a device out stops its phone's pushes in the same
 //     transaction**, not in a second session after the first committed.
 //   - **The lifetimes are constants with names** (lifetimes.go), not five
@@ -126,11 +130,13 @@ func BrowserSessionWrites() []string {
 }
 
 // PasswordAttempts is the routes that check, set or mail about a password:
-// the ones cmd/api holds to the tighter per-client limit. That limit is the
-// one control on them. It is what stops a password being guessed at the
-// general rate of a thousand requests a minute, a sign-up form being used
-// to fill the accounts table, and the reset form being used to fill
-// somebody's inbox; there is no captcha and no second counter beside it.
+// the ones cmd/api holds to the tighter per-client limit (ten a minute from
+// one network). That limit is what stops a sign-up form being used to fill
+// the accounts table and the reset form being used to fill somebody's
+// inbox, and it is the flood ceiling on guessing; there is no captcha. The
+// guard against guessing one account's password is the per-account count
+// of the routes that check one (tries.go), which a guesser spread over many
+// networks cannot dodge.
 //
 // One of them is behind the gate (SignedInPasswordAttempts): the password
 // change, which checks the current password and so must be no faster a way

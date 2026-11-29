@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/wirejson"
 )
 
@@ -22,9 +23,12 @@ func TestTheKeyListIsTheExactAnswer(t *testing.T) {
 	tokens := []Token{
 		{ID: 2, Label: "Second key — “quoted” & <tagged>", Prefix: "sc_pat_comparis",
 			ExpiresAt: moment("2027-01-01T00:00:00Z"), LastUsedAt: moment("2026-11-01T00:00:00Z"),
-			CreatedAt: *moment("2026-10-06T00:00:00Z")},
+			CreatedAt: *moment("2026-10-06T00:00:00Z"),
+			Scope: apikeyscopes.Scope{Access: apikeyscopes.AccessRead,
+				Tools: []apikeyscopes.Tool{apikeyscopes.NotesSearch, apikeyscopes.PubMed}}},
 		{ID: 1, Label: "Owner key", Prefix: "sc_pat_comparis",
-			CreatedAt: *moment("2026-10-05T00:00:00.25Z")},
+			CreatedAt: *moment("2026-10-05T00:00:00.25Z"),
+			Scope:     apikeyscopes.Scope{Access: apikeyscopes.AccessAll}},
 	}
 
 	want, err := os.ReadFile("testdata/tokens.json")

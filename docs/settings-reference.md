@@ -130,6 +130,7 @@ own keys in a Compose override. See
 | `SOLOCLEF_API_CHAT_MAX_TURN_SECONDS` | The longest one answer may run. |
 | `SOLOCLEF_API_NCBI_TOOL` | The name this server gives PubMed, as NCBI asks of every client. |
 | `SOLOCLEF_API_NCBI_EMAIL` | Optional. A contact address for NCBI. |
+| `SOLOCLEF_API_NCBI_API_KEY_FILE` | Optional. The file holding an NCBI API key, mounted in the api and the worker as `ncbi_api_key`. PubMed then allows 10 requests a second instead of 3. |
 
 ## Connections
 
@@ -142,10 +143,8 @@ own keys in a Compose override. See
 | `SOLOCLEF_WORKER_GOOGLE_DRIVE_ENABLED`, `SOLOCLEF_WORKER_GOOGLE_DRIVE_CONCURRENCY` | `true` when Google Drive is set up, and how many files one sync reads at once. |
 | `SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_ID`, `SOLOCLEF_API_MICROSOFT_MAIL_CLIENT_SECRET_FILE`, `SOLOCLEF_API_MICROSOFT_MAIL_TENANT`, `SOLOCLEF_API_MICROSOFT_MAIL_REDIRECT_URI` | Optional, as a group. Microsoft sign-in for Outlook.com and Microsoft 365 mailboxes. |
 | `SOLOCLEF_API_MCP_OAUTH_REDIRECT_URI` | Optional. The public address followed by `/api/v1/connectors/mcp/oauth/callback`, for MCP servers that sign in with OAuth. |
-| `SOLOCLEF_API_EXA_KEY_MODE`, `SOLOCLEF_API_TAVILY_KEY_MODE` | `server` or `user`. Whose key Exa and Tavily search with: the server's own, for everyone, or each person's own from Settings, Connectors. See [Optional features](optional-features.md#exa-tavily-and-browserbase-keys). |
-| `SOLOCLEF_API_EXA_API_KEY_FILE`, `SOLOCLEF_API_TAVILY_API_KEY_FILE` | Required in server mode and empty otherwise. The file holding the server's key. |
-| `SOLOCLEF_API_BROWSERBASE_KEY_MODE` | `server`, `user` or `off`. Whose Browserbase account opens pages drawn by JavaScript, or whether the browser is offered at all. |
-| `SOLOCLEF_API_BROWSERBASE_API_KEY_FILE`, `SOLOCLEF_API_BROWSERBASE_PROJECT_ID` | Required in server mode and empty otherwise. The file holding the server's Browserbase key, and the project its sessions are opened in. |
+| `SOLOCLEF_API_EXA_API_KEY_FILE`, `SOLOCLEF_API_TAVILY_API_KEY_FILE` | Optional. The file holding the server's own Exa or Tavily key. Each person can also add their own and chooses which is used. See [Optional features](optional-features.md#exa-tavily-and-browserbase-keys). |
+| `SOLOCLEF_API_BROWSERBASE_API_KEY_FILE`, `SOLOCLEF_API_BROWSERBASE_PROJECT_ID` | Optional, as a pair. The file holding the server's own Browserbase key, and the project its sessions are opened in. |
 
 MCP servers have no server settings. Each person adds their own under
 Settings, Connectors.
@@ -154,7 +153,7 @@ Settings, Connectors.
 
 | Setting | What it does |
 | --- | --- |
-| `SOLOCLEF_API_SANDBOX_ENABLED` | `true` or `false`. Whether reports, spreadsheets and interactive pages can be built, slide decks previewed, and chat answers downloaded as PDF. Needs the `sandbox_api_key` secret. |
+| `SOLOCLEF_API_SANDBOX_ENABLED` | `true` or `false`. Whether reports, spreadsheets and interactive pages can be built, and slide decks previewed. Needs the `sandbox_api_key` secret. |
 | `SOLOCLEF_API_SANDBOX_CPU`, `SOLOCLEF_API_SANDBOX_MEMORY` | Required with sandboxes. One sandbox's CPUs and memory, such as `2` and `4Gi`. Its files live in its memory. The sandbox service keeps one spare sandbox of this size started, ready for the next request. |
 | `SOLOCLEF_API_SANDBOX_IDLE_TTL_SECONDS` | How long an unused sandbox is kept, at least 60. |
 | `SOLOCLEF_API_SANDBOX_COMMAND_TIMEOUT_SECONDS` | The longest one command in a sandbox may run. |
@@ -185,7 +184,8 @@ report holds are in [Optional features](optional-features.md#error-reports).
 | Setting | What it does |
 | --- | --- |
 | `SOLOCLEF_WORKER_PUSH_ENABLED` | `true` or `false`. Whether notifications are also pushed to phones. |
-| `EXPO_ACCESS_TOKEN` | Optional. Only if the app's Expo project has enhanced push security on. |
+| `SOLOCLEF_GO_FCM_SERVICE_ACCOUNT_SOURCE` | The Firebase service account's JSON key on the host, or `/dev/null` when there is none. Android phones are pushed through FCM with it. |
+| `SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE` | `/run/secrets/fcm_service_account` when there is a key, or empty. |
 | `SOLOCLEF_GO_APNS_KEY_SOURCE` | Apple's `.p8` push key on the host, or `/dev/null` when there is none. |
 | `SOLOCLEF_WORKER_APNS_KEY_FILE` | `/run/secrets/apns_key` when there is a key, or empty. |
 | `SOLOCLEF_WORKER_APNS_KEY_ID`, `SOLOCLEF_WORKER_APNS_TEAM_ID`, `SOLOCLEF_WORKER_APNS_TOPIC` | The key's ID, the Apple developer team's ID and the app's bundle ID. |

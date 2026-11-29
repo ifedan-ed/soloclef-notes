@@ -138,6 +138,8 @@ SCOPE_CANARY = re.compile(r"SCOPE-[A-Z]+-\d+")
 AUTOMATION_TOOL = "create_automation"
 AUTOMATION_QUESTION = "E2E question: which day and time should it run, and should I email you the result or keep it as a note?"
 AUTOMATION_READY = "E2E automation draft: it is on the card for you to check and create."
+AUTOMATION_REVISED = "E2E automation revised: the new card keeps your changes."
+AUTOMATION_REVISED_TASK = "E2E revised: summarise this week's documents in three bullet points."
 
 NEEDS_WEB_REASON = "This task needs a web page that nobody was present to approve reading."
 # The product's page reader (soloclef_assistant/pagereader.ToolName).
@@ -351,7 +353,10 @@ def automation_reply(body, messages, offered, system, asked, results):
 
     E2E_AUTOMATION_DRAFT drafts an automation the first time (a Monday
     08:00 schedule in the zone the prompt says the device is in), then says
-    the card is ready. E2E_AUTOMATION_VAGUE asks a clarifying question, but
+    the card is ready. E2E_AUTOMATION_REVISE revises the conversation's last
+    draft as a model does: from the id and version its earlier result gave,
+    changing the task alone; told the draft changed (the person edited it on
+    the card), it revises the version it was shown. E2E_AUTOMATION_VAGUE asks a clarifying question, but
     only if the tool's description tells the model to ask. E2E_AUTOMATION_CANNOT
     answers with the prompt's own "cannot" lines about sub-minute schedules
     and sending mail.
@@ -367,6 +372,8 @@ def automation_reply(body, messages, offered, system, asked, results):
         lines = [line[2:] for line in block.split("An automation cannot:", 1)[-1].splitlines() if line.startswith("- ")]
         said = [line for line in lines if "once a minute" in line or "Send email to anyone" in line]
         return ("text", "E2E: an automation cannot do all of that. " + " ".join(said))
+    if "E2E_AUTOMATION_REVISE" in asked:
+        return automation_revision(messages, results)
     if not called(messages, AUTOMATION_TOOL):
         zone = re.search(r"device is in the time zone ([A-Za-z_/+-]+)\.", block)
         name = re.search(r"E2E_AUTOMATION_DRAFT ([^\n]+)", asked)
@@ -379,6 +386,24 @@ def automation_reply(body, messages, offered, system, asked, results):
     if any("automation_draft_id=" in text_of(r) for r in results):
         return ("text", AUTOMATION_READY)
     return ("text", "E2E: the draft was refused: " + " ".join(text_of(r) for r in results)[:300])
+
+
+def automation_revision(messages, results):
+    """E2E_AUTOMATION_REVISE: change the last draft's task, naming its version."""
+    last = text_of(results[-1]) if results else ""
+    if "automation_draft_id=" in last:
+        return ("text", AUTOMATION_REVISED)
+    if results and "<current_draft>" not in last:
+        return ("text", "E2E: the revision was refused: " + last[:300])
+    # The id and version to revise: those the refusal just showed, else the
+    # last ones any earlier result of this conversation gave.
+    seen = last if last else " ".join(text_of(m) for m in messages)
+    ids = re.findall(r'(?:automation_draft_id=|replaces_draft_id=")([0-9a-f-]{36})', seen)
+    versions = re.findall(r'draft_version="([0-9a-f]{64})"', seen)
+    if not ids or not versions:
+        return ("text", "E2E: no draft to revise was found in the conversation")
+    return ("tool", AUTOMATION_TOOL, json.dumps({
+        "replaces_draft_id": ids[-1], "draft_version": versions[-1], "task": AUTOMATION_REVISED_TASK}))
 
 
 class Handler(BaseHTTPRequestHandler):

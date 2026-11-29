@@ -129,8 +129,8 @@ type PageReader interface {
 
 // Browser reads pages in a browser that runs their JavaScript
 // (*browserbase.Reader), for the pages the crawler finds drawn by script,
-// with the Browserbase account the deployment's key mode gives the person:
-// the server's, or their own (and none when they connected none).
+// with the Browserbase account the person chose: the server's, or their
+// own (and none when there is neither).
 type Browser interface {
 	Available(ctx context.Context, userID string) (bool, error)
 	Read(ctx context.Context, userID string, addresses []string) ([]pagereader.Page, error)

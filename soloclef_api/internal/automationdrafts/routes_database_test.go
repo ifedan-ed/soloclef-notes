@@ -16,6 +16,8 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/testpostgres"
 )
 
@@ -28,7 +30,7 @@ func TestADraftIsItsOwnersAlone(t *testing.T) {
 	const alice, bob = testpostgres.Alice, testpostgres.Bob
 	ctx := context.Background()
 	api := humago.New(http.NewServeMux(), huma.DefaultConfig("test", "0"))
-	routes := Routes{Pool: pool, Errors: errorenvelope.Writer{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	routes := Routes{Pool: pool, Checker: &checker{}, Errors: errorenvelope.Writer{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if err := routes.Check(); err != nil {
 		t.Fatal(err)
 	}
@@ -114,5 +116,108 @@ func TestADraftIsItsOwnersAlone(t *testing.T) {
 	}
 	if status, body = call(alice, "GET", "/api/v1/automation-drafts/"+created); !strings.Contains(body, `"status":"created"`) || !strings.Contains(body, `"automation":null`) {
 		t.Errorf("after the automation was deleted: %d %s", status, body)
+	}
+}
+
+// checker stands in for the create route's check (internal/automations,
+// tested there): it finds the problems a test sets.
+type checker struct{ problems []string }
+
+func (c *checker) Check(context.Context, string, []byte) ([]string, error) { return c.problems, nil }
+
+// The card's edit is kept on the draft, made over the version it showed: a
+// save over a version the draft no longer has (the chat replaced it, or
+// another tab saved first) is refused and changes nothing, as is an edit
+// Create would refuse, one of another account's draft, and one of a draft
+// no longer waiting.
+func TestACardsEditIsKeptOverTheVersionItShowed(t *testing.T) {
+	pool := testpostgres.Open(t, databaseVariable)
+	const alice, bob = testpostgres.Alice, testpostgres.Bob
+	ctx := context.Background()
+	check := &checker{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	routes := Routes{Pool: pool, Checker: check, Errors: errorenvelope.Writer{}, Logger: logger}
+	if err := routes.Check(); err != nil {
+		t.Fatal(err)
+	}
+	api := humago.New(http.NewServeMux(), huma.DefaultConfig("test", "0"))
+	routes.Register(api)
+	handler := requestcontext.Middleware(logger, requestbody.Middleware{Covers: requestbody.CoveringRoutes(BodyRoutes()...)}.Wrap(api.Adapter()))
+	call := func(caller, method, path, body string) (int, string) {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request = request.WithContext(principal.WithPrincipal(request.Context(), principal.Principal{UserID: caller, Method: principal.MethodSession}))
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder.Code, recorder.Body.String()
+	}
+	type read struct {
+		Status  string          `json:"status"`
+		Request json.RawMessage `json:"request"`
+		Version string          `json:"version"`
+	}
+	view := func(body string) read {
+		var out read
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatalf("not a draft: %s", body)
+		}
+		return out
+	}
+	const drafted = `{"name":"Asthma","definition":{"name":"Asthma","plan":[]},"triggers":[]}`
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO automation_drafts (user_id, request) VALUES ($1, $2) RETURNING id`, alice, drafted).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	one := "/api/v1/automation-drafts/" + id
+	status, body := call(alice, "GET", one, "")
+	opened := view(body)
+	if status != http.StatusOK || len(opened.Version) != 64 {
+		t.Fatalf("read: %d %s", status, body)
+	}
+	edit := func(version, name string) string {
+		return `{"version":"` + version + `","request":{"name":"` + name + `","definition":{"name":"` + name + `","plan":[]},"triggers":[]}}`
+	}
+
+	// Kept, with a new version; the draft is what the card saved.
+	status, body = call(alice, "PUT", one, edit(opened.Version, "Asthma, Thursdays"))
+	saved := view(body)
+	if status != http.StatusOK || saved.Status != "pending" || saved.Version == opened.Version || !strings.Contains(string(saved.Request), `"Asthma, Thursdays"`) {
+		t.Fatalf("edit: %d %s", status, body)
+	}
+	// The chat's tool reads the same version for the same content
+	// (soloclef_assistant/automationdrafts computes it in its own query).
+	var stored string
+	if err := pool.QueryRow(ctx, `SELECT encode(sha256(convert_to(request::text, 'UTF8')), 'hex') FROM automation_drafts WHERE id = $1`, id).Scan(&stored); err != nil || stored != saved.Version {
+		t.Fatalf("version %q, stored %q, %v", saved.Version, stored, err)
+	}
+
+	// A save over the version before (another tab, or the chat replacing it): refused, nothing changed.
+	status, body = call(alice, "PUT", one, edit(opened.Version, "Laid over"))
+	if status != http.StatusConflict || !strings.Contains(body, codeEditConflict) {
+		t.Errorf("a stale edit: %d %s", status, body)
+	}
+	// What Create would refuse is not kept either.
+	check.problems = []string{"the schedule never fires"}
+	status, body = call(alice, "PUT", one, edit(saved.Version, "Never"))
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, codeInvalid) || !strings.Contains(body, "the schedule never fires") {
+		t.Errorf("an edit Create would refuse: %d %s", status, body)
+	}
+	check.problems = nil
+	// Not Bob's to edit; not a body a card sends.
+	if status, body := call(bob, "PUT", one, edit(saved.Version, "Bob's")); status != http.StatusNotFound {
+		t.Errorf("Bob's edit: %d %s", status, body)
+	}
+	if status, body := call(alice, "PUT", one, `{"request":{}}`); status != http.StatusUnprocessableEntity {
+		t.Errorf("an edit naming no version: %d %s", status, body)
+	}
+	if _, body := call(alice, "GET", one, ""); view(body).Version != saved.Version {
+		t.Fatalf("a refused edit changed the draft: %s", body)
+	}
+	// A draft no longer waiting is not edited.
+	if status, body := call(alice, "POST", one+"/discard", ""); status != http.StatusOK {
+		t.Fatalf("discard: %d %s", status, body)
+	}
+	if status, body := call(alice, "PUT", one, edit(saved.Version, "After")); status != http.StatusGone || !strings.Contains(body, codeNotWaiting) {
+		t.Errorf("an edit of a discarded draft: %d %s", status, body)
 	}
 }

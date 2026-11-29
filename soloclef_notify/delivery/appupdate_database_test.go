@@ -51,7 +51,7 @@ func TestAnUpdateIsPushedOnlyToThePhonesNamed(t *testing.T) {
 	outdated, current := appleToken(user, 1), appleToken(user, 2)
 	outdatedID := h.iphone(t, user, outdated, "production")
 	h.iphone(t, user, current, "production")
-	h.phone(t, user, "ExponentPushToken[android-"+user[:8]+"]", true)
+	h.phone(t, user, fcmToken("android-"+user[:8]), true)
 
 	if told := h.tellUpdate(t, user, "1.2.0", outdatedID); len(told) != 1 || told[0] != outdatedID {
 		t.Fatalf("told %v", told)
@@ -72,7 +72,7 @@ func TestAnUpdateIsPushedOnlyToThePhonesNamed(t *testing.T) {
 	if body := push.Payload.Body; body["kind"] != "update" || body["path"] != "" {
 		t.Errorf("body = %v", body)
 	}
-	if sent := h.expo.Messages(); len(sent) != 0 {
+	if sent := h.google.Pushes(); len(sent) != 0 {
 		t.Errorf("an Android phone was pushed an iPhone update: %+v", sent)
 	}
 

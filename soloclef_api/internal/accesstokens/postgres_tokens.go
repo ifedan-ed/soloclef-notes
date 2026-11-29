@@ -5,6 +5,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 )
 
 // Store reads the caller's own keys. The revoke is a free function taking the
@@ -29,6 +31,7 @@ func (s Store) Tokens(ctx context.Context, userID string) ([]Token, error) {
 			ExpiresAt:  row.ExpiresAt,
 			LastUsedAt: row.LastUsedAt,
 			CreatedAt:  row.CreatedAt,
+			Scope:      apikeyscopes.FromStored(row.Access, row.Tools),
 		})
 	}
 	return tokens, nil

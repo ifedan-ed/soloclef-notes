@@ -14,7 +14,9 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/knowndevice"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signintries"
 )
 
 // Routes is the package's routes and what they share.
@@ -25,6 +27,12 @@ type Routes struct {
 	Secret  string
 	Cookies CookiePolicy
 	Hasher  *Hasher
+	// Tries counts wrong passwords per account before any is hashed, and
+	// Devices reads and makes the known-device proof that keeps the owner's
+	// own browsers and phones in a bucket of their own (tries.go). Both are
+	// required: a Tries without a Store refuses every password check.
+	Tries   signintries.Counter
+	Devices knowndevice.Keys
 	Errors  errorenvelope.Writer
 	Logger  *slog.Logger
 	// SignupAllowed is the deployment's one answer to "may an account be

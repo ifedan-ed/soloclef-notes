@@ -111,8 +111,8 @@ Connect them first under Settings, Connectors (see
 The box at the top of the Sources panel, Search the web for new sources,
 finds new material and adds it as sources. Pick where to search:
 
-- Web: Exa or Tavily, with your own key. Until you connect one, it shows
-  Not connected and a Connect link.
+- Web: Exa or Tavily, with the server's key or your own. Until there is a
+  key to use, it shows Not set up and a Set up link.
 - Academic: PubMed, arXiv, and medRxiv / bioRxiv, which need no key.
   Results marked Open access have a free full text, which is imported when
   it can be.

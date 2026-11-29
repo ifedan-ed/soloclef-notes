@@ -10,7 +10,8 @@ import (
 // itself (the notebook research box names each in the reader's language).
 // The tools do not need them: a model is given the sentence.
 var (
-	// ErrNotConnected: the account has no key for the provider.
+	// ErrNotConnected: there is no key for the account to use, neither the
+	// server's nor its own (or it chose the server's, which is gone).
 	ErrNotConnected = errors.New("websearch: the provider is not connected")
 	// ErrKeyRejected: the provider refused the account's key.
 	ErrKeyRejected = errors.New("websearch: the provider rejected the key")

@@ -2,10 +2,13 @@ package pushdelivery
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,8 +18,8 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 	"git.danvics.com/danvics/soloclef/soloclef_celery/routing"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/delivery"
-	"git.danvics.com/danvics/soloclef/soloclef_notify/expo"
-	"git.danvics.com/danvics/soloclef/soloclef_notify/expo/expotest"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm/fcmtest"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/notify"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/presence"
 
@@ -30,12 +33,12 @@ import (
 )
 
 // stack is the worker as wired for push, against a throwaway Postgres and
-// Valkey and a fake Expo: the real consumer takes the messages off a queue
+// Valkey and a fake Google (token service and FCM): the real consumer takes the messages off a queue
 // and the job table runs them.
 type stack struct {
 	pool     *pgxpool.Pool
 	rdb      *redis.Client
-	expo     *expotest.Server
+	google   *fcmtest.Server
 	producer produce.Producer
 	notifier *notify.Notifier
 }
@@ -44,9 +47,8 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 	t.Helper()
 	rdb := testredis.Open(t, testredis.PushDelivery)
 	pool := testdatabase.Open(t)
-	fake := expotest.New()
-	t.Cleanup(fake.Close)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	fake := fcmtest.New(t)
 
 	producer, err := Producer(rdb, "probe")
 	if err != nil {
@@ -56,15 +58,25 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The real delivery jobs with Expo replaced by the fake, and a short
+	// The real delivery job with Google replaced by the fake, the client
+	// built from a key file as the worker builds it (FCMAccount), and a short
 	// back-off so a retry is seen within the test.
+	keyFile := t.TempDir() + "/fcm_service_account"
+	if err := os.WriteFile(keyFile, fake.KeyFile(t), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	account, err := FCMAccount(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	google := fcm.New(account, log)
+	google.SendURL, google.TokenURL = fake.URL, fake.URL+"/token"
 	delivering := &delivery.Jobs{
 		Database:  pool,
-		Sending:   delivery.Sending{Expo: expo.Client{BaseURL: fake.URL, HTTP: &http.Client{Timeout: 5 * time.Second}}, Origin: "https://notes.example.com"},
+		Sending:   delivery.Sending{FCM: google, Origin: "https://notes.example.com"},
 		Presence:  Presence{Redis: rdb},
-		Fence:     Fence{Redis: rdb},
 		Publisher: producer,
-		Timing:    delivery.Timing{Attempts: 3, Backoff: time.Second, ReceiptDelay: time.Hour},
+		Timing:    delivery.Timing{Attempts: 3, Backoff: time.Second},
 		Log:       log,
 	}
 	if err := delivering.Check(); err != nil {
@@ -72,7 +84,6 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 	}
 	table, err := jobs.New(log,
 		jobs.Job{Task: notify.DeliverTask, Deadline: time.Minute, Run: delivering.Deliver},
-		jobs.Job{Task: notify.ReceiptsTask, Deadline: time.Minute, Run: delivering.Receipts},
 		// A Studio job that ends: the video render switched off, which
 		// fails the queued video at once, as a deployment without a sandbox
 		// does.
@@ -96,10 +107,16 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 		stop()
 		<-done
 	})
-	return &stack{pool: pool, rdb: rdb, expo: fake, producer: producer, notifier: notifier}
+	return &stack{pool: pool, rdb: rdb, google: fake, producer: producer, notifier: notifier}
 }
 
-// phone registers a token for the account under a live sign-in.
+// fcmToken is an FCM registration token in the shape Google hands one over.
+func fcmToken(name string) string {
+	return name + ":APA91b" + strings.Repeat("Wm_-5", 30)
+}
+
+// phone registers an Android phone's FCM token for the account under a live
+// sign-in.
 func (s *stack) phone(t *testing.T, ctx context.Context, userID, token string) {
 	t.Helper()
 	family := fmt.Sprintf("00000000-0000-4000-8000-%012d", time.Now().UnixNano()%1_000_000_000_000)
@@ -107,8 +124,7 @@ func (s *stack) phone(t *testing.T, ctx context.Context, userID, token string) {
 		INSERT INTO refresh_tokens (user_id, token_hash, expires_at, family_id)
 		VALUES ($1::uuid, md5(random()::text), now() + interval '30 days', $2::uuid)`, userID, family)
 	testdatabase.Exec(t, s.pool, `
-		INSERT INTO push_devices (user_id, token, kind, platform, session_family_id) VALUES ($1::uuid, $2, 'expo', 'android', $3::uuid)`, userID, token, family)
-	t.Cleanup(func() { _, _ = s.pool.Exec(context.Background(), `DELETE FROM push_tickets WHERE token = $1`, token) })
+		INSERT INTO push_devices (user_id, token, kind, platform, session_family_id) VALUES ($1::uuid, $2, 'fcm', 'android', $3::uuid)`, userID, token, family)
 }
 
 func (s *stack) waitFor(t *testing.T, ctx context.Context, what string, done func() bool) {
@@ -123,14 +139,15 @@ func (s *stack) waitFor(t *testing.T, ctx context.Context, what string, done fun
 
 // A Studio job that finishes, run off the queue by the real consumer,
 // writes the owner's inbox row and pushes it through the sender: the
-// notifier publishes the delivery, the consumer runs it, and the fake Expo
-// is called with the row's push.
+// notifier publishes the delivery, the consumer runs it, and the fake FCM
+// is sent the row's push with an access token the fake's token service
+// issued for the key file's account.
 func TestAFinishedStudioJobWritesTheInboxRowAndCallsTheSender(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	s := startStack(t, ctx)
 	owner := testdatabase.Account(t, s.pool)
-	token := "ExponentPushToken[e2e-" + owner[:8] + "]"
+	token := fcmToken("e2e-" + owner[:8])
 	s.phone(t, ctx, owner, token)
 	var notebook, job int64
 	if err := s.pool.QueryRow(ctx, `INSERT INTO notebooks (user_id, title) VALUES ($1::uuid, 'Cardiology') RETURNING id`, owner).Scan(&notebook); err != nil {
@@ -149,7 +166,7 @@ func TestAFinishedStudioJobWritesTheInboxRowAndCallsTheSender(t *testing.T) {
 	if _, err := s.producer.Send(ctx, produce.Message{Task: videojob.Task, Kwargs: map[string]any{"job_id": job}}); err != nil {
 		t.Fatal(err)
 	}
-	s.waitFor(t, ctx, "the push", func() bool { return len(s.expo.Messages()) > 0 })
+	s.waitFor(t, ctx, "the push", func() bool { return len(s.google.Pushes()) > 0 })
 
 	var title, kind string
 	var retry bool
@@ -160,14 +177,17 @@ func TestAFinishedStudioJobWritesTheInboxRowAndCallsTheSender(t *testing.T) {
 	if title != "Video could not be made" || kind != "studio_output" || !retry {
 		t.Errorf("the inbox row is %q (%s), retry %v", title, kind, retry)
 	}
-	sent := s.expo.Messages()
-	if len(sent) != 1 || sent[0].To != token || sent[0].Title != "Video could not be made" || sent[0].Body != "Cardiology" ||
-		sent[0].Data["path"] != fmt.Sprintf("/notebook/%d?pane=studio", notebook) || sent[0].Data["server"] != "https://notes.example.com" {
-		t.Errorf("sent %+v", sent)
+	sent := s.google.Pushes()
+	if len(sent) != 1 || sent[0].Token != token || sent[0].Answered != http.StatusOK || sent[0].Data["title"] != "Video could not be made" || sent[0].Data["message"] != "Cardiology" {
+		t.Fatalf("sent %+v", sent)
 	}
-	// The receipts check is scheduled once, in the broker's own delay.
-	if held, _ := s.rdb.Get(ctx, "soloclef:notify:receipts-scheduled").Result(); held != "1" {
-		t.Error("the receipts check was not fenced")
+	var data map[string]any
+	if err := json.Unmarshal([]byte(sent[0].Data["body"]), &data); err != nil ||
+		data["path"] != fmt.Sprintf("/notebook/%d?pane=studio", notebook) || data["server"] != "https://notes.example.com" {
+		t.Errorf("body %q", sent[0].Data["body"])
+	}
+	if s.google.Grants() != 1 {
+		t.Errorf("%d access tokens", s.google.Grants())
 	}
 }
 
@@ -179,7 +199,7 @@ func TestNothingIsPushedWhileThePersonIsLooking(t *testing.T) {
 	defer cancel()
 	s := startStack(t, ctx)
 	owner := testdatabase.Account(t, s.pool)
-	token := "ExponentPushToken[look-" + owner[:8] + "]"
+	token := fcmToken("look-" + owner[:8])
 	s.phone(t, ctx, owner, token)
 	now := time.Now()
 	if err := s.rdb.ZAdd(ctx, presence.Key(owner), redis.Z{Score: presence.Expiry(now), Member: "tab-12345678"}).Err(); err != nil {
@@ -202,7 +222,7 @@ func TestNothingIsPushedWhileThePersonIsLooking(t *testing.T) {
 		return n == 0
 	})
 	time.Sleep(300 * time.Millisecond)
-	if sent := s.expo.Messages(); len(sent) != 0 {
+	if sent := s.google.Pushes(); len(sent) != 0 {
 		t.Fatalf("pushed while looking: %+v", sent)
 	}
 
@@ -213,8 +233,8 @@ func TestNothingIsPushedWhileThePersonIsLooking(t *testing.T) {
 	if err := s.notifier.StudioFinished(ctx, notify.StudioRun{UserID: owner, PodcastID: podcast()}); err != nil {
 		t.Fatal(err)
 	}
-	s.waitFor(t, ctx, "the push", func() bool { return len(s.expo.Messages()) > 0 })
-	if sent := s.expo.Messages(); len(sent) != 1 || sent[0].Title != "Audio overview ready" || *sent[0].Badge != 2 {
+	s.waitFor(t, ctx, "the push", func() bool { return len(s.google.Pushes()) > 0 })
+	if sent := s.google.Pushes(); len(sent) != 1 || sent[0].Data["title"] != "Audio overview ready" || sent[0].Data["badge"] != "2" {
 		t.Errorf("sent %+v", sent)
 	}
 	var rows int64
@@ -231,8 +251,9 @@ func TestAPushTheServiceRefusedArrivesOnItsRetry(t *testing.T) {
 	defer cancel()
 	s := startStack(t, ctx)
 	owner := testdatabase.Account(t, s.pool)
-	s.phone(t, ctx, owner, "ExponentPushToken[retry-"+owner[:8]+"]")
-	s.expo.FailNext(http.StatusBadGateway)
+	token := fcmToken("retry-" + owner[:8])
+	s.phone(t, ctx, owner, token)
+	s.google.Answer(token, fcmtest.Answer{Status: http.StatusServiceUnavailable, Code: "UNAVAILABLE", Message: "The service is unavailable."})
 	var id int64
 	if err := s.pool.QueryRow(ctx, `INSERT INTO podcast_runs (user_id, title, status) VALUES ($1::uuid, 'Ep', 'ready') RETURNING id`, owner).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -241,7 +262,7 @@ func TestAPushTheServiceRefusedArrivesOnItsRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	s.waitFor(t, ctx, "the retried push", func() bool { return len(s.expo.Messages()) > 0 })
+	s.waitFor(t, ctx, "the retried push", func() bool { return len(s.google.Accepted()) > 0 })
 	if waited := time.Since(started); waited < 900*time.Millisecond {
 		t.Errorf("the retry came after %v, before its back-off", waited)
 	}
@@ -259,12 +280,12 @@ func TestTheSettingsSayExactlyWhatIsMeant(t *testing.T) {
 		t.Error("push on with no public address was accepted")
 	}
 	c, err := LoadConfig(env(map[string]string{Enabled: "true", PublicURL: "https://Notes.Example.com/"}))
-	if err != nil || c.Origin != "https://notes.example.com" || c.AccessToken != "" {
-		t.Errorf("on, no token: %+v %v", c, err)
+	if err != nil || c.Origin != "https://notes.example.com" || c.FCMFile != "" {
+		t.Errorf("on, no Firebase account: %+v %v", c, err)
 	}
-	c, err = LoadConfig(env(map[string]string{Enabled: "true", PublicURL: "https://n.example", ExpoAccessToken: " tok "}))
-	if err != nil || c.AccessToken != "tok" {
-		t.Errorf("on, a token: %+v %v", c, err)
+	c, err = LoadConfig(env(map[string]string{Enabled: "true", PublicURL: "https://n.example", FCMServiceAccountFile: " /run/secrets/fcm_service_account "}))
+	if err != nil || c.FCMFile != "/run/secrets/fcm_service_account" {
+		t.Errorf("on, a Firebase account: %+v %v", c, err)
 	}
 	if _, err := LoadConfig(env(map[string]string{Enabled: "yes"})); err == nil {
 		t.Error("a switch that is not true or false was accepted")

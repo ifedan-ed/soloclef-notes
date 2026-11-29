@@ -1,0 +1,33 @@
+# Soloclef quick start: the whole stack from ready-made images.
+#
+#   cd docker/quickstart
+#   cp .env.example .env          # set your address and model provider key
+#   ./init-secrets.sh             # makes the random secrets in ./secrets
+#   docker compose up -d
+#
+# This file adds nothing of its own. It includes the full stack
+# (../docker-compose.go.yml) exactly as a built-from-source deployment runs it,
+# and layers images.yml on top, which:
+#
+#   - pulls each Soloclef service from the registry (ghcr.io by default)
+#     instead of building it from this checkout;
+#   - adds a LiteLLM proxy, because every model call goes through one, and
+#     gives it a private network of its own instead of joining one that
+#     already exists on the host.
+#
+# Everything else (Postgres with pgvector, pgbouncer, Valkey, Qdrant, MinIO,
+# the schema migration, the health checks and limits) comes unchanged from the
+# full stack file, so the two cannot drift apart.
+#
+# The project name is fixed, so container names are predictable
+# (soloclef-api-1, soloclef-litellm-1, ...) and the addresses in .env match.
+
+name: soloclef
+
+include:
+  # The two files are merged as one, the second on top of the first, before
+  # anything else reads them. Settings come from .env in this directory.
+  - path:
+      - ../docker-compose.go.yml
+      - ./images.yml
+    env_file: ./.env

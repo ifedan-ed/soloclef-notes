@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_errorreports/dsn"
 )
@@ -324,22 +323,19 @@ type Config struct {
 	NCBITool   string
 	NCBIEmail  string
 	NCBIAPIKey string
-	// BrowserbaseMode is whose Browserbase account the chat's browser
-	// reader (browse_page, pages drawn by JavaScript) and the research
-	// box's renders use: server, user or off (BROWSERBASE_KEY_MODE,
-	// required, no default). In server mode BrowserbaseAPIKey (the contents
-	// of BROWSERBASE_API_KEY_FILE) and BrowserbaseProjectID are required
-	// and are everyone's account; in user and off modes both must be empty
-	// (user: each account connects its own in Connectors).
-	BrowserbaseMode      keymode.Mode
+	// BrowserbaseAPIKey (the contents of BROWSERBASE_API_KEY_FILE) and
+	// BrowserbaseProjectID are the deployment's own Browserbase account,
+	// for the chat's browser reader (browse_page, pages drawn by
+	// JavaScript) and the research box's renders. Optional, as a pair:
+	// both empty, the deployment has no account and each person can add
+	// their own in Connectors; one without the other is refused.
 	BrowserbaseAPIKey    string
 	BrowserbaseProjectID string
-	// WebSearch is Exa's and Tavily's key mode (EXA_KEY_MODE and
-	// TAVILY_KEY_MODE, server or user, required) and, in server mode, the
-	// server's key (EXA_API_KEY_FILE, TAVILY_API_KEY_FILE, which must be
-	// empty in user mode). The mode decides alone: a server-mode provider
-	// never reads an account's key, a user-mode one never the server's.
-	WebSearch map[websearch.Provider]websearch.ProviderSetting
+	// WebSearchServerKeys is the deployment's own key for Exa and Tavily,
+	// each optional (EXA_API_KEY_FILE, TAVILY_API_KEY_FILE): a provider
+	// absent from it has none. Each account uses the key it chose, this
+	// one or its own (soloclef_assistant/keychoice).
+	WebSearchServerKeys map[websearch.Provider]string
 	// ChatMaxSteps is how many steps (model calls and the tool calls they
 	// ask for) one turn may take, and ChatMaxTurn how long it may run, read
 	// from CHAT_MAX_TURN_SECONDS.
@@ -357,6 +353,14 @@ type Config struct {
 	// the compose file. Both required.
 	FiguresResvg   string
 	FiguresFontDir string
+	// AnswerPDFTypst is the Typst program "Download as PDF" under a chat
+	// answer is typeset with, and AnswerPDFFontDir the only fonts it may
+	// use: the image's own paths (soloclef_api/Dockerfile), named in the
+	// compose file. Both required; the API checks at start that the
+	// program runs and that every face the answer's template names is
+	// there (soloclef_assistant/answerpdf).
+	AnswerPDFTypst   string
+	AnswerPDFFontDir string
 	// SandboxEnabled says whether reports, slides, spreadsheets and pages
 	// are built, in a sandbox. Required, exactly "true" or "false": whether
 	// a deployment runs people's document builds is a decision, not
@@ -647,6 +651,8 @@ func Load(env func(string) string) (Config, error) {
 		ChatMaxTurn:             time.Duration(requiredWhole("CHAT_MAX_TURN_SECONDS")) * time.Second,
 		FiguresResvg:            required("FIGURES_RESVG"),
 		FiguresFontDir:          required("FIGURES_FONT_DIR"),
+		AnswerPDFTypst:          required("ANSWER_PDF_TYPST"),
+		AnswerPDFFontDir:        required("ANSWER_PDF_FONT_DIR"),
 		ChatVisionModel:         optional("CHAT_VISION_MODEL", ""),
 		SandboxEnabled:          requiredSwitch("SANDBOX_ENABLED"),
 		SignupAllowed:           requiredSwitch("SIGNUP_ALLOWED"),
@@ -694,50 +700,19 @@ func Load(env func(string) string) (Config, error) {
 		problems = append(problems, prefix+"MCP_OAUTH_REDIRECT_URI is set and FRONTEND_URL is not: the sign-in's callback has nowhere to send the person")
 	}
 
-	// A key mode's server-only settings: required in server mode, and
-	// refused when given in another, where nothing would read them and a
-	// reader of the settings would think they were in use.
-	serverOnly := func(modeName string, mode keymode.Mode, names ...string) {
-		if mode == keymode.Server || mode == "" {
-			return
-		}
-		for _, name := range names {
-			if strings.TrimSpace(env(prefix+name)) != "" {
-				problems = append(problems, prefix+name+" must be empty when "+prefix+modeName+" is "+string(mode))
-			}
-		}
+	// The deployment's own keys for the built-in services, each optional.
+	// A file named is read and must hold a key; Browserbase's key and
+	// project are a pair, since a session needs both.
+	config.BrowserbaseAPIKey = secretFile("BROWSERBASE_API_KEY_FILE")
+	config.BrowserbaseProjectID = strings.TrimSpace(env(prefix + "BROWSERBASE_PROJECT_ID"))
+	if (strings.TrimSpace(env(prefix+"BROWSERBASE_API_KEY_FILE")) == "") != (config.BrowserbaseProjectID == "") {
+		problems = append(problems, prefix+"BROWSERBASE_API_KEY_FILE and "+prefix+"BROWSERBASE_PROJECT_ID must be set together, or both left empty")
 	}
-	keyMode := func(name string, allowOff bool) keymode.Mode {
-		if strings.TrimSpace(env(prefix+name)) == "" {
-			problems = append(problems, prefix+name+" is required")
-			return ""
-		}
-		mode, err := keymode.Parse(prefix+name, env(prefix+name), allowOff)
-		if err != nil {
-			problems = append(problems, err.Error())
-		}
-		return mode
-	}
-
-	// Browserbase: the server's account in server mode, nothing else read
-	// otherwise.
-	config.BrowserbaseMode = keyMode("BROWSERBASE_KEY_MODE", true)
-	if config.BrowserbaseMode == keymode.Server {
-		config.BrowserbaseAPIKey = requiredSecretFile("BROWSERBASE_API_KEY_FILE")
-		config.BrowserbaseProjectID = strings.TrimSpace(required("BROWSERBASE_PROJECT_ID"))
-	}
-	serverOnly("BROWSERBASE_KEY_MODE", config.BrowserbaseMode, "BROWSERBASE_API_KEY_FILE", "BROWSERBASE_PROJECT_ID")
-
-	// Exa and Tavily, provider by provider.
-	config.WebSearch = map[websearch.Provider]websearch.ProviderSetting{}
+	config.WebSearchServerKeys = map[websearch.Provider]string{}
 	for _, provider := range websearch.Providers {
-		upper := strings.ToUpper(string(provider))
-		setting := websearch.ProviderSetting{Mode: keyMode(upper+"_KEY_MODE", false)}
-		if setting.Mode == keymode.Server {
-			setting.ServerKey = requiredSecretFile(upper + "_API_KEY_FILE")
+		if key := secretFile(strings.ToUpper(string(provider)) + "_API_KEY_FILE"); key != "" {
+			config.WebSearchServerKeys[provider] = key
 		}
-		serverOnly(upper+"_KEY_MODE", setting.Mode, upper+"_API_KEY_FILE")
-		config.WebSearch[provider] = setting
 	}
 
 	// Single sign-on, whole when it is switched on and unread when it is off.

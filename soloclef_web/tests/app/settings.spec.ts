@@ -170,7 +170,7 @@ test.describe("Settings", () => {
 			await openSection(page, "api-key");
 			const box = page.getByTestId("api-access-switch");
 			await expect(box).toBeVisible();
-			await expect(box).toContainText(/API keys can read and change everything/);
+			await expect(box).toContainText(/API keys work, within their access/);
 			const toggle = box.getByRole("switch");
 			await toggle.click();
 			await expect

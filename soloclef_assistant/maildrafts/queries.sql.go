@@ -145,6 +145,25 @@ func (q *Queries) FinishSent(ctx context.Context, arg FinishSentParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const forgetDraftConfirmations = `-- name: ForgetDraftConfirmations :exec
+DELETE FROM mail_send_confirmations
+WHERE draft_id = $1 AND user_id = $2 AND used_at IS NULL
+`
+
+type ForgetDraftConfirmationsParams struct {
+	DraftID string
+	UserID  string
+}
+
+// A draft's unspent go-aheads, removed when it is edited: each was issued
+// for content that no longer exists. (They would refuse anyway, the hash
+// no longer matching; removing them means none can match again should the
+// person edit the draft back to what it was.)
+func (q *Queries) ForgetDraftConfirmations(ctx context.Context, arg ForgetDraftConfirmationsParams) error {
+	_, err := q.db.Exec(ctx, forgetDraftConfirmations, arg.DraftID, arg.UserID)
+	return err
+}
+
 const forgetSpentConfirmations = `-- name: ForgetSpentConfirmations :exec
 DELETE FROM mail_send_confirmations
 WHERE user_id = $1 AND (expires_at < $2 OR used_at IS NOT NULL)
@@ -326,6 +345,36 @@ func (q *Queries) LockOwner(ctx context.Context, userID string) (string, error) 
 	return id, err
 }
 
+const replaceDraftMessage = `-- name: ReplaceDraftMessage :execrows
+UPDATE mail_drafts
+SET message = $1::jsonb, content_hash = $2, status = 'pending', failure = NULL,
+    updated_at = now()
+WHERE id = $3 AND user_id = $4 AND status IN ('pending', 'failed')
+`
+
+type ReplaceDraftMessageParams struct {
+	Message     []byte
+	ContentHash string
+	ID          string
+	UserID      string
+}
+
+// The owner's edit of a waiting draft (edit.go), written under the row
+// lock the edit took with LockDraftOfOwner. An edited draft is waiting
+// again: a failure belonged to the message before the edit.
+func (q *Queries) ReplaceDraftMessage(ctx context.Context, arg ReplaceDraftMessageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replaceDraftMessage,
+		arg.Message,
+		arg.ContentHash,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const sendsSince = `-- name: SendsSince :one
 SELECT count(*) FROM mail_drafts
 WHERE user_id = $1 AND sending_at > $2
@@ -368,18 +417,27 @@ const supersedeDraft = `-- name: SupersedeDraft :execrows
 UPDATE mail_drafts
 SET status = 'superseded', superseded_by = $1, updated_at = now()
 WHERE id = $2 AND user_id = $3 AND status IN ('pending', 'failed')
+  AND content_hash = $4
 `
 
 type SupersedeDraftParams struct {
 	SupersededBy *string
 	ID           string
 	UserID       string
+	ContentHash  string
 }
 
-// A revision replaces a draft only while it is still waiting: a sent or
-// discarded one stays what it was.
+// A revision replaces a draft only while it is still waiting (a sent or
+// discarded one stays what it was) and still holds the content the
+// revision was made from: a draft its owner edited meanwhile is not
+// replaced by a revision of the version before the edit (revise.go).
 func (q *Queries) SupersedeDraft(ctx context.Context, arg SupersedeDraftParams) (int64, error) {
-	result, err := q.db.Exec(ctx, supersedeDraft, arg.SupersededBy, arg.ID, arg.UserID)
+	result, err := q.db.Exec(ctx, supersedeDraft,
+		arg.SupersededBy,
+		arg.ID,
+		arg.UserID,
+		arg.ContentHash,
+	)
 	if err != nil {
 		return 0, err
 	}

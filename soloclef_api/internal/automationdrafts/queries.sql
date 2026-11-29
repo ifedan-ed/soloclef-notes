@@ -2,9 +2,29 @@
 -- another account's draft id reads and changes nothing.
 
 -- name: ReadDraft :one
-SELECT id, request, status, replaced_by, automation_id, created_at
+-- version is the SHA-256 of the request as Postgres holds it (jsonb's text
+-- is canonical: one value, one text), so the card and the chat's tool
+-- (soloclef_assistant/automationdrafts) name the same draft content the
+-- same way without either computing it differently.
+SELECT id, request, status, replaced_by, automation_id, created_at,
+       encode(sha256(convert_to(request::text, 'UTF8')), 'hex')::text AS version
 FROM automation_drafts
 WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
+
+-- name: LockDraftForEdit :one
+-- The draft a card's edit is saved over, locked, with its status and
+-- version: an edit is written only over the version the card was showing.
+SELECT status, encode(sha256(convert_to(request::text, 'UTF8')), 'hex')::text AS version
+FROM automation_drafts
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
+FOR UPDATE;
+
+-- name: SaveDraftEdit :execrows
+-- The person's edit on the card, kept on the draft so that a revision the
+-- chat makes afterwards starts from it.
+UPDATE automation_drafts
+SET request = sqlc.arg(request), updated_at = now()
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND status = 'pending';
 
 -- name: DiscardDraft :execrows
 -- Only a draft still waiting can be discarded: a created one is an

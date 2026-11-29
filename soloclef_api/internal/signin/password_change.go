@@ -58,8 +58,9 @@ import (
 // current password are written to the account's activity log.
 //
 // cmd/api holds it to the sign-in routes' per-client limit
-// (PasswordAttempts): it checks a password, so it must not be a way to guess
-// one faster than the sign-in form.
+// (PasswordAttempts), and its wrong current passwords are counted in a
+// bucket of the sign-in that asked (tries.go): it checks a password, so it
+// must not be a way to guess one faster than the sign-in form.
 
 // The two addresses, beside the other sign-in routes.
 const (
@@ -167,7 +168,7 @@ func (r Routes) changePassword(response http.ResponseWriter, request *http.Reque
 	}
 
 	if account.HashedPassword != nil {
-		if !r.currentPasswordMatches(response, request, userID, asked.CurrentPassword, *account.HashedPassword, now) {
+		if !r.currentPasswordMatches(response, request, userID, caller.SessionID, asked.CurrentPassword, *account.HashedPassword, now) {
 			return
 		}
 	} else if !r.provedBySSOJustNow(response, request, caller, now) {
@@ -223,7 +224,7 @@ func (r Routes) changePassword(response http.ResponseWriter, request *http.Reque
 
 // currentPasswordMatches checks the current password the person typed, or
 // writes the refusal (and a line in their activity log) and answers false.
-func (r Routes) currentPasswordMatches(response http.ResponseWriter, request *http.Request, userID, current, stored string, now time.Time) bool {
+func (r Routes) currentPasswordMatches(response http.ResponseWriter, request *http.Request, userID, familyID, current, stored string, now time.Time) bool {
 	ctx := request.Context()
 	// A password longer than any may be cannot match, and is not hashed:
 	// that would be work done for whoever sent it.
@@ -231,8 +232,16 @@ func (r Routes) currentPasswordMatches(response http.ResponseWriter, request *ht
 		r.refuse(response, request, http.StatusBadRequest, changeBadCurrent)
 		return false
 	}
+	// Counted in this sign-in's own bucket, before the hash (tries.go): a
+	// stolen session guesses no faster than the known numbers allow, and
+	// never spends the tries of the owner's other devices.
+	try, ok := r.beginTry(response, request, sessionBucket(userID, familyID))
+	if !ok {
+		return false
+	}
 	matches, _, err := r.Hasher.Verify(ctx, current, stored)
 	if err != nil {
+		try.Void(ctx)
 		r.fail(response, request, "could not verify the current password", err)
 		return false
 	}
@@ -245,9 +254,10 @@ func (r Routes) currentPasswordMatches(response http.ResponseWriter, request *ht
 			map[string]any{"event": "password_change_refused"}, now); err != nil {
 			r.Logger.WarnContext(ctx, "could not log a refused password change", "user_id", userID, "error", err.Error())
 		}
-		r.refuse(response, request, http.StatusBadRequest, changeBadCurrent)
+		r.wrongTry(response, request, try, http.StatusBadRequest, changeBadCurrent)
 		return false
 	}
+	try.Right(ctx)
 	return true
 }
 

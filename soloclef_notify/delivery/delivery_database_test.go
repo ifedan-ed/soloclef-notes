@@ -2,11 +2,13 @@ package delivery_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,8 +20,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_notify/apns"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/apns/apnstest"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/delivery"
-	"git.danvics.com/danvics/soloclef/soloclef_notify/expo"
-	"git.danvics.com/danvics/soloclef/soloclef_notify/expo/expotest"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm/fcmtest"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/internal/notifytest"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/livechange/livechangetest"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/notify"
@@ -45,25 +46,9 @@ func (l *looking) Active(_ context.Context, userIDs []string, _ time.Time) (map[
 	return out, nil
 }
 
-// fence is an in-memory Fence.
-type fence struct {
-	mu   sync.Mutex
-	held map[string]bool
-}
-
-func (f *fence) Take(_ context.Context, key string, _ time.Duration) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.held[key] {
-		return false, nil
-	}
-	f.held[key] = true
-	return true, nil
-}
-
 type harness struct {
 	pool      *pgxpool.Pool
-	expo      *expotest.Server
+	google    *fcmtest.Server
 	apple     *apnstest.Server
 	presence  *looking
 	published *notifytest.Publisher
@@ -75,23 +60,21 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	pool := notifytest.Open(t)
-	fake := expotest.New()
-	t.Cleanup(fake.Close)
+	google := fcmtest.New(t)
 	apple := apnstest.New(t)
-	h := &harness{pool: pool, expo: fake, apple: apple, presence: &looking{users: map[string]bool{}}, published: &notifytest.Publisher{},
+	h := &harness{pool: pool, google: google, apple: apple, presence: &looking{users: map[string]bool{}}, published: &notifytest.Publisher{},
 		now: time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h.jobs = &delivery.Jobs{
 		Database: pool,
 		Sending: delivery.Sending{
-			Expo: expo.Client{BaseURL: fake.URL, HTTP: &http.Client{Timeout: 5 * time.Second}},
+			FCM:  google.Client(t, log),
 			APNs: apple.Client(t, log), APNsEnvironment: apns.Production,
 			Origin: "https://notes.example.com",
 		},
 		Presence:  h.presence,
-		Fence:     &fence{held: map[string]bool{}},
 		Publisher: h.published,
-		Timing:    delivery.Timing{Attempts: 3, Backoff: 30 * time.Second, ReceiptDelay: 15 * time.Minute},
+		Timing:    delivery.Timing{Attempts: 3, Backoff: 30 * time.Second},
 		Log:       log,
 		Now:       func() time.Time { return h.now },
 	}
@@ -102,11 +85,16 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-// phone registers an Expo token for the account under a sign-in that is
-// live, or one that was signed out.
+// fcmToken is an FCM registration token in the shape Google hands one over.
+func fcmToken(name string) string {
+	return name + ":APA91b" + strings.Repeat("Hk_-3", 30)
+}
+
+// phone registers an Android phone's FCM token for the account under a
+// sign-in that is live, or one that was signed out.
 func (h *harness) phone(t *testing.T, userID, token string, live bool) {
 	t.Helper()
-	h.device(t, userID, token, "expo", "", live)
+	h.device(t, userID, token, "fcm", "", live)
 }
 
 // iphone registers an APNs token of the environment for the account under
@@ -129,7 +117,7 @@ func (h *harness) device(t *testing.T, userID, token, kind, environment string, 
 		VALUES ($1::uuid, md5(random()::text), now() + interval '30 days', %s, $2::uuid)`, revoked), userID, family)
 	notifytest.Exec(t, h.pool, `
 		INSERT INTO push_devices (user_id, token, kind, apns_environment, platform, session_family_id)
-		VALUES ($1::uuid, $2, $3, nullif($4, ''), 'ios', $5::uuid)`, userID, token, kind, environment, family)
+		VALUES ($1::uuid, $2, $3::text, nullif($4, ''), CASE WHEN $3::text = 'fcm' THEN 'android' ELSE 'ios' END, $5::uuid)`, userID, token, kind, environment, family)
 }
 
 // studioRow writes a ready Studio output's row through the notifier, as
@@ -155,59 +143,40 @@ func deliverMessage(ids []int64, attempt int) *celery.Message {
 
 // A row's push goes to every live phone of its owner and to no signed-out
 // one, says only the generic title, the notebook at most and the path, and
-// carries the unread count as the badge. Its ticket is kept and one
-// receipts check is scheduled.
+// carries the unread count as the badge, in the data-only shape the app
+// presents on Android.
 func TestARowIsPushedToTheOwnersLivePhones(t *testing.T) {
 	h := newHarness(t)
 	user := notifytest.Account(t, h.pool)
-	h.phone(t, user, "ExponentPushToken[live-1]", true)
-	h.phone(t, user, "ExponentPushToken[live-2]", true)
-	h.phone(t, user, "ExponentPushToken[signed-out]", false)
+	live1, live2, signedOut := fcmToken("live-1"), fcmToken("live-2"), fcmToken("signed-out")
+	h.phone(t, user, live1, true)
+	h.phone(t, user, live2, true)
+	h.phone(t, user, signedOut, false)
 	id := h.studioRow(t, user)
 
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 0)); err != nil {
 		t.Fatal(err)
 	}
-	sent := h.expo.Messages()
+	sent := h.google.Pushes()
 	if len(sent) != 2 {
 		t.Fatalf("sent %d messages: %+v", len(sent), sent)
 	}
-	for _, message := range sent {
-		if message.To == "ExponentPushToken[signed-out]" {
+	for _, push := range sent {
+		if push.Token == signedOut {
 			t.Error("a signed-out phone was pushed")
 		}
-		if message.Title != "Video ready" || message.Body != "" || message.ChannelID != "soloclef" || message.Badge == nil || *message.Badge != 1 {
-			t.Errorf("message = %+v", message)
+		if push.Data["title"] != "Video ready" || push.Data["message"] != "" || push.Data["channelId"] != "soloclef" || push.Data["badge"] != "1" {
+			t.Errorf("data = %+v", push.Data)
 		}
-		if message.Data["path"] != "/inbox" || message.Data["kind"] != "output" || message.Data["v"] != float64(1) || message.Data["server"] != "https://notes.example.com" {
-			t.Errorf("data = %v", message.Data)
+		var data map[string]any
+		if err := json.Unmarshal([]byte(push.Data["body"]), &data); err != nil ||
+			data["path"] != "/inbox" || data["kind"] != "output" || data["v"] != float64(1) || data["server"] != "https://notes.example.com" {
+			t.Errorf("body = %q", push.Data["body"])
 		}
-	}
-	if tickets := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_tickets WHERE token LIKE 'ExponentPushToken[live-%'`); tickets != 2 {
-		t.Errorf("%d tickets kept", tickets)
-	}
-	receipts := 0
-	for _, m := range h.published.Messages() {
-		if m.Task == notify.ReceiptsTask {
-			receipts++
-			if m.Countdown != 15*time.Minute {
-				t.Errorf("the receipts check waits %v", m.Countdown)
-			}
+		if push.Android.Priority != "HIGH" || push.Android.TTL != "86400s" {
+			t.Errorf("android = %+v", push.Android)
 		}
 	}
-	// A second delivery in the same span does not schedule another check.
-	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{h.studioRow(t, user)}, 0)); err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range h.published.Messages() {
-		if m.Task == notify.ReceiptsTask {
-			receipts--
-		}
-	}
-	if receipts != 0 {
-		t.Errorf("the receipts check was scheduled more than once")
-	}
-	notifytest.Exec(t, h.pool, `DELETE FROM push_tickets WHERE token LIKE 'ExponentPushToken[live-%'`)
 }
 
 // Each reason a push is held back holds it: a kind switched off, quiet
@@ -236,13 +205,13 @@ func TestEachReasonToStaySilentIsObeyed(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t)
 			user := notifytest.Account(t, h.pool)
-			h.phone(t, user, "ExponentPushToken[p-"+user[:8]+"]", true)
+			h.phone(t, user, fcmToken("p-"+user[:8]), true)
 			id := h.studioRow(t, user)
 			c.setup(t, h, user, id)
 			if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 0)); err != nil {
 				t.Fatal(err)
 			}
-			if sent := h.expo.Messages(); len(sent) != 0 {
+			if sent := h.google.Pushes(); len(sent) != 0 {
 				t.Errorf("pushed: %+v", sent)
 			}
 		})
@@ -253,7 +222,7 @@ func TestEachReasonToStaySilentIsObeyed(t *testing.T) {
 func TestQuietHoursOutsideTheirSpanLetThePushThrough(t *testing.T) {
 	h := newHarness(t)
 	user := notifytest.Account(t, h.pool)
-	h.phone(t, user, "ExponentPushToken[q-"+user[:8]+"]", true)
+	h.phone(t, user, fcmToken("q-"+user[:8]), true)
 	notifytest.Exec(t, h.pool, `
 		INSERT INTO push_preferences (user_id, choices, quiet_start_minute, quiet_end_minute, time_zone)
 		VALUES ($1::uuid, '{"source": false}', 1320, 420, 'Africa/Lagos')`, user)
@@ -261,24 +230,33 @@ func TestQuietHoursOutsideTheirSpanLetThePushThrough(t *testing.T) {
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if sent := h.expo.Messages(); len(sent) != 1 {
+	if sent := h.google.Pushes(); len(sent) != 1 {
 		t.Errorf("sent %d", len(sent))
 	}
-	notifytest.Exec(t, h.pool, `DELETE FROM push_tickets WHERE token = $1`, "ExponentPushToken[q-"+user[:8]+"]")
 }
 
-// A ticket that says DeviceNotRegistered deletes that phone at once.
+// FCM answering UNREGISTERED, or INVALID_ARGUMENT about the token, deletes
+// that phone at once; an INVALID_ARGUMENT about the message keeps it, and so
+// does one phone's failure the others' pushes.
 func TestAPhoneThatIsGoneIsForgotten(t *testing.T) {
 	h := newHarness(t)
 	user := notifytest.Account(t, h.pool)
-	gone := "ExponentPushToken[gone-" + user[:8] + "]"
+	gone, invalid, kept := fcmToken("gone-"+user[:8]), fcmToken("invalid-"+user[:8]), fcmToken("kept-"+user[:8])
 	h.phone(t, user, gone, true)
-	h.expo.Gone(gone)
+	h.phone(t, user, invalid, true)
+	h.phone(t, user, kept, true)
+	h.google.Answer(gone, fcmtest.Answer{Status: http.StatusNotFound, Code: "UNREGISTERED", Message: "Requested entity was not found."})
+	h.google.Answer(invalid, fcmtest.Answer{Status: http.StatusBadRequest, Code: "INVALID_ARGUMENT", Message: "Invalid value", TokenField: true})
+	h.google.Answer(kept, fcmtest.Answer{Status: http.StatusBadRequest, Code: "INVALID_ARGUMENT", Message: "Invalid value at 'message.data'"})
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{h.studioRow(t, user)}, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if left := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = $1`, gone); left != 0 {
-		t.Error("the gone phone is still registered")
+	left := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = ANY ($1::text[])`, []string{gone, invalid})
+	if left != 0 {
+		t.Errorf("%d phones FCM called gone are still registered", left)
+	}
+	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = $1`, kept); n != 1 {
+		t.Error("a phone was forgotten for a refusal of the message, not of its token")
 	}
 }
 
@@ -287,11 +265,13 @@ func TestAPhoneThatIsGoneIsForgotten(t *testing.T) {
 func TestATransientFailureIsRetriedFromTheQueue(t *testing.T) {
 	h := newHarness(t)
 	user := notifytest.Account(t, h.pool)
-	h.phone(t, user, "ExponentPushToken[r-"+user[:8]+"]", true)
+	phone := fcmToken("r-" + user[:8])
+	h.phone(t, user, phone, true)
 	id := h.studioRow(t, user)
 	before := len(h.published.Messages())
 
-	h.expo.FailNext(http.StatusServiceUnavailable)
+	unavailable := fcmtest.Answer{Status: http.StatusServiceUnavailable, Code: "UNAVAILABLE", Message: "The service is unavailable."}
+	h.google.Answer(phone, unavailable)
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 1)); err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +279,7 @@ func TestATransientFailureIsRetriedFromTheQueue(t *testing.T) {
 	if len(retries) != 1 || retries[0].Task != notify.DeliverTask || retries[0].Retries != 2 || retries[0].Countdown != time.Minute {
 		t.Fatalf("retry = %+v", retries)
 	}
-	h.expo.FailNext(http.StatusServiceUnavailable)
+	h.google.Answer(phone, unavailable)
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 2)); err != nil {
 		t.Fatal(err)
 	}
@@ -308,42 +288,11 @@ func TestATransientFailureIsRetriedFromTheQueue(t *testing.T) {
 	}
 	// Presence that cannot be read is retried too, not guessed.
 	h.presence.err = errors.New("valkey down")
+	pushed := len(h.google.Pushes())
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.published.Messages(); len(got) != before+2 || got[len(got)-1].Retries != 1 || len(h.expo.Messages()) != 0 {
+	if got := h.published.Messages(); len(got) != before+2 || got[len(got)-1].Retries != 1 || len(h.google.Pushes()) != pushed {
 		t.Errorf("presence failure: %+v", got[before:])
 	}
-}
-
-// Receipts that say a phone is gone delete it; answered tickets are
-// forgotten and unanswered ones kept for the next check.
-func TestReceiptsForgetThePhonesThatWentAway(t *testing.T) {
-	h := newHarness(t)
-	user := notifytest.Account(t, h.pool)
-	stays, leaves := "ExponentPushToken[stays-"+user[:8]+"]", "ExponentPushToken[leaves-"+user[:8]+"]"
-	h.phone(t, user, stays, true)
-	h.phone(t, user, leaves, true)
-	h.expo.GoneLater(leaves)
-	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{h.studioRow(t, user)}, 0)); err != nil {
-		t.Fatal(err)
-	}
-	notifytest.Exec(t, h.pool, `INSERT INTO push_tickets (ticket_id, token, created_at) VALUES ('ticket-unknown-'||$1, $2, now())`, user, stays)
-	// Twenty minutes later the two real tickets are due.
-	h.now = h.now.Add(20 * time.Minute)
-	notifytest.Exec(t, h.pool, `UPDATE push_tickets SET created_at = $1 WHERE token IN ($2, $3) AND ticket_id NOT LIKE 'ticket-unknown-%'`,
-		h.now.Add(-20*time.Minute), stays, leaves)
-	if err := h.jobs.Receipts(context.Background(), &celery.Message{Task: notify.ReceiptsTask}); err != nil {
-		t.Fatal(err)
-	}
-	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = $1`, leaves); n != 0 {
-		t.Error("the gone phone is still registered")
-	}
-	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = $1`, stays); n != 1 {
-		t.Error("a working phone was forgotten")
-	}
-	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_tickets WHERE token IN ($1, $2) AND ticket_id NOT LIKE 'ticket-unknown-%'`, stays, leaves); n != 0 {
-		t.Errorf("%d answered tickets kept", n)
-	}
-	notifytest.Exec(t, h.pool, `DELETE FROM push_tickets WHERE token = $1`, stays)
 }

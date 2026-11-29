@@ -21,9 +21,12 @@ const draftID = "0b5c2f7e-1d2a-4c3b-9e8f-7a6b5c4d3e2f"
 // shelvedDrafts keeps drafts the way automationdrafts.Store does, in memory.
 type shelvedDrafts struct{ saved int }
 
-func (d *shelvedDrafts) Save(context.Context, string, []byte, string) (string, error) {
+func (d *shelvedDrafts) Save(context.Context, string, []byte, automationdrafts.Revision) (automationdrafts.Saved, error) {
 	d.saved++
-	return draftID, nil
+	return automationdrafts.Saved{ID: draftID, Version: "v1"}, nil
+}
+func (*shelvedDrafts) Current(context.Context, string, string) ([]byte, string, error) {
+	return nil, "", automationdrafts.ErrNotWaiting
 }
 func (*shelvedDrafts) Notebooks(context.Context, string) ([]automationdrafts.Choice, error) {
 	return nil, nil
@@ -118,16 +121,29 @@ func TestAFigureIsOfferedToAChatAndNotToAnUnattendedRun(t *testing.T) {
 	if has(chat, figuretool.ToolName) != 1 || !strings.Contains(system, "<figures>\n"+figuretool.Guidance+"\n</figures>") {
 		t.Fatalf("a chat turn was offered %v", chat)
 	}
-	if strings.Contains(strings.ToLower(system), "mermaid") {
-		t.Error("the prompt offers a figure that is not drawn")
+	// Mermaid is named once, in the line that leaves it the kinds draw_figure lacks.
+	if !strings.Contains(system, figuretool.OnlyThisTool) || strings.Count(strings.ToLower(system), "mermaid") != 1 {
+		t.Error("the prompt does not keep every diagram in draw_figure")
 	}
+	assertPlainMarkdown(t, system)
 	run, system, _ := shown(t, made, Turn{ThreadID: 1, UserID: ada, Scope: "documents", Unattended: &assembly.Unattended{TrustAskFirst: true}}, script)
-	if has(run, figuretool.ToolName) != 0 || strings.Contains(system, "<figures>") {
+	if has(run, figuretool.ToolName) != 0 || strings.Contains(system, "<figures>") || strings.Contains(strings.ToLower(system), "mermaid") {
 		t.Fatalf("an unattended turn was offered %v", run)
 	}
+	assertPlainMarkdown(t, system)
 	// Switched off in the composer, it is neither offered nor described.
 	off, system, _ := shown(t, made, Turn{ThreadID: 1, UserID: ada, Scope: "documents", DisabledTools: []string{figuretool.ToolName}}, script)
-	if has(off, figuretool.ToolName) != 0 || strings.Contains(system, "<figures>") {
+	assertPlainMarkdown(t, system)
+	if has(off, figuretool.ToolName) != 0 || strings.Contains(system, "<figures>") || strings.Contains(strings.ToLower(system), "mermaid") {
 		t.Fatalf("a switched-off figure tool was offered %v", off)
+	}
+}
+
+// assertPlainMarkdown checks a prompt asks for Markdown without HTML, with or
+// without draw_figure: nothing that shows an answer renders HTML tags.
+func assertPlainMarkdown(t *testing.T, system string) {
+	t.Helper()
+	if !strings.Contains(system, "Write plain Markdown, never HTML tags; inside a table cell separate items with \"; \" instead of a line break.") {
+		t.Error("the prompt does not ask for plain Markdown")
 	}
 }

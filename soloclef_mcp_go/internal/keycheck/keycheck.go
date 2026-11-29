@@ -8,24 +8,29 @@
 // the answer for a short while so a busy agent costs the API one lookup a
 // minute, not one per request.
 //
-// The question is GET {api}/users/me/settings, the smallest read an API key
-// may make. The API's gate answers it the way it answers every route: 200
-// for a working key, 401 for a key it does not know (mistyped, revoked,
-// expired), 403 for a live key whose account has API access switched off
-// (soloclef_api/internal/principal). Any other answer, or no answer, is the
-// API being unable to say: the request is refused as unavailable, never let
-// through, and never remembered.
+// The question is GET {api}/pats/current, the key describing itself, which
+// every key may read whatever its scope. The API's gate answers it the way
+// it answers every route: 200 for a working key, with what the key may do
+// (its scope, internal/keyscope), 401 for a key it does not know (mistyped,
+// revoked, expired), 403 for a live key whose account has API access
+// switched off (soloclef_api/internal/principal). Any other answer, or no
+// answer, or a 200 whose scope cannot be read, is the API being unable to
+// say: the request is refused as unavailable, never let through, and never
+// remembered.
 package keycheck
 
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"sync"
 	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keyscope"
 )
 
 // Verdict is what the API said about a key.
@@ -57,7 +62,17 @@ const (
 const mostRemembered = 10_000
 
 // probePath is the route asked, under the API base.
-const probePath = "/users/me/settings"
+const probePath = "/pats/current"
+
+// mostScopeBytes bounds the answer read: a key's scope is a few hundred
+// bytes, and a larger answer is not one.
+const mostScopeBytes = 64 << 10
+
+// Answer is the API's verdict on a key and, for a Valid one, what it may do.
+type Answer struct {
+	Verdict Verdict
+	Scope   keyscope.Scope
+}
 
 // ErrUnavailable is the API not answering the question: unreachable, slow,
 // or answering something other than the three verdicts.
@@ -74,8 +89,8 @@ type Checker struct {
 }
 
 type remembered struct {
-	verdict Verdict
-	until   time.Time
+	answer Answer
+	until  time.Time
 }
 
 // New makes a checker for one API base ("https://host/api/v1"). timeout
@@ -91,7 +106,7 @@ func New(apiBase string, timeout time.Duration, now func() time.Time) *Checker {
 
 // Check is the API's verdict on key, from memory when it is fresh. An error
 // (ErrUnavailable) is no verdict at all.
-func (c *Checker) Check(ctx context.Context, key string) (Verdict, error) {
+func (c *Checker) Check(ctx context.Context, key string) (Answer, error) {
 	// Keyed by a digest, so the cache never holds a usable key.
 	digest := sha256.Sum256([]byte(key))
 	now := c.now()
@@ -99,31 +114,31 @@ func (c *Checker) Check(ctx context.Context, key string) (Verdict, error) {
 	held, found := c.remembered[digest]
 	c.mu.Unlock()
 	if found && now.Before(held.until) {
-		return held.verdict, nil
+		return held.answer, nil
 	}
 
-	verdict, err := c.ask(ctx, key)
+	answer, err := c.ask(ctx, key)
 	if err != nil {
-		return 0, err
+		return Answer{}, err
 	}
 	lifetime := RefusedFor
-	if verdict == Valid {
+	if answer.Verdict == Valid {
 		lifetime = ValidFor
 	}
 	c.mu.Lock()
 	if len(c.remembered) >= mostRemembered {
 		c.remembered = map[[sha256.Size]byte]remembered{}
 	}
-	c.remembered[digest] = remembered{verdict: verdict, until: now.Add(lifetime)}
+	c.remembered[digest] = remembered{answer: answer, until: now.Add(lifetime)}
 	c.mu.Unlock()
-	return verdict, nil
+	return answer, nil
 }
 
 // ask puts the question to the API.
-func (c *Checker) ask(ctx context.Context, key string) (Verdict, error) {
+func (c *Checker) ask(ctx context.Context, key string) (Answer, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.apiBase+probePath, nil)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return Answer{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("Authorization", "Bearer "+key)
@@ -132,20 +147,42 @@ func (c *Checker) ask(ctx context.Context, key string) (Verdict, error) {
 	request.Header.Set("X-Soloclef-Client", "mcp")
 	response, err := c.http.Do(request)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return Answer{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	// Drain a little so the connection is reused; the body says nothing the
-	// status does not.
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
-	response.Body.Close()
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, mostScopeBytes))
+	if err != nil {
+		return Answer{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
 	switch response.StatusCode {
 	case http.StatusOK:
-		return Valid, nil
+		scope, err := readScope(body)
+		if err != nil {
+			return Answer{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		}
+		return Answer{Verdict: Valid, Scope: scope}, nil
 	case http.StatusUnauthorized:
-		return Invalid, nil
+		return Answer{Verdict: Invalid}, nil
 	case http.StatusForbidden:
-		return AccessOff, nil
+		return Answer{Verdict: AccessOff}, nil
 	default:
-		return 0, fmt.Errorf("%w: the API answered %d", ErrUnavailable, response.StatusCode)
+		return Answer{}, fmt.Errorf("%w: the API answered %d", ErrUnavailable, response.StatusCode)
 	}
+}
+
+// readScope reads {"access": ..., "tools": [...]} from the current route's
+// answer. A missing or empty access is not a scope: it is refused rather
+// than read as any level.
+func readScope(body []byte) (keyscope.Scope, error) {
+	var answer struct {
+		Access string   `json:"access"`
+		Tools  []string `json:"tools"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return keyscope.Scope{}, fmt.Errorf("the key's scope is not readable: %v", err)
+	}
+	if answer.Access == "" {
+		return keyscope.Scope{}, errors.New("the key's scope names no access")
+	}
+	return keyscope.Scope{Access: answer.Access, Groups: answer.Tools}, nil
 }

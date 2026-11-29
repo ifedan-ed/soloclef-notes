@@ -1,4 +1,6 @@
 import katex from "katex";
+// Chemistry: \ce{…} and \pu{…}, which the chat writes and the answer PDF prints.
+import "katex/contrib/mhchem";
 
 /**
  * A formula as KaTeX's HTML, for an element to draw as it renders. Plate's

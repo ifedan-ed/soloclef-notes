@@ -144,7 +144,7 @@ func TestEndToEndAgainstStalwart(t *testing.T) {
 	subject := "End-to-end " + time.Now().UTC().Format("150405.000")
 	created, err := guard.Create(ctx, ownerA, ProviderJMAP, Message{AccountID: adaBox.ID, IdentityID: identity.ID,
 		From: Address{Name: "Ada", Email: identity.Email}, To: []Address{{Name: "Ben", Email: benName}},
-		Bcc: []Address{{Email: adaName}}, Subject: subject, Body: "Hello Ben,\nsent only after confirmation.\n"}, "")
+		Bcc: []Address{{Email: adaName}}, Subject: subject, Body: "Hello Ben,\nsent only after confirmation.\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func filesEndToEnd(t *testing.T, ctx context.Context, guard *Guard, mail *jmapac
 	message := Message{AccountID: adaBox, IdentityID: identity.ID, From: Address{Name: "Ada", Email: identity.Email},
 		To: []Address{{Name: "Ben", Email: benName}}, Cc: []Address{{Email: carol}},
 		Subject: subject, Body: "The deck and the statement.\n", Attachments: files}
-	created, err := guard.Create(ctx, ownerA, ProviderJMAP, message, "")
+	created, err := guard.Create(ctx, ownerA, ProviderJMAP, message)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func filesEndToEnd(t *testing.T, ctx context.Context, guard *Guard, mail *jmapac
 	// stops at its end, and no message is made.
 	changedSubject := "Changed " + time.Now().UTC().Format("150405.000")
 	message.Subject, message.Cc, message.Attachments = changedSubject, nil, files[:1]
-	created, err = guard.Create(ctx, ownerA, ProviderJMAP, message, "")
+	created, err = guard.Create(ctx, ownerA, ProviderJMAP, message)
 	if err != nil {
 		t.Fatal(err)
 	}

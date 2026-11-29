@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/database"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/humawriter"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
@@ -71,9 +72,11 @@ func (r Routes) serveCreate(ctx huma.Context) {
 		func(ctx context.Context, tx pgx.Tx, effects *database.Effects) (InsertTokenRow, error) {
 			// Keyed by the caller's own id, from the session and never from
 			// the body, so a key is always its maker's.
+			access, tools := requested.Scope.Stored()
 			row, err := New(tx).InsertToken(ctx, InsertTokenParams{
 				UserID: caller.UserID, TokenHash: minted.Hash, TokenPrefix: minted.Prefix,
 				Label: requested.Label, ExpiresAt: requested.ExpiresAt(now()),
+				Access: access, Tools: tools,
 			})
 			if err != nil {
 				return InsertTokenRow{}, err
@@ -84,6 +87,7 @@ func (r Routes) serveCreate(ctx huma.Context) {
 				r.Analytics.Record(caller, CreatedEvent, func(properties *wirejson.Object) {
 					properties.Set("pat_id", row.ID)
 					properties.Set("has_expiry", row.ExpiresAt != nil)
+					properties.Set("access", access)
 				})
 			})
 			return row, nil
@@ -93,7 +97,7 @@ func (r Routes) serveCreate(ctx huma.Context) {
 		return
 	}
 
-	body, err := wirejson.Marshal(BuildCreated(created.ID, requested.Label, minted, created.ExpiresAt))
+	body, err := wirejson.Marshal(BuildCreated(created.ID, requested.Label, minted, created.ExpiresAt, requested.Scope))
 	if err != nil {
 		r.fail(ctx, response, requestID, "could not render the new key", err)
 		return
@@ -106,12 +110,13 @@ func (r Routes) serveCreate(ctx huma.Context) {
 
 // BuildCreated renders a new key as the settings page reads it
 // (createPatResponse): the whole key under "token", once.
-func BuildCreated(id int64, label string, minted NewKey, expiresAt *time.Time) *wirejson.Object {
+func BuildCreated(id int64, label string, minted NewKey, expiresAt *time.Time, scope apikeyscopes.Scope) *wirejson.Object {
 	entry := wirejson.NewObject()
 	entry.Set("id", id)
 	entry.Set("label", label)
 	entry.Set("token", minted.Key)
 	entry.Set("prefix", minted.Prefix)
 	entry.Set("expires_at", momentOrNil(expiresAt))
+	setScope(entry, scope)
 	return entry
 }

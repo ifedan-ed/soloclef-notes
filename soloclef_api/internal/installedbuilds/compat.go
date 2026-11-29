@@ -56,56 +56,15 @@ func (n Need) String() string {
 // Answers is every compatibility answer the server holds today.
 var Answers = []Answer{
 	{
-		ID: "notifications-announcements-tab",
+		ID: "folders-created-by-id",
 		Needs: []Need{
-			{Operation: "GET /api/v1/notifications", Query: [2]string{"category", "announcements"}},
-			{Operation: "DELETE /api/v1/notifications", Query: [2]string{"category", "announcements"}},
+			{Operation: "GET /api/v1/folders", Field: "created_by_id"},
+			{Operation: "POST /api/v1/folders", Field: "created_by_id"},
 		},
-		Why: "1.1.0 lists and clears the retired announcements tab every time the Inbox opens (inboxModel.ts " +
-			"INBOX_CATEGORIES) and shows an error on a 422. It is an empty view: nothing listed, nothing cleared.",
-		Code: []string{"internal/notifications/notifications.go", "internal/notifications/view.go", "internal/notifications/routes.go"},
-	},
-	{
-		ID:    "model-roles-image",
-		Needs: []Need{{Operation: "GET /api/v1/users/me/model-roles", Field: "image"}},
-		Why: "1.1.0 requires image in the model roles and show the Models screen's error without it; " +
-			"nothing is drawn by a model since 2026-11-14, so it is always no model and an empty menu, " +
-			"and a PUT that clears it changes nothing.",
-		Code: []string{"internal/modelchoices/roles_route.go"},
-	},
-	{
-		ID:    "infographic-retired-styles",
-		Needs: []Need{{Operation: "POST /api/v1/notebooks/{notebook_id}/studio/generate"}},
-		Why: "1.1.0 offers the image model's styles kawaii, clay, anime and bricks, which a drawn poster " +
-			"has no counterpart for, and would show a refusal for a choice the app offered; they are made in auto.",
-		Code: []string{"internal/studiogenerate/request.go"},
-	},
-	{
-		ID:    "retired-operator-connections",
-		Needs: []Need{{Operation: "GET /api/v1/global-model-connections"}},
-		Why: "Admin, Model connections shows only \"Couldn't load\" when the operator's list fails, hiding the " +
-			"account's own connections with it. Operator connections are not offered, so the list is empty.",
-		Code: []string{"internal/retiredsettings/retiredsettings.go", "cmd/api/main.go"},
-	},
-	{
-		ID:    "retired-notebook-links",
-		Needs: []Need{{Operation: "GET /api/v1/notebook-links"}},
-		Why: "Settings, Public links reads the notebook links beside the output links and shows \"Couldn't load\" " +
-			"when either fails, so on a 404 nobody could see or revoke their output links. It is always empty.",
-		Code: []string{"internal/retiredshare/retiredshare.go", "cmd/api/main.go"},
-	},
-	{
-		ID:    "retired-notebook-share",
-		Needs: []Need{{Operation: "POST /api/v1/notebooks/{notebook_id}/public-link"}},
-		Why: "the notebook menu's Share says \"This can't be shared publicly.\" on a 403 and " +
-			"\"Couldn't create the link. Please try again.\" on a 404, which invites trying for ever.",
-		Code: []string{"internal/retiredshare/retiredshare.go", "cmd/api/main.go"},
-	},
-	{
-		ID:    "retired-chat-share",
-		Needs: []Need{{Operation: "POST /api/v1/threads/{thread_id}/snapshots"}},
-		Why:   "sharing a chat is refused with the same 403, for the same reason as a notebook.",
-		Code:  []string{"internal/retiredshare/retiredshare.go", "cmd/api/main.go"},
+		Why: "1.2.0 checks every answer against its openapi.json, which requires created_by_id (nullable) on a " +
+			"folder, and refuses the answer without it: Add sources' Library, the automation builder's folders, and " +
+			"every folder create, rename and move. It is always null, so no answer names an account.",
+		Code: []string{"internal/folders/render.go"},
 	},
 }
 
@@ -124,42 +83,8 @@ type Retirement struct {
 
 // Retired is every call an installed build makes that is answered without
 // a route by decision. Each is still made by a snapshot (compat_test.go),
-// and its contract case expects Status.
-var Retired = []Retirement{
-	{
-		Operation: "GET /api/v1/notebooks/{notebook_id}/public-link", Status: 405,
-		Why: "no notebook link exists since migration 00019 (only a Studio output is shared); the notebook menu " +
-			"reads a failed read as no live link (useNotebookLink, liveOf(undefined) is null), so nothing on screen breaks",
-	},
-	{
-		Operation: "DELETE /api/v1/notebooks/{notebook_id}/public-link", Status: 405,
-		Why: "Stop sharing is offered only while the menu shows a live notebook link, which it never can now",
-	},
-	{
-		Operation: "DELETE /api/v1/notebook-links/{link_id}", Status: 404,
-		Why: "a notebook link's revoke is offered only for a link the Public links page listed, and that list is always empty",
-	},
-	{
-		Operation: "POST /api/v1/diagrams/mermaid", Status: 404,
-		Why: "never served by this server (the app's planned route B5); the chat shows the diagram's code, as it does offline, " +
-			"and says so without offering Try again",
-	},
-	gonePage("GET /api/v1/public-notebooks/{token}"),
-	gonePage("GET /api/v1/public-notebooks/{token}/sources/{source_id}"),
-	gonePage("GET /api/v1/public-notebooks/{token}/artifacts/{artifact_id}/manifest"),
-	gonePage("GET /api/v1/public-notebooks/{token}/artifacts/{artifact_id}/download"),
-	gonePage("GET /api/v1/public/{share_token}/podcasts/{podcast_id}"),
-	gonePage("GET /api/v1/public/{share_token}/podcasts/{podcast_id}/stream"),
-}
-
-// gonePage is a public page of a shared notebook or chat, which no longer
-// exist: only a Studio output is shared. Asked without a credential, a path
-// no route serves meets the gate first, so the answer is its 401.
-func gonePage(operation string) Retirement {
-	return Retirement{Operation: operation, Status: 401,
-		Why: "no notebook link or shared chat exists any more; the bundle reads the 401 as \"this link is gone\" " +
-			"(features/public/publicApi.ts), which is true"}
-}
+// and its contract case expects Status. None today.
+var Retired = []Retirement{}
 
 // NeededBy says which builds make a retired call, by Label.
 func (r Retirement) NeededBy(builds []Build) []string {

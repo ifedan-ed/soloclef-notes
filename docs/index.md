@@ -27,7 +27,7 @@ and comes with a web app, an iPhone app and an MCP server for AI agents.
 | [Notes](guide/notes.md) | Keep answers, write your own, and let a notebook's chat read them. |
 | [Automations](guide/automations.md) | Tasks that run on a schedule and save or email their result. |
 | [Email](guide/email.md) | The assistant reads your JMAP, IMAP or Microsoft mailbox. It drafts messages, and nothing is sent until you press Send. |
-| [Connectors](guide/connections.md) | Google Drive, Nextcloud, mailboxes, Exa and Tavily with your own key, and any MCP server. |
+| [Connectors](guide/connections.md) | Google Drive, Nextcloud, mailboxes, Exa, Tavily and Browserbase, and any MCP server. |
 | [Models](guide/models.md) | The server's models, or your own OpenAI-compatible service with your own key. |
 | [Notifications](guide/notifications.md) | An inbox and phone pushes, with a switch per kind and quiet hours. |
 | [Sharing](guide/studio.md#sharing-an-output) | Share a Studio output with a read-only public link. Everything else stays private. |
@@ -43,6 +43,7 @@ goes through your proxy, so you choose the providers and set the budgets.
 
 | Page | What it covers |
 | --- | --- |
+| [Quick start](quick-start.md) | Ready-made images and a few commands to a running site |
 | [Install](self-hosting.md) | Requirements, settings, secrets, the first start, https and the first account |
 | [Optional features](optional-features.md) | Single sign-on, email, Google Drive, Microsoft mail, phone pushes, Studio sandboxes, hosted parsers and error reports |
 | [Updating and backups](operations.md) | Upgrading, what to back up, and restoring |

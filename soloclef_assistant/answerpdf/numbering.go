@@ -66,26 +66,23 @@ func (c Citation) key() string {
 	}
 }
 
-// Numbered is an answer's text with its markers written as numbers, and its
-// sources in number order.
+// Numbered is an answer's parts with their markers written as numbers, and
+// its sources in number order.
 type Numbered struct {
-	// Text is the text parts joined by blank lines, each marker replaced by
-	// "[n]" written as character references ("&#91;n&#93;"). A backslash
-	// escape would not do: the answer's maths tidying reads "\[1\]" as
-	// display maths, and a bare "[1][2]" is a reference link's shape.
-	Text      string
+	// Parts are the answer's parts in order. Each text part's markers are
+	// replaced by their numbers between citeOpen and citeClose: private-use
+	// characters, which no Markdown or maths reads as anything, so the
+	// number reaches the typesetter as a citation (typst.go) and not as
+	// "[1]", which Markdown could read as a link and the maths tidying as
+	// maths. Blank text parts are dropped; drawn parts are kept as they are.
+	Parts     []Part
 	Citations []Citation
 }
 
-// Number joins an answer's text parts and numbers its citations.
-func Number(texts []string) Numbered {
-	var kept []string
-	for _, text := range texts {
-		if strings.TrimSpace(text) != "" {
-			kept = append(kept, text)
-		}
-	}
-	joined := strings.Join(kept, "\n\n")
+// Number numbers an answer's citations across its parts. Each text part is
+// read on its own, as the chips read it (citation-numbering.ts runs its
+// code regions per part), and the numbers carry from one part to the next.
+func Number(parts []Part) Numbered {
 	numbers := map[string]int{}
 	var citations []Citation
 	numberOf := func(c Citation) int {
@@ -97,19 +94,37 @@ func Number(texts []string) Numbered {
 		numbers[key] = len(citations)
 		return len(citations)
 	}
+	out := make([]Part, 0, len(parts))
+	for _, part := range parts {
+		if part.Drawn != nil {
+			out = append(out, part)
+			continue
+		}
+		if strings.TrimSpace(part.Text) == "" {
+			continue
+		}
+		// The answer's own copies of the mark characters are dropped, so
+		// every mark in a part is one this function wrote.
+		out = append(out, Part{Text: numberText(stripMarks(part.Text), numberOf)})
+	}
+	return Numbered{Parts: out, Citations: citations}
+}
+
+// numberText writes one text part's markers as numbers, skipping its code.
+func numberText(text string, numberOf func(Citation) int) string {
 	// Fast path: most answers to a casual question cite nothing.
-	if !strings.Contains(joined, "citation:") {
-		return Numbered{Text: joined}
+	if !strings.Contains(text, "citation:") {
+		return text
 	}
 	var out strings.Builder
 	last := 0
-	for _, code := range codeRegion.FindAllStringIndex(joined, -1) {
-		out.WriteString(numberMarkers(joined[last:code[0]], numberOf))
-		out.WriteString(joined[code[0]:code[1]])
+	for _, code := range codeRegion.FindAllStringIndex(text, -1) {
+		out.WriteString(numberMarkers(text[last:code[0]], numberOf))
+		out.WriteString(text[code[0]:code[1]])
 		last = code[1]
 	}
-	out.WriteString(numberMarkers(joined[last:], numberOf))
-	return Numbered{Text: out.String(), Citations: citations}
+	out.WriteString(numberMarkers(text[last:], numberOf))
+	return out.String()
 }
 
 // numberMarkers replaces each marker of a text with no code in it. A comma
@@ -120,7 +135,9 @@ func numberMarkers(text string, numberOf func(Citation) int) string {
 		space, value := parts[1], parts[2]
 		var written strings.Builder
 		for _, c := range markerCitations(value) {
-			written.WriteString("&#91;" + strconv.Itoa(numberOf(c)) + "&#93;")
+			written.WriteRune(citeOpen)
+			written.WriteString(strconv.Itoa(numberOf(c)))
+			written.WriteRune(citeClose)
 		}
 		if written.Len() == 0 {
 			return ""

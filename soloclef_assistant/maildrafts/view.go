@@ -33,6 +33,9 @@ type DraftView struct {
 	SentAt        *time.Time `json:"sent_at"`
 	Failure       *string    `json:"failure"`
 	SupersededBy  *string    `json:"superseded_by"`
+	// ContentHash is the hash of the content shown: an edit names it, so
+	// an edit of a draft that changed meanwhile is refused (edit.go).
+	ContentHash string `json:"content_hash"`
 	// Blocked is why a waiting draft cannot be sent now (a file of it was
 	// changed or removed), nil when nothing stops it.
 	Blocked *string `json:"blocked"`
@@ -84,6 +87,7 @@ func (g *Guard) view(ctx context.Context, ownerID string, draft Draft, now time.
 		Attachments: attachmentViews(message.Attachments), OutsideThread: message.OutsideThread(),
 		CreatedAt: draft.CreatedAt, ExpiresAt: draft.ExpiresAt, SentAt: draft.SentAt,
 		Failure: optional(draft.Failure), SupersededBy: optional(draft.SupersededBy),
+		ContentHash: message.ContentHash(),
 	}
 	if message.ReplyToMessageID != "" {
 		shown.ReplyTo = &ReplyContext{Subject: message.ReplyToSubject, From: message.ReplyToFrom}

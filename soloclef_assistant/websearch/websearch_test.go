@@ -14,12 +14,20 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_agent/tool"
 )
 
-// fixedKeys is an account's connected providers.
+// fixedKeys is the account's own keys, by provider.
 type fixedKeys map[Provider]string
 
-func (k fixedKeys) Key(_ context.Context, _ string, p Provider) (string, bool, error) {
+func (k fixedKeys) Key(_ context.Context, _ string, p Provider) (Key, bool, error) {
 	key, found := k[p]
-	return key, found, nil
+	return Key{Value: key, Own: found}, found, nil
+}
+
+// serverKeys is the deployment's keys, which the account chose.
+type serverKeys map[Provider]string
+
+func (k serverKeys) Key(_ context.Context, _ string, p Provider) (Key, bool, error) {
+	key, found := k[p]
+	return Key{Value: key}, found, nil
 }
 
 // provider stands in for Exa or Tavily and records what it was sent.
@@ -121,15 +129,17 @@ func TestTheProvidersAreNeverMixed(t *testing.T) {
 func TestWhatTheModelIsToldWhenASearchCannotRun(t *testing.T) {
 	for name, c := range map[string]struct {
 		status int
-		keys   fixedKeys
+		keys   Keys
 		args   string
 		want   string
 	}{
-		"a rejected key":       {401, fixedKeys{Exa: "k"}, `{"query":"x"}`, "rejected the user's key"},
-		"out of quota":         {429, fixedKeys{Exa: "k"}, `{"query":"x"}`, "out of quota"},
-		"disconnected since":   {200, fixedKeys{}, `{"query":"x"}`, "not connected any more"},
-		"an empty query":       {200, fixedKeys{Exa: "k"}, `{"query":"   "}`, "1 to 400 characters"},
-		"a query far too long": {200, fixedKeys{Exa: "k"}, `{"query":"` + strings.Repeat("q", 401) + `"}`, "1 to 400 characters"},
+		"the user's key rejected":   {401, fixedKeys{Exa: "k"}, `{"query":"x"}`, "rejected the user's own key: they can replace it"},
+		"the server's key rejected": {401, serverKeys{Exa: "k"}, `{"query":"x"}`, "rejected this server's key: the deployment's settings"},
+		"out of quota":              {429, fixedKeys{Exa: "k"}, `{"query":"x"}`, "The user's own Exa account is out of quota"},
+		"the server's out of quota": {429, serverKeys{Exa: "k"}, `{"query":"x"}`, "This server's Exa account is out of quota"},
+		"no key since":              {200, fixedKeys{}, `{"query":"x"}`, "not set up for the user any more"},
+		"an empty query":            {200, fixedKeys{Exa: "k"}, `{"query":"   "}`, "1 to 400 characters"},
+		"a query far too long":      {200, fixedKeys{Exa: "k"}, `{"query":"` + strings.Repeat("q", 401) + `"}`, "1 to 400 characters"},
 	} {
 		exa := newProvider(t, `{"results":[]}`)
 		exa.status = c.status

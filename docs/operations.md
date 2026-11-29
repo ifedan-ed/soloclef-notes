@@ -129,8 +129,8 @@ phone app still installed from the App Store, and fail before a change that
 would break it is released.
 
 The one installed version the tests hold the server to is the iPhone app
-1.1.0 (App Store build 4) on its update of 15 November 2026. Every older
-version and update, and the Android preview, is no longer supported.
+1.2.0 (App Store build 5). Every older version, and the Android preview, is
+no longer supported.
 
 To see which versions and updates phones still use:
 

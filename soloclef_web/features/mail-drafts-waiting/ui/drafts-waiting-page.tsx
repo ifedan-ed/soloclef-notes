@@ -105,7 +105,7 @@ function WaitingDraftItem({
 	);
 
 	return (
-		<li data-testid="drafts-waiting-item">
+		<li data-testid="drafts-waiting-item" data-draft-id={draft.id}>
 			<p className="flex flex-wrap gap-x-2 gap-y-0.5 px-1 text-xs text-muted-foreground">
 				<span className="font-medium text-foreground/80">
 					{t("from_mailbox", { mailbox: draft.account_label || t("unnamed_mailbox") })}

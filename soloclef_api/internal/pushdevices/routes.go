@@ -29,14 +29,15 @@
 // A registration names its token's kind: "apns", an iPhone's own device
 // token in hex, which the worker pushes straight through Apple, with the
 // APNs environment it was minted in ("production" for App Store and
-// TestFlight builds, "sandbox" for development builds); or "expo", an Expo
-// push token, which the worker pushes through Expo's service (Android). Each
-// is checked for its own shape. A registration with no kind is from an app
-// build older than APNs, whose only token is Expo's, and is read as "expo";
-// its token is still checked as Expo's, so nothing else is let in by it.
-// A sign-in holds one token: registering a new one (an iPhone moving from
-// Expo to APNs, a token its service replaced) removes the last, so the
-// phone is never pushed twice.
+// TestFlight builds, "sandbox" for development builds); or "fcm", an
+// Android phone's FCM registration token, which the worker pushes straight
+// through Google. Each is checked for its own shape and its platform. A
+// registration with no kind, or "expo", is from an app build that still
+// handed over an Expo push token: no Expo service is in the path any more,
+// so it is refused with a 422 naming the field, not stored to fail (the
+// build with FCM registers again on its next start). A sign-in holds one
+// token: registering a new one (a token its service replaced) removes the
+// last, so the phone is never pushed twice.
 //
 // # The app's version
 //
@@ -83,6 +84,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"git.danvics.com/danvics/soloclef/soloclef_notify/appversion"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/pushpolicy"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/pushsend"
 
@@ -109,10 +111,9 @@ func Served() []string {
 }
 
 // The limits of what a registration carries: the columns' widths. A token
-// is Expo's, "ExponentPushToken[…]", or Apple's in hex (64 characters
-// today), both far shorter than its column.
+// is Apple's in hex (64 characters today) or Google's (about 160), both far
+// shorter than its column (pushsend.MaxTokenLength).
 const (
-	tokenMax    = 255
 	labelMax    = 120
 	languageMax = 16
 	// bodyMax bounds every body these routes read: a token, a name, a
@@ -199,14 +200,6 @@ func readBody(ctx huma.Context) ([]byte, bool) {
 	return body, err == nil && len(body) <= bodyMax
 }
 
-// expoToken is Expo's push token: "ExponentPushToken[…]" or
-// "ExpoPushToken[…]", no whitespace. Anything else is not a phone's.
-var expoToken = regexp.MustCompile(`^(ExponentPushToken|ExpoPushToken)\[[^\s\]]+\]$`)
-
-func isExpoToken(value string) bool {
-	return len(value) <= tokenMax && expoToken.MatchString(value)
-}
-
 // apnsToken is Apple's device token as the phone app hands it over: its
 // bytes in lower-case hex. Apple's are 32 bytes today and Apple says they
 // may grow, so any even length from 32 to 100 bytes is taken; the worker's
@@ -240,16 +233,21 @@ func checkToken(kind *string, token, platform string, environment *string) (push
 		named = *environment
 	}
 	switch {
-	case kind == nil || *kind == pushsend.KindExpo:
-		// No kind: an app build from before APNs, whose token is always
-		// Expo's (the package's # Tokens).
-		if !isExpoToken(token) {
-			return pushToken{}, "token", "Not an Expo push token."
+	case kind == nil:
+		// An app build from before kinds, whose token is Expo's (the
+		// package's # Tokens).
+		return pushToken{}, "kind", "Input should be 'apns' or 'fcm'"
+	case *kind == pushsend.KindFCM:
+		switch {
+		case !fcm.ValidToken(token):
+			return pushToken{}, "token", "Not an FCM registration token."
+		case platform != "android":
+			return pushToken{}, "platform", "An FCM token is an Android phone's: the platform is 'android'."
+		case named != "":
+			return pushToken{}, "environment", "An FCM token has no APNs environment."
 		}
-		if named != "" {
-			return pushToken{}, "environment", "An Expo token has no APNs environment."
-		}
-		return pushToken{kind: pushsend.KindExpo, token: token}, "", ""
+		// As Google gave it: an FCM token's case matters.
+		return pushToken{kind: pushsend.KindFCM, token: token}, "", ""
 	case *kind == pushsend.KindAPNs:
 		// Hex has no case; one spelling keeps a phone's token one row.
 		lower := strings.ToLower(token)
@@ -263,7 +261,7 @@ func checkToken(kind *string, token, platform string, environment *string) (push
 		}
 		return pushToken{kind: pushsend.KindAPNs, token: lower, environment: &named}, "", ""
 	}
-	return pushToken{}, "kind", "Input should be 'apns' or 'expo'"
+	return pushToken{}, "kind", "Input should be 'apns' or 'fcm'"
 }
 
 // sessionShape is a UUID in canonical text: a sign-in's family id, and an
@@ -315,7 +313,8 @@ func (r Routes) register(ctx huma.Context, userID string) {
 	}
 	var asked struct {
 		Token string `json:"token"`
-		// Kind is "apns" or "expo"; absent from an app build before APNs.
+		// Kind is "apns" or "fcm"; a build that sends none or "expo" is
+		// refused (# Tokens).
 		Kind *string `json:"kind"`
 		// Environment is an APNs token's: "production" or "sandbox".
 		Environment *string `json:"environment"`
@@ -432,7 +431,7 @@ func (r Routes) forget(ctx huma.Context, userID string) {
 		// Stored in lower case (checkToken).
 		token = strings.ToLower(token)
 	}
-	if isExpoToken(token) || isAPNsToken(token) {
+	if fcm.ValidToken(token) || isAPNsToken(token) {
 		if err := New(r.Database).RemoveDevice(ctx.Context(), RemoveDeviceParams{UserID: userID, Token: token}); err != nil {
 			r.fail(ctx, "could not forget the phone", err)
 			return

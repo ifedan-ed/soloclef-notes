@@ -62,6 +62,15 @@
 // (attachments.go), so a file changed after the draft was made is never
 // sent in its place.
 //
+// # Editing
+//
+// The owner can change a waiting draft's recipients, subject and text, and
+// take files off it, on the card (edit.go). An edit replaces the stored
+// content, so every go-ahead for the old content is void and the next one
+// is worked out, unusual points included, for the edited message. An edit
+// names the content it was made from and is refused if that is no longer
+// what is stored.
+//
 // # Record
 //
 // Every send, accepted or failed, writes an entry in the owner's activity

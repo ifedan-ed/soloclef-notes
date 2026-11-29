@@ -69,7 +69,9 @@ one.
 
 Your [notifications](notifications.md), with an unread count on the tab. Swipe
 an item left to delete it. Tapping a mail draft's notification opens Drafts
-waiting, where you can check the draft and press Send or Discard.
+waiting, where you can check the draft and press Send or Discard. Edit opens
+the draft's recipients, subject, text and files on a sheet; Save keeps your
+version, and Send then sends exactly that.
 
 ### More
 
@@ -82,8 +84,8 @@ waiting, where you can check the draft and press Send or Discard.
 - Sign out.
 
 Connectors in the app covers Google Drive, Nextcloud, mail (JMAP, IMAP and
-Microsoft sign-in), and MCP servers. Exa and Tavily keys are added on the
-website.
+Microsoft sign-in), Exa, Tavily and Browserbase (your own key, and which key
+is used), and MCP servers.
 
 App lock asks for Face ID, Touch ID or the fingerprint sensor before the app
 shows anything, and can hide the app's contents in the app switcher.

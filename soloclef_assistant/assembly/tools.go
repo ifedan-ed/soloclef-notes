@@ -20,7 +20,6 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/documents"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/drivetools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/imapmail"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailattachments"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailsignin"
@@ -200,14 +199,15 @@ type ToolSettings struct {
 	// parserconfig), which an attachment or a Drive or Nextcloud file is
 	// read with, by the parser its connection chose.
 	Parsers fileread.Parsers
-	// Browser is how the browser reader (browse_page) is set up here:
-	// switched off, on the server's Browserbase account, or on each
-	// account's own (BrowserSettings).
+	// Browser is whether this tier offers the browser reader (browse_page)
+	// and the deployment's own Browserbase account, if it has one
+	// (BrowserSettings).
 	Browser BrowserSettings
-	// Web is each web search provider's key mode, and the server's key for
-	// one in server mode (websearch.ModeKeys). Required for both
-	// providers: every tier that searches decides whose key alike.
-	Web map[websearch.Provider]websearch.ProviderSetting
+	// WebServerKeys is the deployment's own key for each web search
+	// provider it has one for (the contents of its secret file); a
+	// provider absent from it has none. Each account uses the key it chose,
+	// the server's or its own (websearch.ChosenKeys).
+	WebServerKeys map[websearch.Provider]string
 
 	// VisionModel is the deployment's vision model (CHAT_VISION_MODEL),
 	// which describes a picture for an account that chose none. Optional:
@@ -215,15 +215,16 @@ type ToolSettings struct {
 	VisionModel string
 }
 
-// BrowserSettings is the deployment's Browserbase key mode. Off: no turn
-// is offered the browser and nothing else is read. Server: every page opens
-// on Server, the deployment's account. User: on the asking account's own,
-// and an account without one is not offered the browser. The mode decides
-// alone: a user-mode browser never opens a page on the server's account.
+// BrowserSettings is the browser reader in one tier. Offered is the tier's
+// own decision, not a deployment's: the chat offers it, an automation's
+// run does not (it asks every time, and a run nobody watches is refused
+// every such call). Server is the deployment's own Browserbase account,
+// the zero Account when it has none: each account then opens pages on the
+// one it chose, the server's or its own (websearch.ChosenBrowserbase), and
+// an account with neither is not offered the browser.
 type BrowserSettings struct {
-	Mode keymode.Mode
-	// Server is the deployment's account, set exactly in server mode.
-	Server browserbase.Account
+	Offered bool
+	Server  browserbase.Account
 }
 
 // MicrosoftMailSettings is the deployment's Microsoft app registration.
@@ -277,7 +278,8 @@ type Tools struct {
 	Pages    *pagereader.Reader
 	PageTool tool.Tool
 	// Browser is the browser reader, offered per turn to an account it has
-	// a Browserbase account for; nil on a deployment with it switched off.
+	// a Browserbase account for (the server's or its own); nil in a tier that
+	// does not offer it.
 	Browser *browserbase.Reader
 	Web     websearch.Search
 	// Connected is the accounts' connected apps.
@@ -361,28 +363,20 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 		return Tools{}, nil, err
 	}
 	pageTool := pages.Tool()
-	// The account's Exa and Tavily keys, and its own Browserbase account,
-	// sealed by the API tier when they were connected and opened here for
-	// one use.
+	// The account's own Exa and Tavily keys and Browserbase account,
+	// sealed by the API tier when they were added and opened here for one
+	// use, when the account chose them over the server's.
 	webKeys, err := sealedsecret.New(settings.SecretKey, sealedsecret.WebSearchKey)
 	if err != nil {
 		return Tools{}, nil, err
 	}
 	var browser *browserbase.Reader
-	var accounts browserbase.Accounts
-	switch settings.Browser.Mode {
-	case keymode.Off:
-	case keymode.Server:
-		accounts = browserbase.ServerAccount{Server: settings.Browser.Server}
-	case keymode.User:
-		if settings.Browser.Server != (browserbase.Account{}) {
-			return Tools{}, nil, errors.New("assembly: the browser is in user mode but was given the server's account")
+	switch {
+	case settings.Browser.Offered:
+		accounts := websearch.ChosenBrowserbase{Server: settings.Browser.Server, Pool: deps.Pool, Seal: webKeys}
+		if err := accounts.Check(); err != nil {
+			return Tools{}, nil, err
 		}
-		accounts = websearch.StoredBrowserbase{Pool: deps.Pool, Seal: webKeys}
-	default:
-		return Tools{}, nil, errors.New("assembly: the browser's key mode must be server, user or off")
-	}
-	if accounts != nil {
 		browser, err = browserbase.New(browserbase.Settings{
 			APIURL: browserbase.APIURL, Accounts: accounts,
 			HTTP: deps.HTTP, MaxPages: browserPages, PageTimeout: browserPageTime, Settle: browserSettle,
@@ -392,8 +386,12 @@ func NewTools(settings ToolSettings, deps ToolDeps) (Tools, func(), error) {
 		if err != nil {
 			return Tools{}, nil, err
 		}
+	case settings.Browser.Server != (browserbase.Account{}):
+		// An account given to a tier that does not offer the browser would
+		// read as if it were in use.
+		return Tools{}, nil, errors.New("assembly: the browser is not offered here but was given the server's account")
 	}
-	webSearchKeys := websearch.ModeKeys{Settings: settings.Web, Stored: websearch.StoredKeys{Pool: deps.Pool, Seal: webKeys}}
+	webSearchKeys := websearch.ChosenKeys{Server: settings.WebServerKeys, Pool: deps.Pool, Seal: webKeys}
 	if err := webSearchKeys.Check(); err != nil {
 		return Tools{}, nil, err
 	}

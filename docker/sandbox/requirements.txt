@@ -1,0 +1,42 @@
+# The Python libraries in the sandbox image, every version pinned so a
+# rebuild installs the same set. To move a version, change it here, build,
+# and run the checks in docs/optional-features.md (What a sandbox contains).
+
+# Named by the document skills (skills/*/SKILL.md) or by the analysis a
+# model is asked for: Word, PDF (two renderers and a reader), Excel (writer
+# and reader), tables and charts.
+matplotlib==3.11.2
+numpy==2.5.5
+openpyxl==3.1.5
+pandas==3.1.1
+pypdf==7.1.1
+python-docx==1.2.0
+reportlab==5.1.0
+weasyprint==70.0
+xlsxwriter==3.3.4
+
+# What those depend on, pinned to the versions they were built and checked
+# with.
+brotli==1.2.1
+cffi==2.1.1
+charset-normalizer==3.5.2
+contourpy==1.4.0
+cssselect2==0.10.1
+cycler==0.12.1
+et_xmlfile==2.0.0
+fonttools==4.68.0
+kiwisolver==1.5.1
+lxml==6.1.3
+packaging==26.3
+pillow==13.0.0
+pycparser==3.12
+pydyf==0.13.0
+pyparsing==3.3.3
+pyphen==0.18.1
+python-dateutil==4.0.0
+tinycss2==1.5.1
+tinyhtml5==2.1.0
+typing_extensions==4.16.0
+tzdata==2026.6
+webencodings==0.6.1
+zopfli==0.4.3

@@ -42,7 +42,7 @@ func TestEachAccountListsAndSignsOutOnlyItsOwnDevices(t *testing.T) {
 	herTablet := pairOf(t, h.phoneSignIn("alice@example.test", alicePassword, "Alice's iPad"))
 	hisPhone := pairOf(t, h.phoneSignIn("bob@example.test", bobPassword, "Bob's Pixel"))
 	h.exec(`INSERT INTO push_devices (user_id, token, kind, platform, session_family_id) VALUES
-		($1, 'ExponentPushToken[her-phone]', 'expo', 'ios', $2), ($1, 'ExponentPushToken[her-tablet]', 'expo', 'ios', $3), ($4, 'ExponentPushToken[his]', 'expo', 'android', $5)`,
+		($1, 'fcm-token-her-phone', 'fcm', 'ios', $2), ($1, 'fcm-token-her-tablet', 'fcm', 'ios', $3), ($4, 'fcm-token-his', 'fcm', 'android', $5)`,
 		testpostgres.Alice, *herPhone.SessionID, *herTablet.SessionID, testpostgres.Bob, *hisPhone.SessionID)
 
 	hers := devicesOf(t, h.as(testpostgres.Alice, principal.MethodSession, http.MethodGet, DevicesPath, ""))
@@ -85,7 +85,7 @@ func TestEachAccountListsAndSignsOutOnlyItsOwnDevices(t *testing.T) {
 	if got := h.bodyRefresh(RefreshPath, *herPhone.RefreshToken); got.Code != http.StatusUnauthorized {
 		t.Errorf("her signed-out phone could still refresh: %d", got.Code)
 	}
-	if n := count(`SELECT count(*) FROM push_devices WHERE token = 'ExponentPushToken[her-phone]'`); n != 0 {
+	if n := count(`SELECT count(*) FROM push_devices WHERE token = 'fcm-token-her-phone'`); n != 0 {
 		t.Error("her signed-out phone still takes pushes")
 	}
 	if got := h.as(testpostgres.Alice, principal.MethodSession, http.MethodDelete, DevicesPath+"/"+*herPhone.SessionID, ""); got.Code != http.StatusNotFound {

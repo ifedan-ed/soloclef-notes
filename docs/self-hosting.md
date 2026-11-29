@@ -3,11 +3,14 @@
 Soloclef runs as one Docker Compose stack on a Linux host. This page takes
 you from a fresh checkout to a working site with your own account.
 
+To run the ready-made images instead of building, see the
+[Quick start](quick-start.md).
+
 ## What you need
 
 - Docker Engine 24 or later with Compose v2.
-- About 8 GB of memory and 25 GB of free disk. The Studio sandbox image is
-  most of that disk; without sandboxes you need far less.
+- About 8 GB of memory and 10 GB of free disk. The Studio sandbox image
+  takes about 2 GB of that.
 - A LiteLLM proxy running on a Docker network of its own on the same
   host. Every model call goes through it. It must serve:
     - a chat model;

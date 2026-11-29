@@ -343,15 +343,6 @@ func (r Routes) unreadCount(x *exchange) {
 		r.Errors.WriteValidation(x.response, x.requestID, failures)
 		return
 	}
-	// The retired announcements tab (installed phone builds) has nothing.
-	// readView accepts the tab for every route that reads a view, so the
-	// count must answer it as empty rather than count every row; it goes
-	// with the tab.
-	// installed-builds: notifications-announcements-tab
-	if query.Get("category") == retiredAnnouncementsCategory {
-		x.send(unread{})
-		return
-	}
 	onlyType := query.Get("type")
 	row, ok := x.counts(onlyType)
 	if !ok {

@@ -9,44 +9,50 @@ import (
 	"context"
 )
 
-const sealedBrowserbase = `-- name: SealedBrowserbase :one
-SELECT api_key, project_id FROM web_search_connections
+const ownBrowserbase = `-- name: OwnBrowserbase :one
+SELECT api_key, project_id, uses FROM web_search_connections
 WHERE user_id = $1::uuid
   AND provider = 'browserbase'
 `
 
-type SealedBrowserbaseRow struct {
+type OwnBrowserbaseRow struct {
 	ApiKey    string
 	ProjectID *string
+	Uses      string
 }
 
-// The account's own Browserbase account: its sealed key and its project.
-// Read when a page is opened and for that page alone. No row is "not
-// connected".
-func (q *Queries) SealedBrowserbase(ctx context.Context, userID string) (SealedBrowserbaseRow, error) {
-	row := q.db.QueryRow(ctx, sealedBrowserbase, userID)
-	var i SealedBrowserbaseRow
-	err := row.Scan(&i.ApiKey, &i.ProjectID)
+// The account's own Browserbase account (its sealed key and its project)
+// and which account it chose to use. Read when a page is opened and for
+// that page alone. No row is "no account of its own".
+func (q *Queries) OwnBrowserbase(ctx context.Context, userID string) (OwnBrowserbaseRow, error) {
+	row := q.db.QueryRow(ctx, ownBrowserbase, userID)
+	var i OwnBrowserbaseRow
+	err := row.Scan(&i.ApiKey, &i.ProjectID, &i.Uses)
 	return i, err
 }
 
-const sealedKey = `-- name: SealedKey :one
-SELECT api_key FROM web_search_connections
+const ownKey = `-- name: OwnKey :one
+SELECT api_key, uses FROM web_search_connections
 WHERE user_id = $1::uuid
   AND provider = $2
 `
 
-type SealedKeyParams struct {
+type OwnKeyParams struct {
 	UserID   string
 	Provider string
 }
 
-// The account's sealed key for one provider (web_search_connections). Read
-// at the moment of a search and opened for that search alone; never
-// answered. No row is "not connected".
-func (q *Queries) SealedKey(ctx context.Context, arg SealedKeyParams) (string, error) {
-	row := q.db.QueryRow(ctx, sealedKey, arg.UserID, arg.Provider)
-	var api_key string
-	err := row.Scan(&api_key)
-	return api_key, err
+type OwnKeyRow struct {
+	ApiKey string
+	Uses   string
+}
+
+// The account's own sealed key for one provider (web_search_connections)
+// and which key it chose to use. Read at the moment of a call and opened
+// for that call alone; never answered. No row is "no key of its own".
+func (q *Queries) OwnKey(ctx context.Context, arg OwnKeyParams) (OwnKeyRow, error) {
+	row := q.db.QueryRow(ctx, ownKey, arg.UserID, arg.Provider)
+	var i OwnKeyRow
+	err := row.Scan(&i.ApiKey, &i.Uses)
+	return i, err
 }

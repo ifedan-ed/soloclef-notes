@@ -48,7 +48,9 @@ INSERT INTO push_devices (user_id, token, platform) VALUES
  ('22222222-2222-4222-8222-222222222222', 'ExponentPushToken[iphone]', 'ios'),
  ('22222222-2222-4222-8222-222222222222', 'ExponentPushToken[android]', 'android')`)
 
-	if _, err := schema.Migrate(ctx, pool, testKeys); err != nil {
+	// Up to this migration only: 00037 later deletes the Expo rows and
+	// admits 'fcm' (push_through_fcm_database_test.go).
+	if _, err := schema.UpTo(ctx, pool, pushKindsMigration, testKeys); err != nil {
 		t.Fatalf("migrating: %v", err)
 	}
 	if kinds := column[string](t, pool, `SELECT kind || ' ' || coalesce(apns_environment, '-') FROM push_devices ORDER BY token`); strings.Join(kinds, ",") != "expo -,expo -" {

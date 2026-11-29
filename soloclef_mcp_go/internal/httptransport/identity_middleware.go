@@ -13,11 +13,12 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/callercredential"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keycheck"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keyscope"
 )
 
 // KeyChecker is the API's verdict on a key (*keycheck.Checker).
 type KeyChecker interface {
-	Check(ctx context.Context, key string) (keycheck.Verdict, error)
+	Check(ctx context.Context, key string) (keycheck.Answer, error)
 }
 
 // What a refused caller is told. An agent's setup screen shows these words
@@ -56,7 +57,8 @@ func (m *identityMiddleware) ServeHTTP(writer http.ResponseWriter, request *http
 		writeJSON(writer, 401, map[string]string{"error": "unauthorized", "message": missingKeyMessage})
 		return
 	}
-	verdict, err := m.keys.Check(request.Context(), credential)
+	answer, err := m.keys.Check(request.Context(), credential)
+	verdict := answer.Verdict
 	switch {
 	case err != nil:
 		// Fail closed: a key the API could not judge is not let through, and
@@ -80,8 +82,12 @@ func (m *identityMiddleware) ServeHTTP(writer http.ResponseWriter, request *http
 			"error": "api_access_off", "message": accessOffMessage})
 		return
 	}
-	m.next.ServeHTTP(writer,
-		request.WithContext(callercredential.Bind(request.Context(), credential)))
+	// The key and what it may do travel with the request: the REST client
+	// sends the key on, and the server lists and allows only the tools of
+	// its scope (internal/keyscope).
+	ctx := callercredential.Bind(request.Context(), credential)
+	ctx = keyscope.Bind(ctx, answer.Scope)
+	m.next.ServeHTTP(writer, request.WithContext(ctx))
 }
 
 func writeJSON(writer http.ResponseWriter, status int, body any) {

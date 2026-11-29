@@ -173,6 +173,14 @@ export function getAuthErrorMessage(errorCode: string, returnTitle: boolean = fa
 		return returnTitle ? fallback.title : fallback.description || fallback.title;
 	}
 
+	// The API's per-account wait after wrong passwords says how long in its
+	// own sentence ("Too many tries. Wait 5 minutes, or use “Forgot
+	// password?”."). It is shown as it is: the pattern matching below would
+	// read "password" in it and say "Wrong email or password" instead.
+	if (errorCode.startsWith("Too many tries.")) {
+		return returnTitle ? "Too many tries" : errorCode;
+	}
+
 	// Clean up the error code
 	const cleanErrorCode = errorCode.trim().toUpperCase();
 
@@ -197,6 +205,7 @@ export function getAuthErrorMessage(errorCode: string, returnTitle: boolean = fa
 			{ pattern: /network|connection/i, code: "NETWORK_ERROR" },
 			{ pattern: /timeout/i, code: "TIMEOUT" },
 			{ pattern: /rate|limit|many/i, code: "429" },
+			{ pattern: /unavailable/i, code: "503" },
 		];
 
 		for (const { pattern, code } of patterns) {

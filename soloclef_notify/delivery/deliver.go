@@ -24,8 +24,6 @@ const (
 	androidChannel = "soloclef"
 	// payloadVersion is data.v, which the app reads to know the shape.
 	payloadVersion = 1
-	// receiptsFence is the fence key of the scheduled receipts check.
-	receiptsFence = "soloclef:notify:receipts-scheduled"
 	// pushTTL is how long a service keeps trying a phone that is off. A
 	// push says "your video is ready": a day later the inbox says it better
 	// than a buzz does, so a phone off for longer gets the row and no
@@ -80,7 +78,7 @@ func (j *Jobs) deliver(ctx context.Context, ids []int64, only phones, attempt in
 	j.logLeftOut(left)
 
 	failed := phones{}
-	var receiptIDs, receiptTokens, gone []string
+	var gone []string
 	for _, call := range pack(pending) {
 		tickets, err := j.sender(call.route).Send(ctx, call.messages)
 		switch {
@@ -103,9 +101,6 @@ func (j *Jobs) deliver(ctx context.Context, ids []int64, only phones, attempt in
 			token := call.messages[i].To
 			switch {
 			case ticket.Accepted:
-				if ticket.ReceiptID != "" {
-					receiptIDs, receiptTokens = append(receiptIDs, ticket.ReceiptID), append(receiptTokens, token)
-				}
 				j.Log.Debug("pushed", "via", call.route.String(), "notification", call.rows[i], "reference", ticket.Reference)
 			case ticket.Gone:
 				gone = append(gone, token)
@@ -120,24 +115,17 @@ func (j *Jobs) deliver(ctx context.Context, ids []int64, only phones, attempt in
 			}
 		}
 		if retried > 0 {
-			// One line for a burst of them: a 503 from Apple answers every
-			// stream of the batch alike.
+			// One line for a burst of them: a 503 from Apple or Google
+			// answers every request of the batch alike.
 			j.Log.Warn("pushes the service did not take now will be tried again", "via", call.route.String(), "pushes", retried, "first", firstRetry)
 		}
 	}
 	// What was learned is written whatever else failed: a dead token must
-	// not be pushed again, and a ticket must not go unread.
+	// not be pushed again.
 	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	if err := j.forget(closing, gone); err != nil {
 		j.Log.Error("phones that are gone could not be forgotten", "error", err.Error())
-	}
-	if len(receiptIDs) > 0 {
-		if err := q.RecordTickets(closing, RecordTicketsParams{TicketIds: receiptIDs, Tokens: receiptTokens, Now: now}); err != nil {
-			j.Log.Error("the push tickets could not be kept; their receipts will not be read", "error", err.Error())
-		} else {
-			j.scheduleReceipts(closing)
-		}
 	}
 	if len(failed) > 0 {
 		return j.again(closing, nil, failed, attempt)
@@ -151,7 +139,7 @@ func (j *Jobs) sender(r route) pushsend.Sender {
 	if r == viaAPNs {
 		return j.Sending.APNs
 	}
-	return j.Sending.Expo
+	return j.Sending.FCM
 }
 
 // errPresence is a presence read that failed.
@@ -257,6 +245,8 @@ func (j *Jobs) preferences(ctx context.Context, userIDs []string) (map[string]pu
 
 // leftOut counts the phones a delivery could not offer to any sender.
 type leftOut struct {
+	// noFCM are FCM tokens on a worker with no Firebase service account.
+	noFCM int
 	// noAPNs are APNs tokens on a worker with no Apple key.
 	noAPNs int
 	// otherEnvironment are APNs tokens of the environment this worker does
@@ -318,8 +308,12 @@ func (j *Jobs) messages(rows []wantedRow, devices []LiveDevicesRow, counts []Unr
 // no sender here may push it.
 func (j *Jobs) routeOf(device LiveDevicesRow, left *leftOut) (route, bool) {
 	switch device.Kind {
-	case pushsend.KindExpo:
-		return viaExpo, true
+	case pushsend.KindFCM:
+		if j.Sending.FCM == nil {
+			left.noFCM++
+			return 0, false
+		}
+		return viaFCM, true
 	case pushsend.KindAPNs:
 		switch {
 		case j.Sending.APNs == nil:
@@ -339,6 +333,9 @@ func (j *Jobs) routeOf(device LiveDevicesRow, left *leftOut) (route, bool) {
 
 // logLeftOut says which phones were not pushed and why, once a delivery.
 func (j *Jobs) logLeftOut(left leftOut) {
+	if left.noFCM > 0 {
+		j.Log.Warn("Android phones were not pushed: this worker has no Firebase service account (SOLOCLEF_WORKER_FCM_SERVICE_ACCOUNT_FILE)", "phones", left.noFCM)
+	}
 	if left.noAPNs > 0 {
 		j.Log.Warn("iPhones registered with an Apple token were not pushed: this worker has no APNs key (SOLOCLEF_WORKER_APNS_*)", "phones", left.noAPNs)
 	}
@@ -384,20 +381,6 @@ func (j *Jobs) again(ctx context.Context, ids []int64, only phones, attempt int)
 		return fmt.Errorf("delivery: the retry of rows %v could not be queued: %w", message.Args[0], err)
 	}
 	return nil
-}
-
-// scheduleReceipts queues the receipts check, once per ReceiptDelay
-// however many deliveries ask: one check reads every ticket that is due.
-func (j *Jobs) scheduleReceipts(ctx context.Context) {
-	won, err := j.Fence.Take(ctx, receiptsFence, j.Timing.ReceiptDelay)
-	if err != nil {
-		j.Log.Warn("the receipts check could not be fenced; scheduling it anyway", "error", err.Error())
-	} else if !won {
-		return
-	}
-	if _, err := j.Publisher.Send(ctx, notify.ReceiptsMessage(j.Timing.ReceiptDelay)); err != nil {
-		j.Log.Warn("the receipts check could not be queued; the next delivery will", "error", err.Error())
-	}
 }
 
 func ownersOf(rows []wantedRow) []string {

@@ -37,6 +37,9 @@ type PersonalAccessTokenOwner struct {
 	// APIAccessEnabled is the account's switch, read with the key so the
 	// check costs no query of its own.
 	APIAccessEnabled bool
+	// Access and Tools are the key's scope, read on the same row.
+	Access string
+	Tools  []string
 }
 
 // NeedsLastUsedTouch reports whether last_used_at is due to be written

@@ -27,7 +27,7 @@ const (
 
 // The image's facts, as the Compose file gives them to the service.
 const (
-	realPath = "/opt/python/versions/cpython-3.12-linux-x86_64-gnu/bin:/opt/node/v22.2.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+	realPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	realUser = "1000:1000"
 )
 
@@ -118,7 +118,7 @@ func TestARealSandbox(t *testing.T) {
 	if out := must(t, m, id, "echo err >&2"); out != "err\n" {
 		t.Errorf("standard error %q", out)
 	}
-	if out := must(t, m, id, "pwd; python3 -c 'import sys, docx, openpyxl, weasyprint; print(sys.version_info[:2])'"); out != "/workspace\n(3, 12)\n" {
+	if out := must(t, m, id, "pwd; python3 -c 'import sys, docx, openpyxl, weasyprint; print(sys.version_info[:2])'"); out != "/workspace\n(3, 13)\n" {
 		t.Errorf("the working directory and interpreter: %q", out)
 	}
 	if result, err := m.Run(ctx, id, "exit 3", time.Minute); err != nil || result.ExitCode != 3 || result.TimedOut {
@@ -164,7 +164,7 @@ func TestARealSandbox(t *testing.T) {
 	if err := m.WriteFile(ctx, id, "relative/x", strings.NewReader("x")); !errors.Is(err, ErrBadPath) {
 		t.Errorf("a relative path: err = %v", err)
 	}
-	if out := must(t, m, id, "stat -c '%U %a' /workspace/deep/dir/file.bin"); out != "ubuntu 644\n" {
+	if out := must(t, m, id, "stat -c '%U %a' /workspace/deep/dir/file.bin"); out != "sandbox 644\n" {
 		t.Errorf("a written file's owner and mode: %q", out)
 	}
 

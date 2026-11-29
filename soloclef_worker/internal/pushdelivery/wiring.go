@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_celery/routing"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/apns"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/delivery"
-	"git.danvics.com/danvics/soloclef/soloclef_notify/expo"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/notify"
 
 	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/jobs"
@@ -33,16 +32,10 @@ const (
 	// outage to pass, short enough that a push still means "just now".
 	attempts = 5
 	backoff  = 30 * time.Second
-	// Expo asks that receipts be read about fifteen minutes after sending.
-	receiptDelay = 15 * time.Minute
-	// One request to Expo answers in well under a second; thirty seconds
-	// is a service that is not going to answer.
-	requestTimeout = 30 * time.Second
 
-	// A delivery is a few statements and a request or two; a receipts
-	// check twenty pages at most.
-	deliverDeadline  = 2 * time.Minute
-	receiptsDeadline = 5 * time.Minute
+	// A delivery is a few statements and a request or two per phone, each
+	// bounded by its sender (ten seconds).
+	deliverDeadline = 2 * time.Minute
 )
 
 // Producer is the publisher the notifier and the jobs queue with, on the
@@ -68,25 +61,37 @@ func Notifier(pool *pgxpool.Pool, publisher notify.Publisher, changes livechange
 	return notifier, notifier.Check()
 }
 
-// Jobs is the two delivery jobs for the job table: the real ones, or, with
-// push switched off, ones that acknowledge each message and say why nothing
-// was sent.
+// Jobs is the delivery job for the job table: the real one, or, with push
+// switched off, one that acknowledges each message and says why nothing was
+// sent.
+//
+// The receipts check Expo needed (notifications.check_push_receipts) is
+// gone with Expo: a message for it still queued when this worker starts is
+// refused once as an unknown task and dropped (internal/jobs), which is
+// right, since there is nothing left to check.
 func Jobs(config Config, pool *pgxpool.Pool, rdb redis.UniversalClient, publisher delivery.Publisher, log *slog.Logger) ([]jobs.Job, error) {
 	if !config.Enabled {
 		off := func(_ context.Context, msg *celery.Message) error {
 			log.Debug("push is switched off; nothing sent", "task", msg.Task, "setting", Enabled)
 			return nil
 		}
-		return []jobs.Job{
-			{Task: notify.DeliverTask, Deadline: deliverDeadline, Run: off},
-			{Task: notify.ReceiptsTask, Deadline: receiptsDeadline, Run: off},
-		}, nil
+		return []jobs.Job{{Task: notify.DeliverTask, Deadline: deliverDeadline, Run: off}}, nil
 	}
-	sender := expo.Client{BaseURL: expo.ServiceURL, AccessToken: config.AccessToken, HTTP: &http.Client{Timeout: requestTimeout}}
-	if err := sender.Check(); err != nil {
-		return nil, err
+	sending := delivery.Sending{Origin: config.Origin}
+	if config.FCMFile != "" {
+		account, err := FCMAccount(config.FCMFile)
+		if err != nil {
+			return nil, err
+		}
+		google := fcm.New(account, log)
+		if err := google.Check(); err != nil {
+			return nil, err
+		}
+		sending.FCM = google
+		log.Info("Android phones are pushed through Google's FCM directly", "project", account.ProjectID)
+	} else {
+		log.Warn("no Firebase service account is set (" + FCMServiceAccountFile + "): Android phones will not be pushed")
 	}
-	sending := delivery.Sending{Expo: sender, Origin: config.Origin}
 	if config.APNs.Set() {
 		apple, err := APNsClient(config.APNs, log)
 		if err != nil {
@@ -95,24 +100,20 @@ func Jobs(config Config, pool *pgxpool.Pool, rdb redis.UniversalClient, publishe
 		sending.APNs, sending.APNsEnvironment = apple, config.APNs.Environment
 		log.Info("iPhones are pushed through Apple directly", "environment", config.APNs.Environment, "topic", config.APNs.Topic)
 	} else {
-		log.Warn("no APNs key is set (SOLOCLEF_WORKER_APNS_*): iPhones registered with an Apple token will not be pushed; Android phones are, through Expo")
+		log.Warn("no APNs key is set (SOLOCLEF_WORKER_APNS_*): iPhones will not be pushed")
 	}
 	delivering := &delivery.Jobs{
 		Database:  pool,
 		Sending:   sending,
 		Presence:  Presence{Redis: rdb},
-		Fence:     Fence{Redis: rdb},
 		Publisher: publisher,
-		Timing:    delivery.Timing{Attempts: attempts, Backoff: backoff, ReceiptDelay: receiptDelay},
+		Timing:    delivery.Timing{Attempts: attempts, Backoff: backoff},
 		Log:       log,
 	}
 	if err := delivering.Check(); err != nil {
 		return nil, fmt.Errorf("pushdelivery: %w", err)
 	}
-	return []jobs.Job{
-		{Task: notify.DeliverTask, Deadline: deliverDeadline, Run: delivering.Deliver},
-		{Task: notify.ReceiptsTask, Deadline: receiptsDeadline, Run: delivering.Receipts},
-	}, nil
+	return []jobs.Job{{Task: notify.DeliverTask, Deadline: deliverDeadline, Run: delivering.Deliver}}, nil
 }
 
 // APNsClient is Apple's sender for the settings: the key read and checked

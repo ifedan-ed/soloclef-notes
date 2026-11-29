@@ -3,7 +3,7 @@
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { MailIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { FC, ReactNode } from "react";
+import { type FC, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { type DraftNotice, type SettledOutcome, useMailDraft } from "../hooks/us
 import { useUnusualTicks } from "../hooks/use-unusual-ticks";
 import { parseDraftCardPayload } from "../lib/draft-card-payload";
 import { DraftBody } from "./draft-body";
+import { DraftEditor } from "./draft-editor";
 import { UnusualConfirm } from "./unusual-confirm";
 
 // The header line for each state, as keys in the `mail_draft` messages.
@@ -108,7 +109,10 @@ function Notice({ notice }: { notice: DraftNotice }) {
  * the server returns (never the model's arguments) and is the only way the
  * message is sent: a click on Send, with the server's confirmation for this
  * exact content. Enter does nothing here on purpose, so a keystroke meant for
- * the chat box can never send mail.
+ * the chat box can never send mail. Edit opens the fields in place; Save
+ * stores the edit and the card shows the saved draft with a new confirmation,
+ * so Send is never offered while the editor is open, and always sends what
+ * the card shows.
  */
 export const MailDraftCard: FC<{
 	draftId: string;
@@ -118,7 +122,10 @@ export const MailDraftCard: FC<{
 	className?: string;
 }> = ({ draftId, onSettled, className }) => {
 	const t = useTranslations("mail_draft");
-	const { state, send, discard } = useMailDraft(draftId, onSettled);
+	const { state, send, save, discard } = useMailDraft(draftId, onSettled);
+	// Editing is this card's own state: the editor holds the person's text, and
+	// the card shows the saved draft, with Send, only once it is closed.
+	const [editing, setEditing] = useState(false);
 	const confirmationNow = state.phase === "ready" ? state.view.confirmation : null;
 	const unusual = useUnusualTicks(confirmationNow);
 
@@ -147,6 +154,9 @@ export const MailDraftCard: FC<{
 	const { draft, confirmation } = view;
 	const canAct = draft.status === "pending" || draft.status === "failed";
 	const sending = busy === "send" || draft.status === "sending";
+	// The editor stays only while the draft can still be edited: a refresh that
+	// finds it sent, discarded or replaced shows that instead.
+	const editorOpen = editing && canAct;
 
 	return (
 		<Frame muted={SETTLED.has(draft.status)} className={className}>
@@ -183,9 +193,18 @@ export const MailDraftCard: FC<{
 			</div>
 			{notice && <Notice notice={notice} />}
 			<Divider />
-			<DraftBody view={view} actionable={canAct} />
+			{editorOpen ? (
+				<DraftEditor
+					draft={draft}
+					saving={busy === "save"}
+					onSave={save}
+					onClose={() => setEditing(false)}
+				/>
+			) : (
+				<DraftBody view={view} actionable={canAct} />
+			)}
 
-			{canAct && (
+			{canAct && !editorOpen && (
 				<>
 					<Divider />
 					{confirmation && (
@@ -218,6 +237,17 @@ export const MailDraftCard: FC<{
 						) : (
 							<p className="text-xs text-muted-foreground">{t("cannot_send_now")}</p>
 						)}
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							className="rounded-lg"
+							onClick={() => setEditing(true)}
+							disabled={busy !== null || sending}
+							data-testid="mail-draft-edit"
+						>
+							{t("edit")}
+						</Button>
 						<Button
 							type="button"
 							variant="ghost"

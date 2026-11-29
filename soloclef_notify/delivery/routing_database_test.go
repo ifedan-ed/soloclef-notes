@@ -38,14 +38,14 @@ func received(t *testing.T, message produce.Message) *celery.Message {
 	return &celery.Message{Task: message.Task, Args: args, Kwargs: kwargs, Retries: message.Retries}
 }
 
-// Each phone is pushed by its token's sender: an Expo token through Expo,
-// an APNs token of the worker's environment through Apple (with no ticket
-// kept: Apple has no receipts), and an APNs token of the other environment
-// not at all, and kept.
+// Each phone is pushed by its token's sender: an FCM token through Google,
+// an APNs token of the worker's environment through Apple, and an APNs token
+// of the other environment not at all, and kept.
 func TestEachPhoneIsPushedByItsTokensSender(t *testing.T) {
 	h := newHarness(t)
 	user := notifytest.Account(t, h.pool)
-	h.phone(t, user, "ExponentPushToken[android-"+user[:8]+"]", true)
+	android := fcmToken("android-" + user[:8])
+	h.phone(t, user, android, true)
 	production := appleToken(user, 1)
 	sandbox := appleToken(user, 2)
 	h.iphone(t, user, production, "production")
@@ -55,8 +55,8 @@ func TestEachPhoneIsPushedByItsTokensSender(t *testing.T) {
 	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if sent := h.expo.Messages(); len(sent) != 1 || sent[0].To != "ExponentPushToken[android-"+user[:8]+"]" {
-		t.Errorf("Expo was sent %+v", sent)
+	if sent := h.google.Pushes(); len(sent) != 1 || sent[0].Token != android {
+		t.Errorf("FCM was sent %+v", sent)
 	}
 	pushes := h.apple.Pushes()
 	if len(pushes) != 1 || pushes[0].Token != production {
@@ -67,7 +67,7 @@ func TestEachPhoneIsPushedByItsTokensSender(t *testing.T) {
 	if aps.Alert.Title != "Video ready" || aps.Badge == nil || *aps.Badge != 1 || aps.Sound != "default" || aps.ThreadID != "output" {
 		t.Errorf("aps = %+v", aps)
 	}
-	// What the app reads on a tap, as the Expo push carries it.
+	// What the app reads on a tap, where the Android push carries it too.
 	if data := push.Payload.Body; data["path"] != "/inbox" || data["kind"] != "output" || data["v"] != float64(1) || data["server"] != "https://notes.example.com" {
 		t.Errorf("body = %v", data)
 	}
@@ -77,13 +77,9 @@ func TestEachPhoneIsPushedByItsTokensSender(t *testing.T) {
 	if push.Header.Get("apns-collapse-id") != "" {
 		t.Error("a Studio output, which never collapses, carried a collapse id")
 	}
-	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_tickets WHERE token IN ($1, $2)`, production, sandbox); n != 0 {
-		t.Errorf("%d tickets kept for Apple's pushes", n)
-	}
 	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token IN ($1, $2)`, production, sandbox); n != 2 {
 		t.Error("an iPhone was forgotten")
 	}
-	notifytest.Exec(t, h.pool, `DELETE FROM push_tickets WHERE token = $1`, "ExponentPushToken[android-"+user[:8]+"]")
 }
 
 // A row that stands for several events (its collapse key) collapses on the
@@ -143,7 +139,7 @@ func TestAPhoneAppleSaysIsGoneIsForgotten(t *testing.T) {
 func TestAPushApplePutOffIsTriedAgainForThatPhoneAlone(t *testing.T) {
 	h := newHarness(t)
 	user := notifytest.Account(t, h.pool)
-	android := "ExponentPushToken[late-" + user[:8] + "]"
+	android := fcmToken("late-" + user[:8])
 	h.phone(t, user, android, true)
 	took, later := appleToken(user, 1), appleToken(user, 2)
 	h.iphone(t, user, took, "production")
@@ -176,10 +172,9 @@ func TestAPushApplePutOffIsTriedAgainForThatPhoneAlone(t *testing.T) {
 	if accepted := h.apple.Accepted(); fmt.Sprint(accepted) != fmt.Sprint([]string{took, later}) {
 		t.Errorf("Apple accepted %v", accepted)
 	}
-	if sent := h.expo.Messages(); len(sent) != 1 {
+	if sent := h.google.Pushes(); len(sent) != 1 {
 		t.Errorf("the Android phone was pushed %d times", len(sent))
 	}
-	notifytest.Exec(t, h.pool, `DELETE FROM push_tickets WHERE token = $1`, android)
 }
 
 // With no Apple key, iPhones on APNs tokens are not pushed (and not
@@ -191,7 +186,7 @@ func TestWithoutAnAppleKeyIPhonesAreLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	user := notifytest.Account(t, h.pool)
-	android := "ExponentPushToken[nokey-" + user[:8] + "]"
+	android := fcmToken("nokey-" + user[:8])
 	h.phone(t, user, android, true)
 	iphone := appleToken(user, 1)
 	h.iphone(t, user, iphone, "production")
@@ -201,18 +196,45 @@ func TestWithoutAnAppleKeyIPhonesAreLeftAlone(t *testing.T) {
 	if len(h.apple.Pushes()) != 0 {
 		t.Error("Apple was pushed with no key")
 	}
-	if sent := h.expo.Messages(); len(sent) != 1 || sent[0].To != android {
-		t.Errorf("Expo was sent %+v", sent)
+	if sent := h.google.Pushes(); len(sent) != 1 || sent[0].Token != android {
+		t.Errorf("FCM was sent %+v", sent)
 	}
 	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = $1`, iphone); n != 1 {
 		t.Error("the iPhone was forgotten")
 	}
-	notifytest.Exec(t, h.pool, `DELETE FROM push_tickets WHERE token = $1`, android)
 
 	// APNs and its environment come together or not at all.
 	h.jobs.Sending.APNsEnvironment = "production"
 	if h.jobs.Check() == nil {
 		t.Error("an environment with no APNs sender was accepted")
+	}
+}
+
+// With no Firebase service account, Android phones are not pushed (and not
+// forgotten: they are pushed once an account is set); iPhones are. Nothing
+// else is tried for them.
+func TestWithoutAFirebaseAccountAndroidPhonesAreLeftAlone(t *testing.T) {
+	h := newHarness(t)
+	h.jobs.Sending.FCM = nil
+	if err := h.jobs.Check(); err != nil {
+		t.Fatal(err)
+	}
+	user := notifytest.Account(t, h.pool)
+	android := fcmToken("nofcm-" + user[:8])
+	h.phone(t, user, android, true)
+	iphone := appleToken(user, 1)
+	h.iphone(t, user, iphone, "production")
+	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{h.studioRow(t, user)}, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.google.Pushes()) != 0 {
+		t.Error("FCM was pushed with no account")
+	}
+	if pushes := h.apple.Pushes(); len(pushes) != 1 || pushes[0].Token != iphone {
+		t.Errorf("Apple was sent %+v", pushes)
+	}
+	if n := notifytest.Int64(t, h.pool, `SELECT count(*) FROM push_devices WHERE token = $1`, android); n != 1 {
+		t.Error("the Android phone was forgotten")
 	}
 }
 

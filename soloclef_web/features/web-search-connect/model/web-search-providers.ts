@@ -2,12 +2,11 @@ import { settingsPath } from "@/lib/dashboard-paths";
 
 /**
  * Exa and Tavily (web search) and Browserbase (the browser for pages drawn
- * by JavaScript) as native connectors. The deployment decides, per
- * provider, whose key it uses (`mode`): the server's own for everyone, shown
- * as provided by the server with nothing to see or change; or each
- * person's own, one key (and for Browserbase its project) checked against
- * the provider before it is saved. The notebook research box and the chat
- * use the same key.
+ * by JavaScript), built in. The server may have a key of its own for each;
+ * every person may add their own key too (for Browserbase with its
+ * project), checked against the provider before it is saved, and chooses
+ * which of the two is used. The notebook research box and the chat use the
+ * same key.
  */
 export const WEB_SEARCH_PROVIDERS = ["exa", "tavily", "browserbase"] as const;
 export type WebSearchProvider = (typeof WEB_SEARCH_PROVIDERS)[number];
@@ -48,8 +47,8 @@ export const WEB_SEARCH_PROVIDER_INFO: Record<WebSearchProvider, WebSearchProvid
 };
 
 /**
- * The connectors page with one provider's card opened for its key: where
- * "Not connected" in the research box leads. A query marker rather than
+ * The connectors page with one provider's dialog opened for its key: where
+ * "Not set up" in the research box leads. A query marker rather than
  * in-memory state, so it survives a reload and works from a new tab.
  */
 export const CONNECT_PARAM = "connect";

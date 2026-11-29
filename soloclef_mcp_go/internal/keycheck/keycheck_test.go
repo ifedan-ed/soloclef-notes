@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,24 +13,33 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keycheck"
 )
 
-// api stands in for the API's gate: each key answers with a fixed status,
-// and every question is counted.
+// api stands in for the API's gate: each key answers with a fixed status
+// and, for a working key, its scope; every question is counted.
 type api struct {
 	statuses map[string]int
+	scopes   map[string]string
 	asked    atomic.Int32
 }
 
 func (a *api) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	a.asked.Add(1)
-	if request.URL.Path != "/api/v1/users/me/settings" || request.Method != http.MethodGet {
+	if request.URL.Path != "/api/v1/pats/current" || request.Method != http.MethodGet {
 		writer.WriteHeader(http.StatusNotFound)
 		return
 	}
-	status, known := a.statuses[request.Header.Get("Authorization")]
+	authorization := request.Header.Get("Authorization")
+	status, known := a.statuses[authorization]
 	if !known {
 		status = http.StatusUnauthorized
 	}
 	writer.WriteHeader(status)
+	if status == http.StatusOK {
+		body, given := a.scopes[authorization]
+		if !given {
+			body = `{"id":1,"label":"k","expires_at":null,"access":"all","tools":[]}`
+		}
+		_, _ = writer.Write([]byte(body))
+	}
 }
 
 // clock is a time that moves only when told.
@@ -43,6 +53,11 @@ func setUp(t *testing.T) (*api, *clock, *keycheck.Checker) {
 		"Bearer sc_pat_good":  http.StatusOK,
 		"Bearer sc_pat_off":   http.StatusForbidden,
 		"Bearer sc_pat_flaky": http.StatusBadGateway,
+		"Bearer sc_pat_read":  http.StatusOK,
+		"Bearer sc_pat_odd":   http.StatusOK,
+	}, scopes: map[string]string{
+		"Bearer sc_pat_read": `{"id":2,"label":"Open WebUI","expires_at":null,"access":"read","tools":["notes_search","pubmed"]}`,
+		"Bearer sc_pat_odd":  `{"id":3}`,
 	}}
 	server := httptest.NewServer(backend)
 	t.Cleanup(server.Close)
@@ -59,9 +74,25 @@ func TestTheAPIsThreeAnswersAreTheThreeVerdicts(t *testing.T) {
 		"sc_pat_off":     keycheck.AccessOff,
 	} {
 		got, err := checker.Check(context.Background(), key)
-		if err != nil || got != want {
+		if err != nil || got.Verdict != want {
 			t.Errorf("%s: %v, %v; want %v", key, got, err, want)
 		}
+	}
+}
+
+// A working key comes with what it may do; a 200 that names no access is
+// the API unable to say, not a key with some default scope.
+func TestAWorkingKeyComesWithItsScope(t *testing.T) {
+	_, _, checker := setUp(t)
+	got, err := checker.Check(context.Background(), "sc_pat_read")
+	if err != nil || got.Scope.Access != "read" || strings.Join(got.Scope.Groups, ",") != "notes_search,pubmed" {
+		t.Fatalf("a read-only key: %+v, %v", got, err)
+	}
+	if !got.Scope.Allows("soloclef_pubmed_search") || got.Scope.Allows("soloclef_delete_document") {
+		t.Errorf("the read-only key's tools: %+v", got.Scope)
+	}
+	if _, err := checker.Check(context.Background(), "sc_pat_odd"); !errors.Is(err, keycheck.ErrUnavailable) {
+		t.Errorf("a scope with no access gave %v, want ErrUnavailable", err)
 	}
 }
 
@@ -101,12 +132,12 @@ func TestVerdictsAreRememberedBriefly(t *testing.T) {
 // A revoked key stops passing once its remembered verdict runs out.
 func TestARevokedKeyIsRefusedOnceItsVerdictRunsOut(t *testing.T) {
 	backend, clk, checker := setUp(t)
-	if got, _ := checker.Check(context.Background(), "sc_pat_good"); got != keycheck.Valid {
+	if got, _ := checker.Check(context.Background(), "sc_pat_good"); got.Verdict != keycheck.Valid {
 		t.Fatalf("got %v", got)
 	}
 	backend.statuses["Bearer sc_pat_good"] = http.StatusUnauthorized
 	clk.at = clk.at.Add(keycheck.ValidFor + 1)
-	if got, _ := checker.Check(context.Background(), "sc_pat_good"); got != keycheck.Invalid {
+	if got, _ := checker.Check(context.Background(), "sc_pat_good"); got.Verdict != keycheck.Invalid {
 		t.Fatalf("a revoked key still passed: %v", got)
 	}
 }

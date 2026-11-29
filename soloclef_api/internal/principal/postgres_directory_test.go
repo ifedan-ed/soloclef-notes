@@ -30,9 +30,9 @@ func TestTheAPIAccessSwitchIsReadWithTheKey(t *testing.T) {
 	const alice, bob = testpostgres.Alice, testpostgres.Bob
 	aliceKey, bobKey := TokenPrefix+"alice-key", TokenPrefix+"bob-key"
 	testpostgres.Exec(t, pool, `
-INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label) VALUES
- ('`+alice+`', '`+HashToken(aliceKey)+`', 'sc_pat_alic', 'Hers'),
- ('`+bob+`',   '`+HashToken(bobKey)+`',   'sc_pat_bob',  'His')`)
+INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label, access, tools) VALUES
+ ('`+alice+`', '`+HashToken(aliceKey)+`', 'sc_pat_alic', 'Hers', 'all', '{}'),
+ ('`+bob+`',   '`+HashToken(bobKey)+`',   'sc_pat_bob',  'His', 'all', '{}')`)
 	resolver := Resolver{
 		SessionTokens:     SessionToken{Secret: testSecret},
 		Directory:         PostgresDirectory{Pool: pool, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
@@ -158,5 +158,37 @@ ANALYZE refresh_tokens;`)
 	}
 	if text := strings.Join(plan, "\n"); !strings.Contains(text, "ix_refresh_tokens_live_family") {
 		t.Errorf("the check does not use the index of unspent tokens:\n%s", text)
+	}
+}
+
+// A key's scope comes back with it, from the same row; an expired key does
+// not resolve at all, whatever its scope.
+func TestAKeysScopeIsReadWithItAndAnExpiredKeyIsRefused(t *testing.T) {
+	pool := testpostgres.Open(t, directoryVariable)
+	ctx := context.Background()
+	const alice = testpostgres.Alice
+	limited, expired := TokenPrefix+"limited-key", TokenPrefix+"expired-key"
+	testpostgres.Exec(t, pool, `
+UPDATE "user" SET api_access_enabled = true WHERE id = '`+alice+`';
+INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label, access, tools, expires_at) VALUES
+ ('`+alice+`', '`+HashToken(limited)+`', 'sc_pat_limi', 'Open WebUI', 'read', '{notes_search,pubmed}', NULL),
+ ('`+alice+`', '`+HashToken(expired)+`', 'sc_pat_expi', 'Old', 'read', '{pubmed}', now() - interval '1 minute')`)
+	resolver := Resolver{
+		SessionTokens:     SessionToken{Secret: testSecret},
+		Directory:         PostgresDirectory{Pool: pool, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
+		SessionCookieName: "soloclef_session",
+		Now:               time.Now,
+	}
+	with := func(key string) (Principal, error) {
+		request, _ := http.NewRequest(http.MethodGet, "/api/v1/documents", nil)
+		request.Header.Set("Authorization", "Bearer "+key)
+		return resolver.Resolve(ctx, request)
+	}
+	caller, err := with(limited)
+	if err != nil || caller.KeyAccess != "read" || strings.Join(caller.KeyTools, ",") != "notes_search,pubmed" || caller.KeyID == 0 {
+		t.Fatalf("the limited key resolved to %+v, %v", caller, err)
+	}
+	if _, err := with(expired); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("an expired key: %v, want unauthorized", err)
 	}
 }

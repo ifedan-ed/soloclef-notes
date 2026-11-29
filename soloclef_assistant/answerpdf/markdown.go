@@ -2,6 +2,7 @@ package answerpdf
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -40,30 +41,35 @@ func tidy(content string) string {
 	return content
 }
 
-// forPandoc rewrites the tidied answer's maths for pandoc's reader.
+// extractMaths takes the formulas out of the tidied answer before it is
+// parsed, each replaced by a mark (mathOpen, its index, mathClose) that the
+// Markdown parser reads as one ordinary character run. Maths is full of
+// characters Markdown means something by ("*", "_", "\\", "|"), so it is
+// kept away from the parser, and a "|" inside a formula in a table cell no
+// longer splits the cell.
 //
 // The chat reads maths only between double dollars, so that currency
 // ("$3 and $5") stays text: $$...$$ inside a line is inline maths, and on
-// lines of its own it is a displayed formula. pandoc reads $$...$$ as
-// displayed wherever it is, and $...$ as inline. So inline maths is written
-// with single dollars, displayed maths stays as it is, and every other
-// dollar is escaped, so pandoc never reads a price as maths either. Code is
-// left alone: a dollar there is a dollar.
-func forPandoc(text string) string {
+// lines of its own it is a displayed formula. A single dollar is left as
+// it is, and the parser reads it as a dollar. Code is left alone: a dollar
+// there is a dollar.
+func extractMaths(text string) (string, []formula) {
 	var out strings.Builder
-	out.Grow(len(text) + len(text)/16)
+	var formulas []formula
+	out.Grow(len(text))
 	for _, segment := range splitCode(text) {
 		if segment.code {
 			out.WriteString(segment.text)
 			continue
 		}
-		writeMaths(&out, segment.text)
+		formulas = takeMaths(&out, segment.text, formulas)
 	}
-	return out.String()
+	return out.String(), formulas
 }
 
-// writeMaths writes one stretch of text that holds no code.
-func writeMaths(out *strings.Builder, text string) {
+// takeMaths writes one stretch of text that holds no code, with its
+// formulas as marks.
+func takeMaths(out *strings.Builder, text string, formulas []formula) []formula {
 	for i := 0; i < len(text); {
 		switch {
 		case strings.HasPrefix(text[i:], "$$"):
@@ -76,26 +82,23 @@ func writeMaths(out *strings.Builder, text string) {
 			}
 			inner := text[i+2 : i+2+end]
 			after := i + 2 + end + 2
-			switch {
-			case strings.TrimSpace(inner) == "":
+			if strings.TrimSpace(inner) == "" {
 				out.WriteString(`\$\$\$\$`)
-			case ownLines(text, i, after):
-				// A displayed formula. pandoc's may not hold a blank line,
-				// which would end its paragraph halfway through.
-				out.WriteString("$$" + strings.TrimSpace(blankLines.ReplaceAllString(inner, "\n")) + "$$")
-			default:
-				// Inline maths: pandoc's opening dollar must be followed,
-				// and its closing one preceded, by something other than a
-				// space, and it is on one line.
-				out.WriteString("$" + strings.Join(strings.Fields(inner), " ") + "$")
+				i = after
+				continue
 			}
+			formulas = append(formulas, formula{
+				latex:   inner,
+				display: ownLines(text, i, after),
+				source:  text[i:after],
+			})
+			out.WriteRune(mathOpen)
+			out.WriteString(strconv.Itoa(len(formulas) - 1))
+			out.WriteRune(mathClose)
 			i = after
-		case text[i] == '$':
-			out.WriteString(`\$`)
-			i++
 		case text[i] == '\\' && i+1 < len(text):
 			// An escape is kept whole, so "\$" stays one escaped dollar
-			// and is not read as a backslash and a dollar to escape.
+			// and is not read as a backslash and a dollar.
 			out.WriteString(text[i : i+2])
 			i += 2
 		default:
@@ -103,9 +106,8 @@ func writeMaths(out *strings.Builder, text string) {
 			i++
 		}
 	}
+	return formulas
 }
-
-var blankLines = regexp.MustCompile(`\n[ \t]*\n+`)
 
 // ownLines reports whether text[start:end] stands on lines of its own: only
 // spaces between it and the line breaks around it.
@@ -268,27 +270,4 @@ func backticks(text string, at int) int {
 		n++
 	}
 	return n
-}
-
-// markdownMarks are the characters a plain text is escaped at so that pandoc
-// reads it as the words it is: every ASCII punctuation mark, which CommonMark
-// lets a backslash escape. Over-escaping costs nothing; a missed one could
-// turn "2*3*4" into emphasis or "$5" into maths.
-const markdownMarks = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
-
-// plain is text escaped to read as itself in Markdown, on one line.
-func plain(text string) string {
-	var out strings.Builder
-	for i, word := range strings.Fields(text) {
-		if i > 0 {
-			out.WriteByte(' ')
-		}
-		for _, character := range word {
-			if character < 0x80 && strings.ContainsRune(markdownMarks, character) {
-				out.WriteByte('\\')
-			}
-			out.WriteRune(character)
-		}
-	}
-	return out.String()
 }

@@ -1,0 +1,128 @@
+# Layered on top of ../docker-compose.go.yml by docker-compose.yml in this
+# directory. Only what differs from a built-from-source deployment is here.
+#
+# Images. Each Soloclef service runs a published image instead of building
+# one: `build: !reset null` removes the full stack's build section, so
+# `docker compose up` pulls and never compiles. The registry and the tag are
+# two settings in .env:
+#
+#   SOLOCLEF_IMAGE_REGISTRY=ghcr.io/ifedan-ed   (a fork publishes to its own)
+#   SOLOCLEF_IMAGE_TAG=latest                   (or a release such as 1.4.0,
+#                                                or a commit's short hash)
+#
+# Every image of one deployment must carry the same tag: the API, the indexer
+# and the worker refuse to start against a database schema other than the one
+# they were built with, and `migrate` is what brings the schema to theirs.
+
+services:
+  migrate:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-migrate:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+
+  parse-service:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-parse-service:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+
+  indexer:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-indexer:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+    # The indexer embeds a test text through the proxy as it starts, and
+    # stops if it cannot, so it waits for LiteLLM to answer first.
+    depends_on:
+      litellm:
+        condition: service_healthy
+
+  worker:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-worker:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+    depends_on:
+      litellm:
+        condition: service_healthy
+
+  api:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-api:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+    depends_on:
+      litellm:
+        condition: service_healthy
+
+  mcp:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-mcp:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+
+  # The web app's static files, served by Caddy. The published image is built
+  # without any one server's settings in its pages: sign-up shows as
+  # "Request access", there is no single sign-on button and no absolute links
+  # in the sitemap. Accounts are made with `soloclef-api set-password`. A site
+  # that wants open sign-ups or single sign-on builds this image itself
+  # (docs/self-hosting.md).
+  proxy:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-web:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+
+  # Studio sandboxes, off unless SOLOCLEF_API_SANDBOX_ENABLED=true. The
+  # sandbox service starts sandboxes from an image that is already on the
+  # host and never pulls one itself, so `docker compose pull` fetches it here
+  # (this service only names the image; it never runs).
+  sandbox-image:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-sandbox:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+
+  sandboxd:
+    image: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-sandboxd:${SOLOCLEF_IMAGE_TAG:?}
+    build: !reset null
+    environment:
+      # The full stack names its own local build here; point it at the
+      # pulled image instead.
+      SOLOCLEF_SANDBOXD_IMAGE: ${SOLOCLEF_IMAGE_REGISTRY:?}/soloclef-sandbox:${SOLOCLEF_IMAGE_TAG:?}
+
+  # The model proxy. Soloclef sends every chat, embedding and speech request
+  # to it, and it forwards each one to the provider litellm.yaml names. The
+  # provider's key is MODEL_PROVIDER_API_KEY in .env; the key Soloclef itself
+  # presents is the litellm_key secret, which is also this proxy's master
+  # key, read from the file at start so it never appears in `docker inspect`.
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.109.0
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        LITELLM_MASTER_KEY="$$(cat /run/secrets/litellm_key)"
+        export LITELLM_MASTER_KEY
+        exec litellm --config /app/config.yaml --port 4000
+    environment:
+      MODEL_PROVIDER_API_KEY: ${MODEL_PROVIDER_API_KEY:?}
+      # LiteLLM reports usage to its vendor unless told not to.
+      LITELLM_TELEMETRY: "False"
+    secrets:
+      - litellm_key
+    volumes:
+      - ./quickstart/litellm.yaml:/app/config.yaml:ro
+    networks:
+      - model
+    mem_limit: ${SOLOCLEF_GO_LITELLM_MEMORY:?}
+    memswap_limit: ${SOLOCLEF_GO_LITELLM_MEMORY:?}
+    cpus: ${SOLOCLEF_GO_LITELLM_CPUS:?}
+    # The image has Python; /health/liveliness answers once the proxy serves.
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:4000/health/liveliness", timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+networks:
+  # The full stack joins a model network that some other stack created. Here
+  # the proxy is part of this stack, so the network is this stack's own and
+  # Compose creates and removes it. Its name is SOLOCLEF_GO_MODEL_NETWORK.
+  model:
+    external: false

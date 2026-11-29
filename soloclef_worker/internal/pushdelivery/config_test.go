@@ -10,6 +10,7 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_notify/apns"
 	"git.danvics.com/danvics/soloclef/soloclef_notify/apns/apnstest"
+	"git.danvics.com/danvics/soloclef/soloclef_notify/fcm/fcmtest"
 )
 
 // Apple's five settings are set together or not at all: none is a worker
@@ -91,5 +92,39 @@ func TestTheAppleKeyIsReadAtStart(t *testing.T) {
 		if _, err := APNsClient(broken, log); err == nil || !strings.Contains(err.Error(), APNsKeyFile) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The Firebase key file is read and checked when the worker starts: a file
+// that is not there, or not a service account's key, stops it there, naming
+// the setting and never a value from the file.
+func TestTheFirebaseKeyFileIsReadAtStart(t *testing.T) {
+	fake := fcmtest.New(t)
+	dir := t.TempDir()
+	good := filepath.Join(dir, "fcm_service_account")
+	if err := os.WriteFile(good, fake.KeyFile(t), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	account, err := FCMAccount(good)
+	if err != nil || account.ProjectID != fcmtest.ProjectID {
+		t.Fatalf("a good key file: %+v %v", account, err)
+	}
+	notJSON := filepath.Join(dir, "apns_key")
+	if err := os.WriteFile(notJSON, apnstest.KeyPEM(t), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"a missing file": filepath.Join(dir, "absent"), "an APNs key": notJSON} {
+		_, err := FCMAccount(path)
+		if err == nil || !strings.Contains(err.Error(), FCMServiceAccountFile) || strings.Contains(err.Error(), "PRIVATE KEY") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Push on with the setting empty is Android off, not an error; the
+	// jobs say so at start (wiring.go).
+	c, err := LoadConfig(func(k string) string {
+		return map[string]string{Enabled: "true", PublicURL: "https://notes.example.com", FCMServiceAccountFile: ""}[k]
+	})
+	if err != nil || c.FCMFile != "" {
+		t.Errorf("empty: %+v %v", c, err)
 	}
 }

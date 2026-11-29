@@ -18,7 +18,6 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_agent/model/openaicompat"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildraftnotice"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailsignin"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
@@ -317,12 +316,13 @@ func automationTools(settings workerconfig.Config, cfg automationrun.Config, poo
 		NextcloudURL: cfg.NextcloudURL,
 		// No browser: it opens pages at addresses the model chose, so it
 		// asks every time, and a run nobody watches is refused every such
-		// call (agent loop, tool.AlwaysAsk). Off is said here rather than
-		// read from a setting, because no value of one could make it run.
-		Browser: assembly.BrowserSettings{Mode: keymode.Off},
-		// Whose key a run's web searches use: the deployment's mode, as the
-		// API decides it (automationrun.ExaKeyMode).
-		Web: cfg.Web,
+		// call (agent loop, tool.AlwaysAsk). It is not offered, said here
+		// rather than read from a setting, because no value of one could
+		// make it run.
+		Browser: assembly.BrowserSettings{Offered: false},
+		// A run's web searches use the key its owner chose, the server's
+		// (these) or their own, by the API's rule.
+		WebServerKeys: cfg.WebServerKeys,
 		// A fetched file is read by the parser its connection chose, and a
 		// picture described by the account's vision model, else this one.
 		Parsers: parsers, VisionModel: cfg.VisionModel,

@@ -13,10 +13,12 @@ import (
 // Rows is the guard's rows. Every method takes the owner and every
 // statement names it (queries.sql).
 type Rows interface {
-	// Insert stores a new draft. With replaces set, that draft of the
-	// owner's, if still waiting, is marked superseded by this one in the
-	// same transaction; ErrNoDraft when it is not one that can be.
-	Insert(ctx context.Context, ownerID string, draft Draft, replaces string) error
+	// Insert stores a new draft. With a revision, the draft it names, if
+	// still waiting and still holding the content the revision was made
+	// from, is marked superseded by this one in the same transaction:
+	// ErrRevisionStale when the content changed meanwhile, ErrNoDraft when
+	// it is not a draft that can be superseded.
+	Insert(ctx context.Context, ownerID string, draft Draft, revision Revision) error
 	// Draft is one of the owner's drafts, or ErrNoDraft.
 	Draft(ctx context.Context, ownerID, draftID string) (Draft, error)
 	// Issue stores a go-ahead's hash for a draft's content, with the codes
@@ -32,6 +34,10 @@ type Rows interface {
 	BeginSend(ctx context.Context, ownerID, draftID string, tokenHash []byte, presentedHash string, acknowledged []string, now time.Time) (Draft, error)
 	// FinishSend records how the send ended and writes its activity entry.
 	FinishSend(ctx context.Context, ownerID string, finished Finished) error
+	// Replace applies the owner's edit to a waiting draft, with its row
+	// locked, if its content is still the content the edit was made from
+	// (edit.go), and removes the draft's unspent go-aheads.
+	Replace(ctx context.Context, ownerID, draftID string, edit Edit, now time.Time) error
 	// Discard marks a waiting draft discarded; false when it was not one.
 	Discard(ctx context.Context, ownerID, draftID string) (bool, error)
 	// Waiting is up to most of the owner's drafts that still wait at now,
@@ -60,7 +66,7 @@ func optional(text string) *string {
 	return &text
 }
 
-func (s Store) Insert(ctx context.Context, ownerID string, draft Draft, replaces string) error {
+func (s Store) Insert(ctx context.Context, ownerID string, draft Draft, revision Revision) error {
 	encoded, err := draft.Message.encoded()
 	if err != nil {
 		return err
@@ -73,17 +79,31 @@ func (s Store) Insert(ctx context.Context, ownerID string, draft Draft, replaces
 		}); err != nil {
 			return err
 		}
-		if replaces == "" {
+		if revision.DraftID == "" {
 			return nil
 		}
-		if !isUUID(replaces) {
+		if !isUUID(revision.DraftID) {
 			return ErrNoDraft
 		}
-		superseded, err := queries.SupersedeDraft(ctx, SupersedeDraftParams{SupersededBy: &draft.ID, ID: replaces, UserID: ownerID})
-		if err == nil && superseded == 0 {
+		superseded, err := queries.SupersedeDraft(ctx, SupersedeDraftParams{SupersededBy: &draft.ID, ID: revision.DraftID,
+			UserID: ownerID, ContentHash: revision.Version})
+		if err != nil || superseded == 1 {
+			return err
+		}
+		// Nothing was superseded: tell a draft that changed meanwhile (the
+		// owner edited it after the revision was based on it) from one
+		// that is gone or no longer waiting.
+		row, err := queries.DraftOfOwner(ctx, DraftOfOwnerParams{ID: revision.DraftID, UserID: ownerID})
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoDraft
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		if (row.Status == StatusPending || row.Status == StatusFailed) && row.ContentHash != revision.Version {
+			return ErrRevisionStale
+		}
+		return ErrNoDraft
 	})
 }
 
@@ -248,4 +268,47 @@ func (s Store) Discard(ctx context.Context, ownerID, draftID string) (bool, erro
 	}
 	discarded, err := New(s.Pool).DiscardDraft(ctx, DiscardDraftParams{ID: draftID, UserID: ownerID})
 	return discarded == 1, err
+}
+
+func (s Store) Replace(ctx context.Context, ownerID, draftID string, edit Edit, now time.Time) error {
+	if !isUUID(draftID) {
+		return ErrNoDraft
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		queries := New(tx)
+		// The row is locked before it is judged, so a send beginning, a
+		// revision superseding it or another tab's edit waits for this one
+		// or is waited for, and the content compared is the content that
+		// is replaced.
+		row, err := queries.LockDraftOfOwner(ctx, LockDraftOfOwnerParams{ID: draftID, UserID: ownerID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoDraft
+		}
+		if err != nil {
+			return err
+		}
+		draft, err := fromRow(DraftOfOwnerRow(row))
+		if err != nil {
+			return ErrEditConflict
+		}
+		if err := editable(draft, edit.BaseHash, now); err != nil {
+			return err
+		}
+		message, err := draft.Message.edited(edit)
+		if err != nil {
+			return err
+		}
+		encoded, err := message.encoded()
+		if err != nil {
+			return err
+		}
+		replaced, err := queries.ReplaceDraftMessage(ctx, ReplaceDraftMessageParams{Message: encoded, ContentHash: message.ContentHash(), ID: draftID, UserID: ownerID})
+		if err != nil {
+			return err
+		}
+		if replaced != 1 {
+			return ErrDraftNotPending
+		}
+		return queries.ForgetDraftConfirmations(ctx, ForgetDraftConfirmationsParams{DraftID: draftID, UserID: ownerID})
+	})
 }

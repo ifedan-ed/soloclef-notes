@@ -20,7 +20,7 @@ const envelope = (status: number, message: string) =>
 	});
 
 test("a refusal written for people is passed on", async () => {
-	const busy = "All of your code sandboxes are in use. Try again in a few minutes.";
+	const busy = "The PDF took too long to make. Try again.";
 	assert.equal(await refusalSentence(envelope(503, busy)), busy);
 	assert.equal(await refusalSentence(envelope(404, "Answer not found")), "Answer not found");
 });

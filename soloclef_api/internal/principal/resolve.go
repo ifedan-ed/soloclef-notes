@@ -72,7 +72,10 @@ func (r Resolver) Resolve(ctx context.Context, request *http.Request) (Principal
 				if owner.NeedsLastUsedTouch(now()) {
 					r.Directory.TouchPersonalAccessToken(owner.TokenID)
 				}
-				return Principal{UserID: owner.UserID, Method: MethodPersonalAccessToken}, nil
+				return Principal{
+					UserID: owner.UserID, Method: MethodPersonalAccessToken,
+					KeyID: owner.TokenID, KeyAccess: owner.Access, KeyTools: owner.Tools,
+				}, nil
 			}
 		}
 

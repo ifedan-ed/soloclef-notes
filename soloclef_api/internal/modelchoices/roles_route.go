@@ -11,24 +11,17 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/errorenvelope"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 )
 
 // RolesRoute serves the model that looks at pictures, as the settings
 // screen shows it:
 //
-//	GET  -> {"vision": {selected, model, available, default, models},
-//	         "image":  {...}}
+//	GET  -> {"vision": {selected, model, available, default, models}}
 //	PUT  {"vision": "<name>" | null}
 //
-// "image" is answered only for the phone builds already installed, which
-// require it (installedbuilds, model-roles-image): nothing is drawn by a
-// model any more (figures and infographics are drawn by code), so its
-// answer is always "no model, none to choose", and a PUT naming one is
-// refused unless it clears it, which changes nothing.
-//
-// A body that names nothing is refused, because a write that changes
-// nothing is a mistake nobody noticed.
+// A body that names nothing, or names anything but vision, is refused,
+// because a write that changes nothing is a mistake nobody noticed (there
+// is no image model: pictures are drawn by code).
 type RolesRoute struct {
 	Choices Choices
 	Errors  errorenvelope.Writer
@@ -63,18 +56,13 @@ func (r RolesRoute) read(ctx huma.Context) {
 	r.answer(request, caller.UserID)
 }
 
-// imageChoiceNone is the "image" answer for the installed builds: nothing
-// chosen, no default, nothing to choose.
-// installed-builds: model-roles-image
-var imageChoiceNone = answer{Models: []ownmodels.MenuEntry{}}
-
 func (r RolesRoute) answer(request request, userID string) {
 	looked, err := r.Choices.Look(request.ctx.Context(), userID, Vision)
 	if err != nil {
 		request.refuse("could not read the models", err)
 		return
 	}
-	request.send(map[string]answer{"vision": answerOf(looked[Vision]), "image": imageChoiceNone})
+	request.send(map[string]answer{"vision": answerOf(looked[Vision])})
 }
 
 func (r RolesRoute) choose(ctx huma.Context) {
@@ -88,17 +76,9 @@ func (r RolesRoute) choose(ctx huma.Context) {
 		request.invalid("vision", "The body must be a JSON object naming vision")
 		return
 	}
-	// installed-builds: model-roles-image
-	if raw, present := body["image"]; present {
-		// An installed build's image picker can only clear it (its menu is
-		// always empty); a name is refused, as there is nothing to choose.
-		if _, cleared, readable := readName(raw); !readable || !cleared {
-			request.invalid("image", "Pictures are drawn by the application; there is no image model to choose")
-			return
-		}
-		delete(body, "image")
-		if len(body) == 0 {
-			r.answer(request, caller.UserID)
+	for key := range body {
+		if key != "vision" {
+			request.invalid(key, "Only vision can be chosen here")
 			return
 		}
 	}

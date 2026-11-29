@@ -13,6 +13,8 @@ import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { createContext, memo, type ReactNode, useCallback, useContext, useRef } from "react";
 import rehypeKatex from "rehype-katex";
+// Chemistry: \ce{…} and \pu{…}, which the chat writes and the answer PDF prints.
+import "katex/contrib/mhchem";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { ImagePreview, ImageRoot, ImageZoom } from "@/components/assistant-ui/image";

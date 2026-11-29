@@ -22,7 +22,7 @@ func rowWith(id int64, count int, via route) outgoing {
 func TestBatchesHoldWholeRowsUpToTheLimit(t *testing.T) {
 	var rows []outgoing
 	for id := int64(1); id <= 70; id++ {
-		rows = append(rows, rowWith(id, 3, viaExpo))
+		rows = append(rows, rowWith(id, 3, viaFCM))
 	}
 	batches := pack(rows)
 	total := 0
@@ -50,26 +50,26 @@ func TestBatchesHoldWholeRowsUpToTheLimit(t *testing.T) {
 	if got := pack(nil); len(got) != 0 {
 		t.Errorf("nothing to send made %d batches", len(got))
 	}
-	if huge := pack([]outgoing{rowWith(1, 150, viaExpo)}); len(huge) != 1 || len(huge[0].messages) != pushsend.MaxBatch || len(huge[0].devices) != pushsend.MaxBatch {
+	if huge := pack([]outgoing{rowWith(1, 150, viaFCM)}); len(huge) != 1 || len(huge[0].messages) != pushsend.MaxBatch || len(huge[0].devices) != pushsend.MaxBatch {
 		t.Errorf("a row of 150 phones: %d batches", len(huge))
 	}
 }
 
-// Each call is one sender's: a row's Expo and APNs phones go in calls of
+// Each call is one sender's: a row's FCM and APNs phones go in calls of
 // their own, and filling one sender's call does not close the other's.
 func TestEachBatchIsOneSenders(t *testing.T) {
-	rows := []outgoing{rowWith(1, 60, viaExpo), rowWith(1, 2, viaAPNs), rowWith(2, 60, viaExpo), rowWith(2, 1, viaAPNs)}
+	rows := []outgoing{rowWith(1, 60, viaFCM), rowWith(1, 2, viaAPNs), rowWith(2, 60, viaFCM), rowWith(2, 1, viaAPNs)}
 	batches := pack(rows)
-	var expo, apple []batch
+	var google, apple []batch
 	for _, b := range batches {
 		if b.route == viaAPNs {
 			apple = append(apple, b)
 		} else {
-			expo = append(expo, b)
+			google = append(google, b)
 		}
 	}
-	if len(expo) != 2 || len(apple) != 1 || len(apple[0].messages) != 3 {
-		t.Fatalf("expo %d calls, apns %d calls", len(expo), len(apple))
+	if len(google) != 2 || len(apple) != 1 || len(apple[0].messages) != 3 {
+		t.Fatalf("fcm %d calls, apns %d calls", len(google), len(apple))
 	}
 	if apple[0].rows[0] != 1 || apple[0].rows[2] != 2 {
 		t.Errorf("the APNs call's rows are %v", apple[0].rows)

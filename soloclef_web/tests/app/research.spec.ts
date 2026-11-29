@@ -142,7 +142,7 @@ test.describe("Research", () => {
 		for (const name of ["Exa", "Tavily"]) {
 			const item = page.getByRole("menuitemradio", { name });
 			await expect(item).toBeDisabled();
-			await expect(item).toContainText("Not connected");
+			await expect(item).toContainText("Not set up");
 		}
 		await expect(page.getByText("To search with Exa or Tavily")).toBeVisible();
 		await expect(page.getByRole("menuitemradio", { name: /^PubMed/ }).first()).toBeEnabled();

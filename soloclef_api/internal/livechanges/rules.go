@@ -75,10 +75,9 @@ var Rules = []Rule{
 	{Prefix: "/api/v1/notes/{note_id}/sources/{notebook_id}", Changes: []Template{
 		{Kind: lc.Notes, IDFrom: "note_id"}, {Kind: lc.Notebooks, IDFrom: "notebook_id"}}},
 
-	// Notebooks: the row, its sources, its links, its copies.
+	// Notebooks: the row, its sources, its copies.
 	{Prefix: "/api/v1/notebooks", Changes: []Template{{Kind: lc.Notebooks}}},
 	{Prefix: "/api/v1/notebooks/{notebook_id}", Changes: []Template{{Kind: lc.Notebooks, IDFrom: "notebook_id"}}},
-	{Prefix: "/api/v1/notebook-links", Changes: []Template{{Kind: lc.Notebooks}}},
 	{Prefix: "/api/v1/notebooks/{notebook_id}/copy", Changes: []Template{{Kind: lc.Notebooks}, {Kind: lc.Documents}}},
 	// An imported or read page is a new document and a new source.
 	{Prefix: "/api/v1/notebooks/{notebook_id}/research", Changes: []Template{

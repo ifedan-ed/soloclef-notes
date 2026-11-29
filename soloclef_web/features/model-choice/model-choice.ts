@@ -30,10 +30,8 @@ export const modelChoiceSchema = z.object({
 export type ModelChoice = z.infer<typeof modelChoiceSchema>;
 
 /**
- * The roles the web reads and writes. Pictures are drawn by the application
- * now, not by a model, so there is no image model to choose; the server still
- * answers `image` for installed phone builds, and the schema drops it (zod
- * strips keys it does not name) so nothing here can show or send it.
+ * The roles the web reads and writes: only vision. Pictures are drawn by the
+ * application, not by a model, so there is no image model to choose.
  */
 export const modelRolesSchema = z.object({
 	vision: modelChoiceSchema,

@@ -1,10 +1,12 @@
 package accesstokens
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/principal"
 )
 
@@ -86,5 +88,53 @@ func TestACreateIsValidated(t *testing.T) {
 	// Both fields' faults at once.
 	if _, failures := read(`{"label": "", "expires_in_days": 0}`); len(failures) != 2 {
 		t.Errorf("two faults answered %v", failures)
+	}
+}
+
+// A create says what the key may do. Left out, the level is all access,
+// which is what a client made before scopes asked for; a limited key names
+// its groups, and a read-only key cannot be given the group that changes
+// documents.
+func TestACreateNamesWhatTheKeyMayDo(t *testing.T) {
+	read := func(body string) (Requested, []string) {
+		t.Helper()
+		requested, failures, err := ReadCreate("application/json", []byte(body))
+		if err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		var messages []string
+		for _, failure := range failures {
+			messages = append(messages, strings.Join(failure.Location, ".")+": "+failure.Message)
+		}
+		return requested, messages
+	}
+
+	requested, failures := read(`{"label": "Old client"}`)
+	if len(failures) > 0 || requested.Scope.Access != apikeyscopes.AccessAll || len(requested.Scope.Tools) != 0 {
+		t.Errorf("no scope given: %+v %v", requested.Scope, failures)
+	}
+	// Stored in catalogue order, each once, whatever order was sent.
+	requested, failures = read(`{"label": "Open WebUI", "access": "read", "tools": ["pubmed", "notes_search", "pubmed"]}`)
+	if len(failures) > 0 || requested.Scope.Access != apikeyscopes.AccessRead ||
+		!slices.Equal(requested.Scope.Tools, []apikeyscopes.Tool{apikeyscopes.NotesSearch, apikeyscopes.PubMed}) {
+		t.Errorf("a read-only key: %+v %v", requested.Scope, failures)
+	}
+	requested, failures = read(`{"label": "Writer", "access": "write", "tools": ["documents_write"]}`)
+	if len(failures) > 0 || requested.Scope.Access != apikeyscopes.AccessWrite {
+		t.Errorf("a read-and-write key: %+v %v", requested.Scope, failures)
+	}
+
+	for body, want := range map[string]string{
+		`{"label": "x", "access": "admin", "tools": ["pubmed"]}`:         "body.access: Access must be all, read or write",
+		`{"label": "x", "access": "read"}`:                               "body.tools: Choose at least one tool group",
+		`{"label": "x", "access": "read", "tools": ["chat"]}`:            "body.tools: Unknown tool group: chat",
+		`{"label": "x", "access": "read", "tools": ["documents_write"]}`: "body.tools: A read-only key cannot change documents",
+		`{"label": "x", "access": "all", "tools": ["pubmed"]}`:           "body.tools: A key with all access lists no tool groups",
+		`{"label": "x", "access": 3}`:                                    "body.access: Input should be a valid string",
+		`{"label": "x", "access": "read", "tools": "pubmed"}`:            "body.tools: Input should be a valid list",
+	} {
+		if _, failures := read(body); len(failures) != 1 || failures[0] != want {
+			t.Errorf("%s: failures %v, want [%s]", body, failures, want)
+		}
 	}
 }

@@ -26,10 +26,10 @@ func TestTheSnapshotsAreTheInstalledBuilds(t *testing.T) {
 	}
 }
 
-// installed is the snapshot of the one bundle still installed: iPhone 1.1.0
-// (App Store build 4) on the update of 2026-11-15. The tests below read a
-// real snapshot rather than a made-up one, so they name it.
-const installed = "ios-1.1.0-build4-a7cd77fe1"
+// installed is the snapshot of the one build held: iPhone 1.2.0 (App Store
+// build 5). The tests below read a real snapshot rather than a made-up
+// one, so they name it.
+const installed = "ios-1.2.0-build5-fd7be7fc9"
 
 // snapshot is one build's snapshot by its directory.
 func snapshot(t *testing.T, dir string) Build {
@@ -55,9 +55,8 @@ func call(t *testing.T, build Build, operation string) Call {
 }
 
 // The installed bundle reads only the status count from the badge's batch
-// (the announcements count, which crashed 1.1.0's first bundle on
-// 2026-11-13 when it went missing, is no longer required), read against the
-// snapshot itself.
+// (an announcements count went missing once and crashed an older bundle on
+// 2026-11-13), read against the snapshot itself.
 func TestTheUnreadCountsAreReadAsTheBuildReadsThem(t *testing.T) {
 	build := snapshot(t, installed)
 	batch := call(t, build, "GET /api/v1/notifications/unread-counts-batch")
@@ -103,19 +102,20 @@ func TestAnAnswerIsReadAsTheBuildReadsIt(t *testing.T) {
 	}
 }
 
-// The registry's needs are read from the snapshots: the announcements tab
-// is needed because the builds send category=announcements.
+// The registry's needs are read from the snapshots: a query value is needed
+// when the build sends it, a field when the build requires it.
 func TestANeedIsReadFromWhatTheBuildSends(t *testing.T) {
 	builds := mustLoad(t)
 	for _, c := range []struct {
 		need Need
 		want bool
 	}{
-		{Need{Operation: "GET /api/v1/notifications", Query: [2]string{"category", "announcements"}}, true},
-		{Need{Operation: "GET /api/v1/notifications", Query: [2]string{"category", "news"}}, false},
+		{Need{Operation: "GET /api/v1/notifications", Query: [2]string{"category", "status"}}, true},
+		{Need{Operation: "GET /api/v1/notifications", Query: [2]string{"category", "announcements"}}, false},
 		{Need{Operation: "GET /api/v1/notifications/unread-counts-batch", Field: "status"}, true},
 		{Need{Operation: "GET /api/v1/notifications/unread-counts-batch", Field: "announcements"}, false},
-		{Need{Operation: "GET /api/v1/notebook-links"}, true},
+		{Need{Operation: "GET /api/v1/folders", Field: "created_by_id"}, true},
+		{Need{Operation: "GET /api/v1/notebook-links"}, false},
 		{Need{Operation: "GET /api/v1/nothing"}, false},
 	} {
 		if got := len(Answer{Needs: []Need{c.need}}.NeededBy(builds)) > 0; got != c.want {

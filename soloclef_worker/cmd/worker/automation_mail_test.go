@@ -13,7 +13,6 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_agent/model"
 	"git.danvics.com/danvics/soloclef/soloclef_agent/tool"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/jmapaccounts"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mailtools"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/ownmodels"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
@@ -75,7 +74,7 @@ func TestAnAutomationRunReadsAndDraftsJMAPMail(t *testing.T) {
 	cfg := automationrun.Config{
 		Enabled: true, AppRedisURL: "redis://127.0.0.1:1/0", EmbeddingModel: "embedding", EmbeddingDimension: 1024,
 		QdrantCollection: "chunks", QdrantHNSWEf: 64, NCBITool: "soloclef-test", Brand: "Soloclef", MaxSteps: 5, SecretKey: secret,
-		Web: map[websearch.Provider]websearch.ProviderSetting{websearch.Exa: {Mode: keymode.User}, websearch.Tavily: {Mode: keymode.User}},
+		WebServerKeys: map[websearch.Provider]string{},
 	}
 	settings := workerconfig.Config{ProxyURL: "http://127.0.0.1:1", ProxyKey: "k", QdrantURL: "http://127.0.0.1:1", SecretKey: secret}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))

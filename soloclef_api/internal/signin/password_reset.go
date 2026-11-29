@@ -271,5 +271,14 @@ func (r Routes) resetPassword(response http.ResponseWriter, request *http.Reques
 		r.fail(response, request, "could not set the new password", err)
 		return
 	}
+	// The mailed link proved the address: the account's unknown bucket of
+	// wrong passwords starts again (tries.go), so the owner who reset from a
+	// new device is not still held by a stranger's guesses. The known
+	// buckets are each device's own and need no clearing.
+	if r.Tries.Store != nil {
+		if err := r.Tries.Clear(ctx, unknownBucket(userID)); err != nil {
+			r.Logger.WarnContext(ctx, "could not clear the wrong passwords after a reset", "error", err.Error())
+		}
+	}
 	send(response, http.StatusOK, struct{}{})
 }

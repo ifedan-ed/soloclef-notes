@@ -10,67 +10,13 @@ import (
 	"time"
 )
 
-const dropUnanswerableTickets = `-- name: DropUnanswerableTickets :execrows
-DELETE FROM push_tickets WHERE created_at < $1::timestamptz
-`
-
-// Tickets older than Expo keeps receipts (a day): asking would answer
-// nothing, so they are dropped rather than asked about for ever.
-func (q *Queries) DropUnanswerableTickets(ctx context.Context, before time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, dropUnanswerableTickets, before)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const dueTickets = `-- name: DueTickets :many
-SELECT ticket_id, token
-FROM push_tickets
-WHERE created_at <= $1::timestamptz
-ORDER BY created_at, id
-LIMIT $2
-`
-
-type DueTicketsParams struct {
-	DueBefore time.Time
-	PageSize  int32
-}
-
-type DueTicketsRow struct {
-	TicketID string
-	Token    string
-}
-
-// Tickets old enough that Expo has its receipt (it asks for fifteen
-// minutes), oldest first.
-func (q *Queries) DueTickets(ctx context.Context, arg DueTicketsParams) ([]DueTicketsRow, error) {
-	rows, err := q.db.Query(ctx, dueTickets, arg.DueBefore, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DueTicketsRow
-	for rows.Next() {
-		var i DueTicketsRow
-		if err := rows.Scan(&i.TicketID, &i.Token); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const forgetDevices = `-- name: ForgetDevices :execrows
 DELETE FROM push_devices WHERE token = ANY ($1::text[])
 `
 
-// Phones the push service says are gone for good (Expo's
-// DeviceNotRegistered, Apple's 410 or BadDeviceToken: the app was removed,
-// or its permission withdrawn). Named by token alone: a token is
+// Phones the push service says are gone for good (Google's UNREGISTERED or
+// a token it calls invalid, Apple's 410 or BadDeviceToken: the app was
+// removed, or its permission withdrawn). Named by token alone: a token is
 // one phone's and is unique, and a dead token is dead whoever registered
 // it last.
 func (q *Queries) ForgetDevices(ctx context.Context, tokens []string) (int64, error) {
@@ -79,15 +25,6 @@ func (q *Queries) ForgetDevices(ctx context.Context, tokens []string) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const forgetTickets = `-- name: ForgetTickets :exec
-DELETE FROM push_tickets WHERE ticket_id = ANY ($1::text[])
-`
-
-func (q *Queries) ForgetTickets(ctx context.Context, ticketIds []string) error {
-	_, err := q.db.Exec(ctx, forgetTickets, ticketIds)
-	return err
 }
 
 const liveDevices = `-- name: LiveDevices :many
@@ -212,9 +149,9 @@ type PushableRow struct {
 }
 
 // The statements of push delivery: which inbox rows to push and to whom,
-// the tickets Expo answered, and the phones that are gone (by Expo's word or
-// Apple's). Each read takes a whole batch of rows or accounts at once, so
-// none is asked once per row.
+// and the phones that are gone (by Google's word or Apple's). Each read
+// takes a whole batch of rows or accounts at once, so none is asked once
+// per row.
 // The rows of a delivery, each with what its push says (metadata.push, set
 // by soloclef_notify/notify) and the collapse key of a row that stands for
 // several events (” for one that does not), which an iPhone collapses the
@@ -244,39 +181,6 @@ func (q *Queries) Pushable(ctx context.Context, ids []int64) ([]PushableRow, err
 		return nil, err
 	}
 	return items, nil
-}
-
-const recordTickets = `-- name: RecordTickets :exec
-INSERT INTO push_tickets (ticket_id, token, created_at)
-SELECT unnest($1::text[]), unnest($2::text[]), $3::timestamptz
-ON CONFLICT (ticket_id) DO NOTHING
-`
-
-type RecordTicketsParams struct {
-	TicketIds []string
-	Tokens    []string
-	Now       time.Time
-}
-
-// The tickets Expo accepted, to ask for their receipts later. The two
-// arrays are the same length and are read side by side: two set-returning
-// functions in one select list advance together.
-func (q *Queries) RecordTickets(ctx context.Context, arg RecordTicketsParams) error {
-	_, err := q.db.Exec(ctx, recordTickets, arg.TicketIds, arg.Tokens, arg.Now)
-	return err
-}
-
-const ticketsLeft = `-- name: TicketsLeft :one
-SELECT EXISTS (SELECT 1 FROM push_tickets)::boolean AS left
-`
-
-// Whether any ticket is left (not due yet, or due with no receipt yet), so
-// the receipts check knows whether to come back.
-func (q *Queries) TicketsLeft(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, ticketsLeft)
-	var left bool
-	err := row.Scan(&left)
-	return left, err
 }
 
 const unreadCounts = `-- name: UnreadCounts :many

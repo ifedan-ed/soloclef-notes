@@ -30,7 +30,7 @@ func (r Routes) passwordSignIn(response http.ResponseWriter, request *http.Reque
 		r.refuse(response, request, http.StatusBadRequest, badCredentials)
 		return
 	}
-	userID, ok := r.checkPassword(response, request, form.Get("username"), form.Get("password"))
+	userID, ok := r.checkPassword(response, request, form.Get("username"), form.Get("password"), presentedKnownDevice(request))
 	if !ok {
 		return
 	}
@@ -78,10 +78,18 @@ func (r Routes) StartWebSession(response http.ResponseWriter, request *http.Requ
 		return 0, fmt.Errorf("signing the access token: %w", err)
 	}
 	r.Cookies.write(response, request, access, started.token, now)
+	// A completed sign-in, however it was proved, makes this browser a
+	// known device of the account (tries.go).
+	if known := r.knownDeviceFor(request.Context(), presentedKnownDevice(request), userID); known != "" {
+		r.Cookies.writeKnownDevice(response, request, known, now)
+	}
 	return expires, nil
 }
 
-// phoneSignIn is the phone app's: JSON `{email, password, device_label}`.
+// phoneSignIn is the phone app's: JSON `{email, password, device_label,
+// known_device}`. known_device is the token the app was handed at its last
+// sign-in (TokenPair.KnownDevice); without it the phone counts as an unknown
+// device, which is how every app build before it signs in.
 // The device's name makes it a phone sign-in, which lives until it goes 180
 // days unused (lifetimes.go), and is listed by that name; without one it is
 // a browser-length sign-in.
@@ -95,16 +103,17 @@ func (r Routes) phoneSignIn(response http.ResponseWriter, request *http.Request)
 		Email       string  `json:"email"`
 		Password    string  `json:"password"`
 		DeviceLabel *string `json:"device_label"`
+		KnownDevice string  `json:"known_device"`
 	}
 	if err := json.Unmarshal(body, &asked); err != nil {
 		r.refuse(response, request, http.StatusBadRequest, badCredentials)
 		return
 	}
-	userID, ok := r.checkPassword(response, request, asked.Email, asked.Password)
+	userID, ok := r.checkPassword(response, request, asked.Email, asked.Password, asked.KnownDevice)
 	if !ok {
 		return
 	}
-	pair, err := r.startTokenSession(request.Context(), userID, asked.DeviceLabel, ProvedByPassword)
+	pair, err := r.startTokenSession(request.Context(), userID, asked.DeviceLabel, asked.KnownDevice, ProvedByPassword)
 	if err != nil {
 		r.fail(response, request, "could not start the sign-in", err)
 		return
@@ -123,11 +132,16 @@ func (r Routes) phoneSignIn(response http.ResponseWriter, request *http.Request)
 // rotation that follows are the same however the person proved who they
 // are. A phone that sends no name gets a browser-length sign-in, as the
 // password route always gave it; the app always sends one.
+//
+// The app's single sign-on sends no known-device token yet, so it is handed
+// a new one: the phone is a known device from that sign-in on.
 func (r Routes) StartPhoneSession(ctx context.Context, userID string, deviceLabel *string, proof Proof) (TokenPair, error) {
-	return r.startTokenSession(ctx, userID, deviceLabel, proof)
+	return r.startTokenSession(ctx, userID, deviceLabel, "", proof)
 }
 
-func (r Routes) startTokenSession(ctx context.Context, userID string, deviceLabel *string, proof Proof) (TokenPair, error) {
+// startTokenSession makes the pair, and the known-device token the phone
+// keeps beside it: presented (a good one) with this account added, or new.
+func (r Routes) startTokenSession(ctx context.Context, userID string, deviceLabel *string, presented string, proof Proof) (TokenPair, error) {
 	kind, device := kindWeb, deviceName(deviceLabel)
 	if device != nil {
 		kind = kindPhone
@@ -145,6 +159,7 @@ func (r Routes) startTokenSession(ctx context.Context, userID string, deviceLabe
 	return TokenPair{
 		AccessToken: access, RefreshToken: &refresh, TokenType: "bearer",
 		AccessExpiresAt: expires, SessionID: &started.familyID,
+		KnownDevice: r.knownDeviceFor(ctx, presented, userID),
 	}, nil
 }
 
@@ -165,12 +180,19 @@ func deviceName(label *string) *string {
 }
 
 // checkPassword answers the account the address and password sign in as,
-// or writes the refusal and answers false.
+// or writes the refusal and answers false. knownToken is the device's
+// known-device proof, if it presented one.
 //
 // Every way of being refused is the same answer and costs the same time: an
 // address with no account, or an account with no password, verifies the
-// password against a fixed hash anyway.
-func (r Routes) checkPassword(response http.ResponseWriter, request *http.Request, address, password string) (string, bool) {
+// password against a fixed hash anyway, and is counted (tries.go) exactly
+// as a wrong password on a real account is, so neither the refusal, its
+// timing nor the waits that follow say which addresses have accounts.
+//
+// The try is counted after the account is looked up (a cheap indexed read:
+// the count is the account's, so it needs the id) and before the password
+// is hashed, so a guess the count refuses costs no Argon2id at all.
+func (r Routes) checkPassword(response http.ResponseWriter, request *http.Request, address, password, knownToken string) (string, bool) {
 	ctx := request.Context()
 	address = strings.TrimSpace(address)
 	// A password longer than any new one may be is refused unhashed: it
@@ -180,24 +202,40 @@ func (r Routes) checkPassword(response http.ResponseWriter, request *http.Reques
 		return "", false
 	}
 	account, err := New(r.Pool).AccountForSignIn(ctx, address)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && account.HashedPassword == nil) {
-		r.Hasher.SpendTime(ctx, password)
-		r.refuse(response, request, http.StatusBadRequest, badCredentials)
+	noAccount := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !noAccount {
+		r.fail(response, request, "could not look the account up", err)
 		return "", false
 	}
-	if err != nil {
-		r.fail(response, request, "could not look the account up", err)
+	bucket := unknownBucket(r.Devices.AddressTag(address))
+	if !noAccount {
+		bucket = r.signInBucket(account.ID, knownToken)
+	}
+	try, ok := r.beginTry(response, request, bucket)
+	if !ok {
+		return "", false
+	}
+	if noAccount || account.HashedPassword == nil {
+		r.Hasher.SpendTime(ctx, password)
+		r.wrongTry(response, request, try, http.StatusBadRequest, badCredentials)
 		return "", false
 	}
 	matches, stale, err := r.Hasher.Verify(ctx, password, *account.HashedPassword)
 	if err != nil {
+		// Never judged (the hasher's queue gave up, the request ended):
+		// the try is taken back, not held against the account.
+		try.Void(ctx)
 		r.fail(response, request, "could not verify the password", err)
 		return "", false
 	}
+	// A deactivated account's right password counts as a wrong one: taking
+	// it back would answer differently from a wrong guess, and say that the
+	// password was right.
 	if !matches || !account.IsActive {
-		r.refuse(response, request, http.StatusBadRequest, badCredentials)
+		r.wrongTry(response, request, try, http.StatusBadRequest, badCredentials)
 		return "", false
 	}
+	try.Right(ctx)
 	r.recordSignIn(ctx, account.ID, password, stale)
 	return account.ID, true
 }
@@ -235,4 +273,10 @@ type TokenPair struct {
 	TokenType       string  `json:"token_type"`
 	AccessExpiresAt int64   `json:"access_expires_at"`
 	SessionID       *string `json:"session_id"`
+	// KnownDevice is the phone's proof of this completed sign-in
+	// (internal/knowndevice), for it to send back as known_device with its
+	// next password sign-in, so that a stranger's wrong passwords elsewhere
+	// never hold up the owner's own phone. Absent when none could be made,
+	// and in a refresh's answer.
+	KnownDevice string `json:"known_device,omitempty"`
 }

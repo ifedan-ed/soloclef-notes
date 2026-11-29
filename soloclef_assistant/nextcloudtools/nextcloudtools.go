@@ -16,17 +16,18 @@
 // # Asking
 //
 // Searching and reading are declared tool.Ask: each sends the person's app
-// password to their Nextcloud. Writing a file and binning one are declared
-// tool.AlwaysAsk: each changes the person's files with something the model
-// chose, and one approval says nothing about the next file, so no
-// automation's setting lets an unattended run do either. In a chat the
-// person's own "ask first" marks decide those tools instead (assembly,
-// policy): each runs unless the person marked it.
+// password to their Nextcloud, and in a chat the person's own "ask first"
+// marks decide them (assembly, policy).
 //
-// The tools that change contacts, events and notes ask every time, in a
-// chat as well (pim.go, changing): their card shows what will change,
-// field by field, worked out from what Nextcloud holds at that moment
-// (Preview), and no mark and no "always allow" lets one run unasked.
+// Every tool that changes something asks every time, in a chat as well,
+// whatever is marked (AlwaysAskNames): writing a file and binning one
+// (tools.go), and changing contacts, events and notes (pim.go, changing),
+// whose card shows what will change, field by field, worked out from what
+// Nextcloud holds at that moment (Preview). One approval says nothing
+// about the next change, so no mark and no "always allow" lets one run
+// unasked, no automation's setting lets an unattended run make one, and
+// each refuses a call nobody approved, so the rule does not rest on the
+// agent loop alone.
 //
 // A write never replaces anything: a new file is refused by Nextcloud
 // itself when its name is taken (If-None-Match: *), and only a file, never

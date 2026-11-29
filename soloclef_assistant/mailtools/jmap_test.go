@@ -113,23 +113,52 @@ func (j *jmapStub) Sender(_ context.Context, _, accountID string) (jmapmail.Iden
 	return jmapmail.Identity{ID: "I1", Name: "Ada", Email: "ada@example.test"}, nil
 }
 
-// draftStub is the send guard: it keeps what it was asked to store. It has
-// no way to send, as the guard the tools are given has none either.
+// draftStub is the send guard: it keeps the drafts it was asked to store,
+// waiting, and supersedes one only from its current version, as the guard
+// does. It has no way to send, as the guard the tools are given has none
+// either. A test edits a stored draft as the user would on its card.
 type draftStub struct {
 	made     []maildrafts.Message
 	replaced []string
+	stored   map[string]maildrafts.Message
 }
 
-func (d *draftStub) Create(_ context.Context, ownerID, provider string, message maildrafts.Message, replaces string) (maildrafts.Created, error) {
+func (d *draftStub) keep(message maildrafts.Message, replaces string) maildrafts.Created {
+	if d.stored == nil {
+		d.stored = map[string]maildrafts.Message{}
+	}
+	id := fmt.Sprintf("0f1e2d3c-4b5a-4968-8776-6554433221%02d", 10+len(d.made))
+	d.made = append(d.made, message)
+	d.replaced = append(d.replaced, replaces)
+	d.stored[id] = message
+	return maildrafts.Created{ID: id, ExpiresAt: time.Now().Add(time.Hour)}
+}
+
+func (d *draftStub) Create(_ context.Context, ownerID, provider string, message maildrafts.Message) (maildrafts.Created, error) {
 	if provider != maildrafts.ProviderJMAP {
 		return maildrafts.Created{}, maildrafts.ErrNoDraft
 	}
-	if replaces == "not-waiting" {
+	return d.keep(message, ""), nil
+}
+
+func (d *draftStub) Revise(_ context.Context, _, _ string, message maildrafts.Message, revision maildrafts.Revision) (maildrafts.Created, error) {
+	current, waiting := d.stored[revision.DraftID]
+	if !waiting {
 		return maildrafts.Created{}, maildrafts.ErrNoDraft
 	}
-	d.made = append(d.made, message)
-	d.replaced = append(d.replaced, replaces)
-	return maildrafts.Created{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", ExpiresAt: time.Now().Add(time.Hour)}, nil
+	if current.ContentHash() != revision.Version {
+		return maildrafts.Created{}, maildrafts.ErrRevisionStale
+	}
+	delete(d.stored, revision.DraftID)
+	return d.keep(message, revision.DraftID), nil
+}
+
+func (d *draftStub) Current(_ context.Context, _, draftID string) (maildrafts.Draft, error) {
+	message, waiting := d.stored[draftID]
+	if !waiting {
+		return maildrafts.Draft{}, maildrafts.ErrNoDraft
+	}
+	return maildrafts.Draft{ID: draftID, Message: message}, nil
 }
 
 const jmapBoxID = "5a5a5a5a-0000-4000-8000-00000000000a"

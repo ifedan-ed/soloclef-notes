@@ -65,10 +65,11 @@ and the notes of the Notes app (if it is installed on your Nextcloud):
   title, category or text, or add text at its end.
 
 Reading runs without asking, unless you marked the tool Ask first under Settings,
-Agent permissions. Every change to a contact, an event or a note always
-waits for you on a card that shows what will change, each field as it is
-now and as it will be, read from your Nextcloud at that moment. Approve or
-Reject it there. A change is made only to the version you saw: if the item
+Agent permissions. Every change always waits for you to approve it,
+whatever is marked there: creating a file, moving one to the bin, and any
+change to a contact, an event or a note. A change to a contact, an event or
+a note is shown on a card with each field as it is now and as it will be,
+read from your Nextcloud at that moment. Approve or Reject it there. A change is made only to the version you saw: if the item
 was changed in Nextcloud meanwhile, nothing is changed and the chat says so.
 Nothing is deleted except an event you approved deleting; there is no tool
 that deletes a contact or a note.
@@ -82,24 +83,28 @@ to read. See
 ## Exa, Tavily and Browserbase
 
 Exa and Tavily are web search services, and Browserbase is a cloud browser
-for pages drawn by JavaScript. The server decides, for each, whose key it is
-used with. Where the card says Provided by this server, it is the server's
-key: there is nothing to connect, and the key is not shown.
+for pages drawn by JavaScript. Each card says which key your account uses:
+This server's key, Your key with its last characters, or Not set up.
 
-Otherwise you use your own key:
+The server may provide a key; it is never shown. You can also add your own:
 
-1. Open the card. Get a key from Exa, Tavily or Browserbase, links to the
+1. Choose Manage. Get a key from Exa, Tavily or Browserbase links to the
    provider's key page. Browserbase also asks for your project id.
-2. Paste the key and choose Connect. The key is checked with the provider
-   before it is saved.
+2. Paste the key and choose Save. The key is checked with the provider
+   before it is saved, and stored encrypted.
 
-The card then shows only the key's last characters. Replace key swaps it, and
-Disconnect deletes it.
+Adding a key selects My own key. Where the server has a key, Manage lets you
+switch between This server's key and My own key at any time. Replace key
+swaps your key, and Remove deletes it.
 
-Once connected, the research box in a notebook can search with Exa or Tavily,
-and so can the chat (switch it in its Tools menu) and your automations; the
-chat can open pages in Browserbase. Your own key's cost is on your account
-with that service.
+Your calls use the key you chose and nothing else: if your own key is
+refused, the search or page fails and says so, and is not tried on the
+server's key.
+
+The research box in a notebook can search with Exa or Tavily, and so can the
+chat (switch it in its Tools menu) and your automations; the chat can open
+pages in Browserbase. Your own key's cost is on your account with that
+service.
 
 ## MCP servers
 

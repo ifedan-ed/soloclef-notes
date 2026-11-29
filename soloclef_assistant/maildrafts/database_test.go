@@ -167,7 +167,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 	guard, pool, sender, clock, notes := f.guard, f.pool, f.sender, f.clock, f.notes
 	ctx := context.Background()
 
-	created, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+	created, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 			t.Errorf("Ben was shown Ada's draft: %v", err)
 		}
 		// Ben's own draft with Ada's go-ahead: not his go-ahead.
-		his, err := guard.Create(ctx, ownerB, ProviderJMAP, draftFor(accountB), "")
+		his, err := guard.Create(ctx, ownerB, ProviderJMAP, draftFor(accountB))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +243,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 	})
 
 	t.Run("a revision supersedes the draft and its go-ahead", func(t *testing.T) {
-		first, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+		first, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,7 +253,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 		}
 		revised := draftFor(accountA)
 		revised.Body = "Make it one o'clock."
-		second, err := guard.Create(ctx, ownerA, ProviderJMAP, revised, first.ID)
+		second, err := guard.Revise(ctx, ownerA, ProviderJMAP, revised, Revision{DraftID: first.ID, Version: shown.Draft.ContentHash})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +265,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 			t.Errorf("the replaced draft's view = %+v, %v", view.Draft, err)
 		}
 		// Revising a draft that is not waiting is refused, and stores nothing.
-		if _, err := guard.Create(ctx, ownerA, ProviderJMAP, revised, first.ID); !errors.Is(err, ErrNoDraft) {
+		if _, err := guard.Revise(ctx, ownerA, ProviderJMAP, revised, Revision{DraftID: first.ID, Version: shown.Draft.ContentHash}); !errors.Is(err, ErrNoDraft) {
 			t.Errorf("a second revision of a superseded draft: %v", err)
 		}
 	})
@@ -330,7 +330,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 	})
 
 	t.Run("a refused send is logged and can be confirmed again", func(t *testing.T) {
-		again, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+		again, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -366,7 +366,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		next, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+		next, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -390,7 +390,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 
 	t.Run("a send that becomes unusual after the card was drawn is shown again", func(t *testing.T) {
 		clock.advance(2 * time.Hour)
-		calm, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+		calm, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -423,7 +423,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 		message.Cc = manyRecipients().Cc
 		message.Attachments = []Attachment{testAttachment("scan.pdf", UnusualAttachmentBytes+1)}
 		f.history.never = map[string]bool{"persona@example.test": true, "personb@example.test": true}
-		created, err := guard.Create(ctx, ownerA, ProviderJMAP, message, "")
+		created, err := guard.Create(ctx, ownerA, ProviderJMAP, message)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -458,7 +458,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 		// A mailbox that cannot be asked asks about every recipient instead.
 		f.history.failing = true
 		defer func() { f.history.failing = false }()
-		unknown, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+		unknown, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -472,7 +472,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 		clock.advance(2 * time.Hour)
 		message := draftFor(accountA)
 		message.Attachments = []Attachment{testAttachment("slides.pptx", 2048)}
-		created, err := guard.Create(ctx, ownerA, ProviderJMAP, message, "")
+		created, err := guard.Create(ctx, ownerA, ProviderJMAP, message)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -499,7 +499,7 @@ func TestTheSendGuardOverARealDatabase(t *testing.T) {
 	})
 
 	t.Run("discarding, and a disconnected mailbox takes its drafts", func(t *testing.T) {
-		dropped, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), "")
+		dropped, err := guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA))
 		if err != nil {
 			t.Fatal(err)
 		}

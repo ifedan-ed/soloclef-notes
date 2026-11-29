@@ -151,7 +151,7 @@ func (t *Tools) changing(name, description string, parameters json.RawMessage, u
 	return tool.Tool{
 		Name: name, Description: description, Parameters: parameters,
 		Approval: tool.AlwaysAsk,
-		MustAsk:  func(json.RawMessage) bool { return true },
+		MustAsk:  alwaysMustAsk,
 		Run: func(ctx context.Context, call tool.Call) (string, error) {
 			if !call.Approved {
 				return "", errNotApproved
@@ -201,10 +201,23 @@ func (t *Tools) planners() map[string]planner {
 	}
 }
 
-// ChangingNames is the tools that change something and always ask: no "ask
-// first" mark applies to them, so the settings page does not list them.
+// alwaysMustAsk is MustAsk for a tool every call of which a person must
+// approve, under every policy.
+func alwaysMustAsk(json.RawMessage) bool { return true }
+
+// ChangingNames is the tools that change a contact, an event or a note:
+// each draws its card from a Preview and keeps its arguments out of the
+// saved message (soloclef_api/internal/chat, cards.go).
 func ChangingNames() []string {
 	return []string{CreateEventTool, UpdateEventTool, DeleteEventTool, CreateContactTool, UpdateContactTool, CreateNoteTool, UpdateNoteTool}
+}
+
+// AlwaysAskNames is every tool here that changes something in the
+// person's Nextcloud, and so asks every time: the contact, event and note
+// changes and the two file changes. No "ask first" mark applies to them,
+// so the settings page lists none of them.
+func AlwaysAskNames() []string {
+	return append(ChangingNames(), CreateTool, TrashTool)
 }
 
 // readArgs decodes a call's arguments, refusing a field the tool does not

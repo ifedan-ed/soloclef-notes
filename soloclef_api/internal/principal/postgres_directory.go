@@ -91,8 +91,8 @@ const sessionIsLiveSQL = `
 
 // PersonalAccessTokenOwner finds a key by its hash: the key must not have
 // expired and the account must be active. The account's API-access switch
-// comes back on the same row, which is already joined, so the gate's check of
-// it costs nothing.
+// and the key's scope come back on the same row, which is already joined, so
+// the gate's checks of them cost nothing.
 func (d PostgresDirectory) PersonalAccessTokenOwner(
 	ctx context.Context, tokenHash string, now time.Time,
 ) (PersonalAccessTokenOwner, bool, error) {
@@ -101,7 +101,8 @@ func (d PostgresDirectory) PersonalAccessTokenOwner(
 		lastUsedAt *time.Time
 	)
 	err := d.Pool.QueryRow(ctx, `
-		SELECT token.id, token.user_id::text, token.last_used_at, account.api_access_enabled
+		SELECT token.id, token.user_id::text, token.last_used_at, account.api_access_enabled,
+		       token.access, token.tools
 		FROM personal_access_tokens AS token
 		JOIN "user" AS account ON account.id = token.user_id
 		WHERE token.token_hash = $1
@@ -109,7 +110,7 @@ func (d PostgresDirectory) PersonalAccessTokenOwner(
 		  AND account.is_active = true
 		ORDER BY token.id
 		LIMIT 1`, tokenHash, now,
-	).Scan(&owner.TokenID, &owner.UserID, &lastUsedAt, &owner.APIAccessEnabled)
+	).Scan(&owner.TokenID, &owner.UserID, &lastUsedAt, &owner.APIAccessEnabled, &owner.Access, &owner.Tools)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PersonalAccessTokenOwner{}, false, nil
 	}

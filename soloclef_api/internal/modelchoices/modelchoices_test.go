@@ -197,10 +197,10 @@ func TestWhatChoosingRefuses(t *testing.T) {
 		"not on the proxy":     {StudioModelPath, `{"model":"retired"}`, "is not offered"},
 		"roles: nothing":       {RolesPath, `{}`, "Name vision"},
 		"roles: a vision name": {RolesPath, `{"vision":"retired"}`, "is not offered"},
-		// The installed builds' image picker can only clear: a name is
-		// refused, and the vision beside it is not stored either.
-		"roles: an image model": {RolesPath, `{"image":"smart"}`, "there is no image model to choose"},
-		"roles: half good":      {RolesPath, `{"vision":"smart","image":"painter"}`, "there is no image model to choose"},
+		// There is no image model: naming one is refused, and the vision
+		// beside it is not stored either.
+		"roles: an image model": {RolesPath, `{"image":null}`, "Only vision can be chosen"},
+		"roles: half good":      {RolesPath, `{"vision":"smart","image":"painter"}`, "Only vision can be chosen"},
 	} {
 		status, body := call(t, handler, http.MethodPut, test.path, test.body)
 		if status != http.StatusUnprocessableEntity || !strings.Contains(body, test.want) {
@@ -302,8 +302,8 @@ func TestOneAccountsChoicesAreNotAnothers(t *testing.T) {
 		t.Errorf("choosing a quick model answered\n got %s\nwant %s", got, want)
 	}
 	put(hers, StudioModelPath, `{"model":"smart"}`)
-	roles := put(hers, RolesPath, `{"vision":"smart","image":null}`)
-	if !strings.Contains(roles, `"vision":{"selected":"smart"`) || !strings.Contains(roles, `"image":{"selected":null,"model":null,"available":false,"default":null,"models":[]}`) {
+	roles := put(hers, RolesPath, `{"vision":"smart"}`)
+	if !strings.Contains(roles, `"vision":{"selected":"smart"`) || strings.Contains(roles, `"image"`) {
 		t.Errorf("her roles after choosing a vision model: %s", roles)
 	}
 
@@ -320,7 +320,7 @@ func TestOneAccountsChoicesAreNotAnothers(t *testing.T) {
 	// Bob choosing and clearing changes only his rows.
 	put(his, QuickModelPath, `{"model":"smart"}`)
 	put(his, QuickModelPath, `{"model":null}`)
-	put(his, RolesPath, `{"image":null,"vision":null}`)
+	put(his, RolesPath, `{"vision":null}`)
 	if got := read(t, get(hers, QuickModelPath)); text(got.Selected) != "fast" {
 		t.Errorf("Alice's quick model after Bob cleared his: %s", text(got.Selected))
 	}
@@ -328,11 +328,6 @@ func TestOneAccountsChoicesAreNotAnothers(t *testing.T) {
 		t.Errorf("Alice's roles after Bob cleared his: %s", got)
 	}
 
-	// Clearing the image model, as an installed build may, leaves the
-	// vision model as it was.
-	if got := put(hers, RolesPath, `{"image":null}`); !strings.Contains(got, `"vision":{"selected":"smart"`) {
-		t.Errorf("clearing the image model: %s", got)
-	}
 	// Clearing goes back to the default, with no row left to say so.
 	if got := read(t, put(hers, StudioModelPath, `{"model":null}`)); got.Selected != nil || text(got.Model) != "site-chat" {
 		t.Errorf("her studio model after clearing: selected %s, model %s", text(got.Selected), text(got.Model))
@@ -378,9 +373,9 @@ func TestAnAccountsOwnModelsJoinThePickersTheyCanServe(t *testing.T) {
 		`"models":[{"id":"site-chat","label":"site-chat","own":false},{"id":"own:7","label":"Her chat","own":true,"connection":"models.example.org"}]}`) {
 		t.Fatalf("the vision picker = %d %s", status, body)
 	}
-	// No image picker: the installed builds' answer is empty.
-	if !strings.Contains(body, `"image":{"selected":null,"model":null,"available":false,"default":null,"models":[]}`) {
-		t.Fatalf("the image answer = %s", body)
+	// No image picker.
+	if strings.Contains(body, `"image"`) {
+		t.Fatalf("the roles answer an image model: %s", body)
 	}
 	// A painter is no chat model, so it is not a studio choice.
 	if status, body := call(t, hers, http.MethodPut, StudioModelPath, `{"model":"own:8"}`); status != http.StatusUnprocessableEntity {

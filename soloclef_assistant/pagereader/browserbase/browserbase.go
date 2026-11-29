@@ -77,20 +77,13 @@ type Account struct {
 }
 
 // Accounts finds the account a person's pages are opened with. found is
-// false when there is none for them (a user-mode deployment where the
-// person connected no Browserbase key): the browser is then not offered.
-// Which kind of account it is (the server's or the person's) is the
-// deployment's key mode, decided where Accounts is made (ServerAccount,
-// or the person's stored one), never here.
+// false when there is none for them (the deployment has no account and
+// the person added none of their own): the browser is then not offered.
+// Which account it is (the server's or the person's) is the person's
+// choice, decided where Accounts is made (websearch.ChosenBrowserbase),
+// never here, and a page is opened on that one account alone.
 type Accounts interface {
 	Account(ctx context.Context, userID string) (account Account, found bool, err error)
-}
-
-// ServerAccount is the deployment's own account, for everyone.
-type ServerAccount struct{ Server Account }
-
-func (s ServerAccount) Account(context.Context, string) (Account, bool, error) {
-	return s.Server, true, nil
 }
 
 // CheckAccount says what is wrong with an account's two values, or nil.
@@ -111,8 +104,7 @@ func CheckAccount(account Account) error {
 type Settings struct {
 	// APIURL is Browserbase's API (APIURL outside tests).
 	APIURL string
-	// Accounts gives each person's account (ServerAccount for a server-mode
-	// deployment).
+	// Accounts gives each person's account (websearch.ChosenBrowserbase).
 	Accounts Accounts
 	// HTTP makes the API calls. It should have no whole-request timeout;
 	// each call is bounded by its turn's context and PageTimeout.
@@ -186,13 +178,6 @@ func New(s Settings) (*Reader, error) {
 	})
 	if err != nil {
 		return nil, err
-	}
-	if server, isServer := s.Accounts.(ServerAccount); isServer {
-		// The server's account is checked once, at start-up, so a missing
-		// key is found then and not at the first page.
-		if err := CheckAccount(server.Server); err != nil {
-			return nil, err
-		}
 	}
 	return &Reader{settings: s, parameters: parameters}, nil
 }

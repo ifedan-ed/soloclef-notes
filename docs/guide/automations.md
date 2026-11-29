@@ -24,8 +24,8 @@ more tasks and put them in order with the arrows. Each task also has:
 
 - Can use:
     - Your documents.
-    - Your documents and the web: it can also search the web with your own
-      Exa or Tavily key, and search PubMed, arXiv and medRxiv / bioRxiv.
+    - Your documents and the web: it can also search the web with Exa or
+      Tavily, and search PubMed, arXiv and medRxiv / bioRxiv.
     - The web only: the web and your connected apps, not your documents.
 - Answer from: Any notebook, or one notebook, so the task reads only that
   notebook's sources. A task kept to one notebook does not search the web.
@@ -78,6 +78,21 @@ Runs on chooses the model, Your chat model unless you pick another.
 
 The summary beside the form sums up what you have set. Edit as JSON shows
 the same automation as JSON, to edit by hand.
+
+### From the chat
+
+In a notebook's chat, describe the automation you want, or choose Create via
+chat on the Automations page. The assistant asks about anything missing and
+drafts it on a card in the chat. Change any field on the card, then press
+Create automation, or Discard. Nothing becomes an automation until you press
+Create.
+
+Your changes on the card are kept on the draft as you make them. If you then
+ask the assistant to change the draft, it starts from your version: what you
+changed stays, except for what you asked it to change. If the draft changes
+somewhere else while the card is open (in another tab, or because the
+assistant replaced it), your change is not saved over it; the card says so
+and shows the draft as it now is.
 
 ## Starting on an event
 

@@ -500,25 +500,25 @@ INSERT INTO token_usage (prompt_tokens, completion_tokens, total_tokens, cost_mi
 		}
 		for owner, key := range map[string]string{ada: "exa-ada", dee: "exa-dee"} {
 			sealed, _ := seal.Seal(owner, key)
-			if _, err := pool.Exec(ctx, `INSERT INTO web_search_connections (user_id, provider, api_key, key_mask)
-				VALUES ($1, 'exa', $2, '••••') ON CONFLICT (user_id, provider) DO UPDATE SET api_key = EXCLUDED.api_key`, owner, sealed); err != nil {
+			if _, err := pool.Exec(ctx, `INSERT INTO web_search_connections (user_id, provider, api_key, key_mask, uses)
+				VALUES ($1, 'exa', $2, '••••', 'own') ON CONFLICT (user_id, provider) DO UPDATE SET api_key = EXCLUDED.api_key`, owner, sealed); err != nil {
 				t.Fatal(err)
 			}
 		}
-		keys := websearch.StoredKeys{Pool: pool, Seal: seal}
-		if key, found, err := keys.Key(ctx, ada, websearch.Exa); err != nil || !found || key != "exa-ada" {
-			t.Errorf("Ada's Exa key = %q, %v, %v", key, found, err)
+		keys := websearch.ChosenKeys{Pool: pool, Seal: seal}
+		if key, found, err := keys.Key(ctx, ada, websearch.Exa); err != nil || !found || key != (websearch.Key{Value: "exa-ada", Own: true}) {
+			t.Errorf("Ada's Exa key = %+v, %v, %v", key, found, err)
 		}
 		if _, found, _ := keys.Key(ctx, ada, websearch.Tavily); found {
 			t.Error("a Tavily key was found where none is connected")
 		}
-		if key, _, _ := keys.Key(ctx, dee, websearch.Exa); key != "exa-dee" {
-			t.Errorf("Dee's Exa key = %q", key)
+		if key, _, _ := keys.Key(ctx, dee, websearch.Exa); key.Value != "exa-dee" {
+			t.Errorf("Dee's Exa key = %+v", key)
 		}
 		// An Exa MCP server is not a web search connection: Ben's is
 		// never read as a key.
-		if key, found, err := keys.Key(ctx, ben, websearch.Exa); found || key != "" || err != nil {
-			t.Errorf("Ben's MCP server was read as a key: %q, %v, %v", key, found, err)
+		if key, found, err := keys.Key(ctx, ben, websearch.Exa); found || key != (websearch.Key{}) || err != nil {
+			t.Errorf("Ben's MCP server was read as a key: %+v, %v, %v", key, found, err)
 		}
 	})
 

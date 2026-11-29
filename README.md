@@ -6,6 +6,24 @@ turn your sources into reports, slide decks, podcasts, videos, flashcards and
 quizzes. It runs on your own server, with your own models, and comes with a web
 app, an iPhone app and an MCP server for AI agents.
 
+## Get started
+
+Ready-made images for amd64 and arm64 are published on GitHub. You need
+Docker with Compose 2.24+ and a model provider key
+([OpenRouter](https://openrouter.ai/keys) by default).
+
+```bash
+git clone https://github.com/ifedan-ed/soloclef-notes soloclef
+cd soloclef/docker/quickstart
+cp .env.example .env        # set your address and MODEL_PROVIDER_API_KEY
+./init-secrets.sh
+docker compose up -d
+printf '%s\n' "your password" | docker compose exec -T api soloclef-api set-password you@example.com
+```
+
+The [quick start](docs/quick-start.md) explains each step, https, updates
+and other model providers. [Deploy](#deploy) below builds from source.
+
 ## Features
 
 **Notebooks and sources**
@@ -41,15 +59,17 @@ app, an iPhone app and an MCP server for AI agents.
   field by field, and made only when you approve it. Repeating events are
   read occurrence by occurrence, and a change to one asks whether it is for
   that occurrence or the whole series.
-- Pages drawn by JavaScript can be read in a cloud browser (Browserbase), when
-  the server has it switched on.
-- Web search (Exa, Tavily) and Browserbase page reading run on the server's
-  keys or on each person's own; the deployment chooses which, per service.
+- Pages drawn by JavaScript can be read in a cloud browser (Browserbase).
+- Web search (Exa, Tavily) and Browserbase are built in. The server may
+  provide a key for each, and anyone can add their own, stored encrypted,
+  and choose which one their account uses.
 - The chat draws charts and diagrams in its answers when they help: bar, line
   and clinical charts, flowcharts, timelines, comparison tables and concept
   maps, in light and dark.
 - Copy an answer with its formatting, or download it as a PDF or as Markdown,
-  with a list of sources at the end.
+  with a list of sources at the end. The PDF keeps the answer's charts,
+  diagrams and tables, and its maths and chemical equations as the chat
+  shows them.
 - What the chat makes in a notebook is listed in that notebook's Studio.
 - Every tool runs without asking unless you mark it "Ask first" in Settings,
   except adding a web page to a notebook, which always asks.
@@ -86,16 +106,19 @@ app, an iPhone app and an MCP server for AI agents.
   and save or email the result.
 - Describe an automation in a notebook's chat. The assistant asks about
   anything missing, says what an automation can't do, and drafts it on a card
-  you can edit. Nothing is saved until you press Create.
+  you can edit. Your edits are kept on the draft, and a change you then ask
+  the assistant for starts from them. Nothing becomes an automation until you
+  press Create.
 
 **Mail**
 - Connect a JMAP or IMAP mailbox, or Microsoft 365 by its own sign-in. The
   assistant can search and read mail and attachments, and write drafts from
   JMAP mailboxes.
 - Nothing is sent until you press Send on the draft, which shows exactly what
-  will go out. Unusual messages (many recipients, new recipients, large
-  attachments, many sends in an hour) need an extra confirmation. Drafts from
-  automations wait on a Drafts page.
+  will go out. You can edit a draft's recipients, subject and text, or remove
+  its files, before sending. Unusual messages (many recipients, new
+  recipients, large attachments, many sends in an hour) need an extra
+  confirmation. Drafts from automations wait on a Drafts page.
 
 **Sharing and notifications**
 - Share a finished Studio output (mind map, report, deck, flashcards, quiz,
@@ -111,6 +134,9 @@ app, an iPhone app and an MCP server for AI agents.
 **Accounts**
 - Email and password, optional single sign-on through any OpenID Connect
   provider, and password reset by email. Sign-ups can be switched off.
+- Wrong passwords are counted per account with growing waits (a day at
+  most, never a permanent lock). Devices you have signed in on before are
+  counted on their own, so a stranger guessing cannot lock you out of them.
 - Signing out, a password change or "sign out everywhere" ends sessions
   immediately. The phone stays signed in while you use it and signs out after
   180 days unused.
@@ -129,6 +155,10 @@ app, an iPhone app and an MCP server for AI agents.
   and other agents search and read your notebooks and notes, with an API key.
   The key is checked when the agent connects, so a wrong or revoked key is
   refused at once.
+- API keys with scopes: all access, or read only or read and write with the
+  tool groups you choose (notes search, documents, PubMed, arXiv,
+  medRxiv/bioRxiv, document changes), and an optional expiry. An agent is
+  listed only the tools its key may use, and the API refuses the rest.
 - Add your own MCP servers (Streamable HTTP or SSE, with API key, bearer token
   or OAuth sign-in). Their secrets are encrypted at rest.
 
@@ -139,7 +169,7 @@ app, an iPhone app and an MCP server for AI agents.
 ## Deploy
 
 Soloclef runs with Docker Compose. You need Docker Engine 24+ with Compose v2,
-about 25 GB of disk, and a [LiteLLM](https://github.com/BerriAI/litellm) proxy
+about 10 GB of disk, and a [LiteLLM](https://github.com/BerriAI/litellm) proxy
 with a chat model, an embedding model (BGE-M3) and, for audio, a speech model.
 
 ```bash

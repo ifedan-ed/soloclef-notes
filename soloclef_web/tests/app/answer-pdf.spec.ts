@@ -7,10 +7,10 @@ import { expect, openNotebook, test } from "./fixtures";
  * (GET /api/v1/threads/{thread}/messages/{message}/pdf), and Download as
  * Markdown is in the answer's … menu.
  *
- * The isolated stack runs no sandbox (docker/docker-compose.e2e-web-go.yml),
- * so the PDF is refused there with the server's own sentence, which is what
- * a server without sandboxes says to a person. The typesetting itself is
- * tested by soloclef_assistant/answerpdf against the sandbox image.
+ * The API typesets the PDF itself (soloclef_assistant/answerpdf, with the
+ * Typst in its image), so the isolated stack makes a real one: it is saved
+ * under the question's name and is a PDF. How it looks is tested by
+ * answerpdf.
  */
 test("an answer's Download as PDF and Download as Markdown", async ({ page, notebook, isPhone }) => {
 	await openNotebook(page, notebook.id, "Chat");
@@ -23,9 +23,10 @@ test("an answer's Download as PDF and Download as Markdown", async ({ page, note
 	// Enabled once the answer is saved: the PDF is made from its row.
 	await expect(pdf).toBeEnabled({ timeout: 15_000 });
 	const asked = page.waitForRequest((request) => /\/api\/v1\/threads\/\d+\/messages\/\d+\/pdf\?time_zone=/.test(request.url()));
-	await pdf.click();
+	const [saved] = await Promise.all([page.waitForEvent("download"), pdf.click()]);
 	await asked;
-	await expect(page.getByText("PDF export is not available on this server.")).toBeVisible();
+	expect(saved.suggestedFilename()).toBe("E2E_ANSWER what do my sources say.pdf");
+	expect(fs.readFileSync(await saved.path()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
 	await answer.hover();
 	await answer.getByRole("button", { name: "More" }).click();

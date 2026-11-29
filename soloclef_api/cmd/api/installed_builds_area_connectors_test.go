@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/testpostgres"
@@ -16,6 +17,9 @@ func init() {
 	registerArea(automationsArea)
 	registerArea(connectorsArea)
 }
+
+// automationDraft is the automations area's draft, a uuid in its range.
+const automationDraft = "55000000-0000-4000-8000-000000005801"
 
 // Automations, as the builds' Automations screens use them
 // (features/automations/api.ts): the list, one automation, its runs and one
@@ -33,11 +37,37 @@ INSERT INTO automation_triggers (id, automation_id, type, params) VALUES
 INSERT INTO automation_runs (id, automation_id, trigger_id, status, definition_snapshot, started_at, created_at) VALUES
  (5701, 5501, 5601, 'running', '{"name":"Morning digest","plan":[{"step_id":"step_1","action":"agent_task","params":{"query":"Summarise what arrived."}}]}', '2026-11-12T09:00:01Z', '2026-11-12T09:00:00Z'),
  (5702, 5501, 5601, 'succeeded', '{"name":"Morning digest","plan":[{"step_id":"step_1","action":"agent_task","params":{"query":"Summarise what arrived."}}]}', '2026-11-11T09:00:01Z', '2026-11-11T09:00:00Z');
-UPDATE automation_runs SET finished_at = '2026-11-11T09:01:00Z', output = '{"text":"Two new sources."}' WHERE id = 5702;`,
+UPDATE automation_runs SET finished_at = '2026-11-11T09:01:00Z', output = '{"text":"Two new sources."}' WHERE id = 5702;
+-- An automation the assistant drafted in a chat, waiting on its card.
+INSERT INTO automation_drafts (id, user_id, request) VALUES
+ ('` + automationDraft + `', '` + testpostgres.Alice + `', '{"name":"Evening digest","definition":{"name":"Evening digest","plan":[]},"triggers":[{"type":"schedule","params":{"cron":"0 19 * * *","timezone":"Africa/Lagos"}}]}');`,
 	Cases: []contractCase{
 		// The pages ask for the server's largest page (AUTOMATIONS_PAGE, RUNS_PAGE).
 		{Operation: "GET /api/v1/automations", Path: "/api/v1/automations?limit=200&offset=0", Status: 200},
 		{Operation: "GET /api/v1/automations/model-eligibility", Path: "/api/v1/automations/model-eligibility", Status: 200},
+		// A draft's card in the chat (features/automations/chat): read, the
+		// person's edits kept on it over the version read (DraftForm,
+		// useAutomationDraft keep), then discarded.
+		{Operation: "GET /api/v1/automation-drafts/{draft_id}", Path: "/api/v1/automation-drafts/" + automationDraft, Status: 200,
+			Capture: map[string]string{"draft_read": "version"}},
+		{Operation: "PUT /api/v1/automation-drafts/{draft_id}", Path: "/api/v1/automation-drafts/" + automationDraft, Status: 200,
+			Capture: map[string]string{"draft_kept": "version"},
+			Body:    `{"version":"{{draft_read}}","request":` + draftEdit("Evening digest, mine") + `}`},
+		// The refusals the card handles: a save over the version read after
+		// it moved on (another device kept an edit first): the card reads the
+		// draft again, starts its form from it and says so.
+		{Operation: "PUT /api/v1/automation-drafts/{draft_id}", Path: "/api/v1/automation-drafts/" + automationDraft, Status: 409,
+			Why:  "draft_edit_conflict: the draft moved on since the form started; the app reads it again, starts the form from it and shows the server's sentence",
+			Body: `{"version":"{{draft_read}}","request":` + draftEdit("Written over") + `}`},
+		// What Create would refuse is not kept: the form keeps the edit and shows the server's sentence.
+		{Operation: "PUT /api/v1/automation-drafts/{draft_id}", Path: "/api/v1/automation-drafts/" + automationDraft, Status: 422,
+			Why:  "draft_invalid: the create check refuses an empty name; the app shows the server's sentence and keeps the edit",
+			Body: `{"version":"{{draft_kept}}","request":` + draftEdit("") + `}`},
+		{Operation: "POST /api/v1/automation-drafts/{draft_id}/discard", Path: "/api/v1/automation-drafts/" + automationDraft + "/discard", Status: 200},
+		// A draft no longer waiting (discarded just now): the card reads it again and shows it discarded.
+		{Operation: "PUT /api/v1/automation-drafts/{draft_id}", Path: "/api/v1/automation-drafts/" + automationDraft, Status: 410,
+			Why:  "draft_not_pending: the draft was discarded; the app reads it again and the card shows it settled",
+			Body: `{"version":"{{draft_kept}}","request":` + draftEdit("Too late") + `}`},
 		{Operation: "GET /api/v1/automations/{automation_id}", Path: "/api/v1/automations/5501", Status: 200},
 		{Operation: "GET /api/v1/automations/{automation_id}/runs", Path: "/api/v1/automations/5501/runs?limit=200&offset=0", Status: 200},
 		{Operation: "GET /api/v1/automations/{automation_id}/runs/{run_id}", Path: "/api/v1/automations/5501/runs/5702", Status: 200},
@@ -165,10 +195,23 @@ var connectorsArea = contractArea{
 
 		// Google Drive (DriveConnectorScreen.tsx, DrivePage.tsx).
 		{Operation: "GET /api/v1/google-drive/connection", Path: "/api/v1/google-drive/connection", Status: 200},
-		{Operation: "POST /api/v1/google-drive/connect", Path: "/api/v1/google-drive/connect", Status: 503, Unavailable: "Google (no OAuth client in this deployment)",
-			Why:  "a deployment without Google answers 503 google_drive_not_configured, which the build shows as its sentence",
-			Body: `{"return_path":"/settings/connectors/google-drive"}`},
 		{Operation: "DELETE /api/v1/connectors/{connector_id}/google-drive/connection", Path: "/api/v1/connectors/6001/google-drive/connection", Status: 200},
+
+		// Exa, Tavily and Browserbase (Settings, Connectors): the list, an
+		// own key added (checked with the provider first, which this test
+		// cannot reach), the seeded Exa key chosen, then removed.
+		{Operation: "GET /api/v1/connectors/web-search", Path: "/api/v1/connectors/web-search", Status: 200},
+		{Operation: "PUT /api/v1/connectors/web-search/{provider}", Path: "/api/v1/connectors/web-search/tavily", Status: 502,
+			Unavailable: "Tavily (no outside network in this test)",
+			Why:         "a key is checked with the provider before it is saved; unreachable, the form shows the could-not-reach sentence and nothing is stored",
+			Body:        `{"api_key":"tvly-not-a-real-key-0123456789"}`},
+		{Operation: "PUT /api/v1/connectors/web-search/{provider}/uses", Path: "/api/v1/connectors/web-search/exa/uses", Status: 200, Body: `{"uses":"own"}`},
+		{Operation: "DELETE /api/v1/connectors/web-search/{provider}", Path: "/api/v1/connectors/web-search/exa", Status: 204},
+
+		// Agent permissions: every tool, then one marked "ask first".
+		{Operation: "GET /api/v1/agent/permissions/tools", Path: "/api/v1/agent/permissions/tools", Status: 200},
+		{Operation: "PUT /api/v1/agent/permissions/ask-first", Path: "/api/v1/agent/permissions/ask-first", Status: 204,
+			Body: `{"tool":"read_email","connector_id":null,"ask_first":true}`},
 	},
 }
 
@@ -217,6 +260,15 @@ func connectorsSeed() string {
 	nextcloud := encode(map[string]any{"server_url": "http://127.0.0.1:9", "username": "ada", "login_name": "ada", "display_name": "Ada",
 		"auth_method": "login_flow", "app_password": seal("not-a-real-app-password"), "_token_encrypted": true})
 	mcp := encode(map[string]any{"server_config": server})
+	webKeys, err := sealedsecret.New(contractSealKey, sealedsecret.WebSearchKey)
+	if err != nil {
+		panic(err)
+	}
+	// Bound to the owner's id in lower case, as the server seals it.
+	exaKey, err := webKeys.Seal(strings.ToLower(testpostgres.Alice), "exa-not-a-real-key-0123456789")
+	if err != nil {
+		panic(err)
+	}
 	mail := encode(map[string]any{"accounts": []any{map[string]any{"id": "acct-6004", "label": "Work", "host": "imap.example.test", "port": 993,
 		"use_tls": true, "username": "ada@example.test", "app_password": seal("not-a-real-password"), "_encrypted": true, "created_at": "2026-11-01T08:00:00Z"}}})
 	return fmt.Sprintf(`
@@ -227,6 +279,18 @@ INSERT INTO search_source_connectors (id, user_id, name, connector_type, is_inde
  (6004, '%[1]s', 'Mail', 'EMAIL_IMAP_CONNECTOR', false, '%[4]s');
 INSERT INTO documents (id, user_id, title, document_type, content, content_hash, connector_id, document_metadata, created_at) VALUES
  (6101, '%[1]s', 'Lecture 4.pdf', 'FILE', 'Tides.', 'contract-6101', 6002,
-  '{"nextcloud":{"server_url":"http://127.0.0.1:9","username":"ada","path":"/Lectures/Lecture 4.pdf","etag":"e1"}}', '2026-11-01T08:00:00Z');`,
-		testpostgres.Alice, nextcloud, mcp, mail)
+  '{"nextcloud":{"server_url":"http://127.0.0.1:9","username":"ada","path":"/Lectures/Lecture 4.pdf","etag":"e1"}}', '2026-11-01T08:00:00Z');
+INSERT INTO web_search_connections (user_id, provider, api_key, key_mask, uses) VALUES
+ ('%[1]s', 'exa', '%[5]s', '••••6789', 'server');`,
+		testpostgres.Alice, nextcloud, mcp, mail, exaKey)
+}
+
+// draftEdit is a create request as the draft card keeps it
+// (lib/draftFields.ts requestWithFields over the drafted request): one
+// agent task and one schedule, named name.
+func draftEdit(name string) string {
+	return `{"name":"` + name + `","description":null,"definition":{"schema_version":"1.0","name":"` + name + `",` +
+		`"plan":[{"step_id":"task","action":"agent_task","params":{"query":"Summarise what arrived today.","auto_approve_all":true}}],` +
+		`"execution":{"email_result":false}},` +
+		`"triggers":[{"type":"schedule","params":{"cron":"0 19 * * *","timezone":"Africa/Lagos"},"static_inputs":{},"enabled":true}]}`
 }

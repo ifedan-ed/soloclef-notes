@@ -27,8 +27,16 @@ const (
 	herSession   = "aaaaaaaa-0000-4000-8000-000000000001"
 	hisSession   = "bbbbbbbb-0000-4000-8000-000000000002"
 	endedSession = "aaaaaaaa-0000-4000-8000-000000000003"
-	herToken     = "ExponentPushToken[her-phone]"
 )
+
+// herToken is her Android phone's FCM registration token.
+var herToken = fcmToken("her-phone")
+
+// fcmToken is an FCM registration token in the shape Google hands one over:
+// an instance id, a colon, and about 150 letters, digits, '-' and '_'.
+func fcmToken(name string) string {
+	return name + ":APA91b" + strings.Repeat("Xy_-9", 30)
+}
 
 type harness struct {
 	t     *testing.T
@@ -81,8 +89,9 @@ func (h *harness) as(userID string, method principal.Method, verb, target, body 
 	return recorder
 }
 
+// registration is an Android phone's registration of its FCM token.
 func registration(token, session string) string {
-	body, _ := json.Marshal(map[string]any{"token": token, "platform": "ios", "label": "  Alice's   iPhone ", "language": " en ", "session_id": session})
+	body, _ := json.Marshal(map[string]any{"token": token, "kind": "fcm", "platform": "android", "label": "  Alice's   Pixel ", "language": " en ", "session_id": session})
 	return string(body)
 }
 
@@ -93,7 +102,7 @@ func TestAPhoneIsRegisteredAndForgottenByItsOwnAccountAlone(t *testing.T) {
 	alice, bob := testpostgres.Alice, testpostgres.Bob
 
 	got := h.as(alice, principal.MethodSession, http.MethodPost, DevicesPath, registration(herToken, herSession))
-	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"label":"Alice's iPhone"`) || !strings.Contains(got.Body.String(), `"language":"en"`) {
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"label":"Alice's Pixel"`) || !strings.Contains(got.Body.String(), `"language":"en"`) {
 		t.Fatalf("her registration answered %d %s", got.Code, got.Body)
 	}
 	if n := h.count(`SELECT count(*) FROM push_devices WHERE user_id = $1 AND token = $2 AND session_family_id = $3`, alice, herToken, herSession); n != 1 {
@@ -110,11 +119,12 @@ func TestAPhoneIsRegisteredAndForgottenByItsOwnAccountAlone(t *testing.T) {
 		status            int
 		says              string
 	}{
-		{"her sign-in that has ended", alice, registration("ExponentPushToken[other]", endedSession), 401, "PUSH_SESSION_ENDED"},
-		{"his sign-in, named by her", alice, registration("ExponentPushToken[other]", hisSession), 401, "PUSH_SESSION_ENDED"},
-		{"a token that is not Expo's", alice, registration("not-a-token", herSession), 422, "Expo push token"},
-		{"no session id", alice, registration("ExponentPushToken[other]", ""), 422, "UUID"},
-		{"another platform", alice, strings.Replace(registration("ExponentPushToken[other]", herSession), `"ios"`, `"web"`, 1), 422, "platform"},
+		{"her sign-in that has ended", alice, registration(fcmToken("other"), endedSession), 401, "PUSH_SESSION_ENDED"},
+		{"his sign-in, named by her", alice, registration(fcmToken("other"), hisSession), 401, "PUSH_SESSION_ENDED"},
+		{"a token that is not FCM's", alice, registration("not a token!", herSession), 422, "FCM registration token"},
+		{"an Expo token", alice, registration("ExponentPushToken[other]", herSession), 422, "FCM registration token"},
+		{"no session id", alice, registration(fcmToken("other"), ""), 422, "UUID"},
+		{"another platform", alice, strings.Replace(registration(fcmToken("other"), herSession), `"android"`, `"web"`, 1), 422, "platform"},
 	} {
 		got := h.as(c.caller, principal.MethodSession, http.MethodPost, DevicesPath, c.body)
 		if got.Code != c.status || !strings.Contains(got.Body.String(), c.says) {
@@ -260,10 +270,12 @@ func appleRegistration(token, environment, session string) string {
 	return string(body)
 }
 
-// An iPhone moving to APNs registers its Apple token under its sign-in, and
-// the Expo token that sign-in held goes in the same statement, so the phone
-// is never pushed twice. Each kind's token is checked for its own shape.
-func TestAnIPhoneRegistersItsAppleTokenInPlaceOfItsExpoOne(t *testing.T) {
+// A sign-in holds one token: a new token registered under it replaces the
+// one it held, in the same statement, so the phone is never pushed twice,
+// and other sign-ins keep theirs. Each kind's token is checked for its own
+// shape and platform, and a build that still sends an Expo token (no kind,
+// or "expo") is refused, since nothing pushes one any more.
+func TestASignInHoldsOneTokenOfAKindThatIsChecked(t *testing.T) {
 	h := newHarness(t)
 	alice, bob := testpostgres.Alice, testpostgres.Bob
 	const tabletSession = "aaaaaaaa-0000-4000-8000-000000000004"
@@ -271,13 +283,12 @@ func TestAnIPhoneRegistersItsAppleTokenInPlaceOfItsExpoOne(t *testing.T) {
  ('` + alice + `', 'h4', '2027-01-01', '` + tabletSession + `', 'app')`)
 	apple := strings.Repeat("A1b2", 16)
 
-	// Before: her phone on Expo (an app build from before APNs names no
-	// kind), her tablet on Expo, his phone on Expo.
+	herTablet, his := fcmToken("her-tablet"), fcmToken("his")
 	h.as(alice, principal.MethodSession, http.MethodPost, DevicesPath, registration(herToken, herSession))
-	h.as(alice, principal.MethodSession, http.MethodPost, DevicesPath, registration("ExponentPushToken[her-tablet]", tabletSession))
-	h.as(bob, principal.MethodSession, http.MethodPost, DevicesPath, registration("ExponentPushToken[his]", hisSession))
-	if kind := h.text(`SELECT kind || ' ' || coalesce(apns_environment, '-') FROM push_devices WHERE token = $1`, herToken); kind != "expo -" {
-		t.Fatalf("a registration with no kind is %q", kind)
+	h.as(alice, principal.MethodSession, http.MethodPost, DevicesPath, registration(herTablet, tabletSession))
+	h.as(bob, principal.MethodSession, http.MethodPost, DevicesPath, registration(his, hisSession))
+	if kind := h.text(`SELECT kind || ' ' || coalesce(apns_environment, '-') || ' ' || platform FROM push_devices WHERE token = $1`, herToken); kind != "fcm - android" {
+		t.Fatalf("an FCM registration is stored as %q", kind)
 	}
 
 	got := h.as(alice, principal.MethodSession, http.MethodPost, DevicesPath, appleRegistration(apple, "production", herSession))
@@ -288,10 +299,10 @@ func TestAnIPhoneRegistersItsAppleTokenInPlaceOfItsExpoOne(t *testing.T) {
 		t.Errorf("her phone's sign-in holds %q", row)
 	}
 	if n := h.count(`SELECT count(*) FROM push_devices WHERE token = $1`, herToken); n != 0 {
-		t.Error("her phone's Expo token is still registered beside its Apple one")
+		t.Error("her sign-in's last token is still registered beside its new one")
 	}
 	// Her tablet's sign-in and his phone are not her phone's.
-	if n := h.count(`SELECT count(*) FROM push_devices WHERE token IN ('ExponentPushToken[her-tablet]', 'ExponentPushToken[his]')`); n != 2 {
+	if n := h.count(`SELECT count(*) FROM push_devices WHERE token IN ($1, $2)`, herTablet, his); n != 2 {
 		t.Error("another sign-in's token was removed")
 	}
 	// A sandbox token (a development build) is taken too, and replaces the
@@ -304,9 +315,11 @@ func TestAnIPhoneRegistersItsAppleTokenInPlaceOfItsExpoOne(t *testing.T) {
 		t.Errorf("her phone's sign-in holds %q", row)
 	}
 
-	expoWithEnvironment, _ := json.Marshal(map[string]any{"token": "ExponentPushToken[x]", "kind": "expo", "environment": "production", "platform": "ios", "session_id": herSession})
-	appleAsExpo, _ := json.Marshal(map[string]any{"token": sandbox, "kind": "expo", "platform": "ios", "session_id": herSession})
-	otherKind, _ := json.Marshal(map[string]any{"token": sandbox, "kind": "fcm", "platform": "android", "session_id": herSession})
+	fcmWithEnvironment, _ := json.Marshal(map[string]any{"token": fcmToken("x"), "kind": "fcm", "environment": "production", "platform": "android", "session_id": herSession})
+	fcmFromAnIPhone, _ := json.Marshal(map[string]any{"token": fcmToken("x"), "kind": "fcm", "platform": "ios", "session_id": herSession})
+	expoNamed, _ := json.Marshal(map[string]any{"token": "ExponentPushToken[x]", "kind": "expo", "platform": "android", "session_id": herSession})
+	noKind, _ := json.Marshal(map[string]any{"token": "ExponentPushToken[x]", "platform": "android", "session_id": herSession})
+	otherKind, _ := json.Marshal(map[string]any{"token": sandbox, "kind": "web", "platform": "android", "session_id": herSession})
 	for _, c := range []struct{ why, body, says string }{
 		{"an APNs token that is not hex", appleRegistration("ExponentPushToken[x]", "production", herSession), "APNs device token"},
 		{"an APNs token too short", appleRegistration("abcd", "production", herSession), "APNs device token"},
@@ -314,8 +327,11 @@ func TestAnIPhoneRegistersItsAppleTokenInPlaceOfItsExpoOne(t *testing.T) {
 		{"an APNs token from Android", strings.Replace(appleRegistration(sandbox, "production", herSession), `"ios"`, `"android"`, 1), "platform"},
 		{"an APNs token with no environment", appleRegistration(sandbox, "", herSession), "environment"},
 		{"an environment Apple has not", appleRegistration(sandbox, "development", herSession), "environment"},
-		{"an Expo token with an environment", string(expoWithEnvironment), "environment"},
-		{"an Apple token named Expo's", string(appleAsExpo), "Expo push token"},
+		{"an FCM token with an environment", string(fcmWithEnvironment), "environment"},
+		{"an FCM token from an iPhone", string(fcmFromAnIPhone), "platform"},
+		{"an FCM token too long", registration(fcmToken(strings.Repeat("a", 1024)), herSession), "FCM registration token"},
+		{"an Expo token named as one", string(expoNamed), "kind"},
+		{"an Expo token from a build that names no kind", string(noKind), "kind"},
 		{"a kind there is not", string(otherKind), "kind"},
 	} {
 		if got := h.as(alice, principal.MethodSession, http.MethodPost, DevicesPath, c.body); got.Code != http.StatusUnprocessableEntity || !strings.Contains(got.Body.String(), c.says) {
@@ -338,7 +354,7 @@ func TestAnIPhoneRegistersItsAppleTokenInPlaceOfItsExpoOne(t *testing.T) {
 // versioned is a registration that says the app's version (nil leaves the
 // field out, as a build from before it does).
 func versioned(token, session string, version any) string {
-	fields := map[string]any{"token": token, "platform": "ios", "session_id": session}
+	fields := map[string]any{"token": token, "kind": "fcm", "platform": "android", "session_id": session}
 	if version != nil {
 		fields["app_version"] = version
 	}
@@ -403,7 +419,7 @@ func TestAPhoneSaysWhichBundleItRuns(t *testing.T) {
 		return h.text(`SELECT coalesce(update_id::text, '-') || ' ' || coalesce(runtime_version, '-') FROM push_devices WHERE session_family_id = $1`, herSession)
 	}
 	register := func(fields map[string]any) *httptest.ResponseRecorder {
-		body := map[string]any{"token": herToken, "platform": "ios", "session_id": herSession, "app_version": "1.1.0"}
+		body := map[string]any{"token": herToken, "kind": "fcm", "platform": "android", "session_id": herSession, "app_version": "1.1.0"}
 		for name, value := range fields {
 			body[name] = value
 		}

@@ -34,6 +34,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/agentactions"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/agentflags"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/agentrules"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apphandoff"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/appreturn"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/artifacts"
@@ -70,6 +71,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/instructionslint"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/jmapconnect"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/knowledgebase"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/knowndevice"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/livechanges"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/mailaccounts"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/mailconfirm"
@@ -102,12 +104,12 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/ratelimit"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestbody"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/requestcontext"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/retiredsettings"
-	"git.danvics.com/danvics/soloclef/soloclef_api/internal/retiredshare"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/rollingdeadline"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/routeanalytics"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/searchconnectors"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signin"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signinoptions"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/signintries"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/sourceguides"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/studiogenerate"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/studiooutputs"
@@ -119,7 +121,6 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/addsources"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/assembly"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/deliverables"
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildraftnotice"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/maildrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/mcptools"
@@ -225,6 +226,12 @@ func run() error {
 // process environment).
 func serve(ctx context.Context, settings config.Config, parserEnv func(string) string, listener net.Listener) error {
 	defer listener.Close()
+	// Before anything is served: the streamed routes' stall timeout is only
+	// true on connections paced this way (internal/rollingdeadline).
+	listener, err := rollingdeadline.Paced(listener)
+	if err != nil {
+		return err
+	}
 	// The API's own errors: with reporting on, every line it logs at ERROR
 	// (a request's panic too, panics.go) is also a report to the collector
 	// (soloclef_errorreports/servererrors). Off, the log is untouched.
@@ -557,18 +564,6 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		Errors: errors,
 		Logger: logger,
 	}.Register(api)
-	// For the installed phone build (iPhone 1.1.0): the notebook-link list
-	// is empty and sharing a notebook or a chat is refused, where a 404 broke
-	// its Public links page and share menu (internal/retiredshare).
-	// installed-builds: retired-notebook-links
-	// installed-builds: retired-notebook-share
-	// installed-builds: retired-chat-share
-	retiredshare.Routes{Errors: errors, Logger: logger}.Register(api)
-	// For it too: Admin, Model connections gets the operator's list, empty,
-	// where a 404 hid the account's own connections
-	// (internal/retiredsettings).
-	// installed-builds: retired-operator-connections
-	retiredsettings.Routes{Errors: errors, Logger: logger}.Register(api)
 	// A Studio output's public link, the only thing that can be shared:
 	// making one (its owner), and the page and files a stranger holding the
 	// token reads (internal/publicshare). The streams are paced like every
@@ -657,9 +652,25 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		seeds.Register(api)
 		testOnlyRoutes = e2eseed.Public()
 	}
+	// Wrong passwords are counted per account in the shared Valkey before
+	// any is hashed, and the owner's own devices carry a signed proof that
+	// keeps them in a bucket of their own (internal/signintries,
+	// internal/knowndevice). The proof's keys are derived from the session
+	// secret, so there is no further secret to deploy.
+	triesStore, err := signintries.NewValkeyStore(settings.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer triesStore.Close()
+	deviceKeys, err := knowndevice.NewKeys(settings.SessionSecret)
+	if err != nil {
+		return err
+	}
 	sessions := signin.Routes{
-		Pool:   pool,
-		Secret: settings.SessionSecret,
+		Pool:    pool,
+		Secret:  settings.SessionSecret,
+		Tries:   signintries.Counter{Store: triesStore},
+		Devices: deviceKeys,
 		Cookies: signin.CookiePolicy{
 			SessionName:  settings.SessionCookieName,
 			RefreshName:  settings.RefreshCookieName,
@@ -1206,9 +1217,9 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	}
 	serverSignIn.Register(api)
 
-	// Exa, Tavily and Browserbase, connected with the account's own key in
-	// user mode, checked with the provider first and stored sealed, and
-	// shown as the server's in server mode (internal/websearchconnect).
+	// Exa, Tavily and Browserbase: the account's own key, checked with the
+	// provider first and stored sealed, and its choice of that key or the
+	// server's (internal/websearchconnect).
 	webSearchKeys, err := sealedsecret.New(settings.SessionSecret, sealedsecret.WebSearchKey)
 	if err != nil {
 		return err
@@ -1216,11 +1227,11 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	webSearch := websearchconnect.Routes{
 		Rows: websearchconnect.Store{Pool: pool},
 		// The very request the tools make, on the providers' transport.
-		Verifier: websearch.Search{Keys: websearch.StoredKeys{Pool: pool, Seal: webSearchKeys},
+		Verifier: websearch.Search{Keys: websearch.ChosenKeys{Server: settings.WebSearchServerKeys, Pool: pool, Seal: webSearchKeys},
 			HTTP: &http.Client{Transport: providers, Timeout: 20 * time.Second}},
-		Browser: browserbase.Verifier{APIURL: browserbase.APIURL, HTTP: &http.Client{Transport: providers, Timeout: 20 * time.Second}},
-		Modes:   webSearchModes(settings),
-		Seal:    webSearchKeys, Errors: errors, Logger: logger,
+		Browser:    browserbase.Verifier{APIURL: browserbase.APIURL, HTTP: &http.Client{Transport: providers, Timeout: 20 * time.Second}},
+		ServerKeys: serverKeysOf(settings),
+		Seal:       webSearchKeys, Errors: errors, Logger: logger,
 	}
 	if err := webSearch.Check(); err != nil {
 		return err
@@ -1480,7 +1491,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 			return nil, err
 		}
 		// A page drawn by script is read again in the browser where
-		// Browserbase is switched on. Compared with nil here, not inside:
+		// the browser is offered. Compared with nil here, not inside:
 		// a nil *Reader in the interface would not be nil there.
 		if browser != nil {
 			reads.RenderWith(browser)
@@ -1521,10 +1532,10 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		// reach with the same stored app password; none means no tools.
 		NextcloudURL: settings.NextcloudBaseURL,
 		// Browserbase, for pages drawn by JavaScript, and Exa and Tavily:
-		// each on the server's key or on each account's own, as the
-		// deployment's key mode says (internal/config).
-		Browser: chatBrowser(settings),
-		Web:     settings.WebSearch,
+		// each on the key each account chose, the server's (optional, in
+		// internal/config) or its own.
+		Browser:       chatBrowser(settings),
+		WebServerKeys: settings.WebSearchServerKeys,
 		// The model that looks at pictures, off when its name is empty;
 		// what an infographic's PNG is drawn with; and the sandbox
 		// documents are built in, which is read from the environment only
@@ -1532,6 +1543,8 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		// the zero value and the chat never looks at it.
 		VisionModel:  settings.ChatVisionModel,
 		FiguresResvg: settings.FiguresResvg, FiguresFontDir: settings.FiguresFontDir,
+		// What an answer's "Download as PDF" is typeset with.
+		AnswerPDFTypst: settings.AnswerPDFTypst, AnswerPDFFontDir: settings.AnswerPDFFontDir,
 		// Whether an automation the chat drafts may email its result: the
 		// same switch the automations routes are given below.
 		SendsMail:      settings.SMTPEnabled,
@@ -1785,7 +1798,9 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	automationRoutes.Register(api)
 	// The chat's automation drafts as their card reads them, and Discard;
 	// Create is the create route above, named with the draft's id.
-	draftCards := automationdrafts.Routes{Pool: pool, Errors: errors, Logger: logger}
+	// Edits made on the card are kept on the draft, checked as Create checks.
+	draftCards := automationdrafts.Routes{Pool: pool, Checker: automations.Checker{Pool: pool, Models: chatService.Parts.Models, SendsMail: settings.SMTPEnabled},
+		Errors: errors, Logger: logger}
 	if err := draftCards.Check(); err != nil {
 		return err
 	}
@@ -1909,6 +1924,7 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// a confirmed draft.
 	withBodies = append(withBodies, jmapconnect.BodyRoutes()...)
 	withBodies = append(withBodies, mailconfirm.BodyRoutes()...)
+	withBodies = append(withBodies, automationdrafts.BodyRoutes()...)
 	// Saving and changing an automation and its triggers.
 	withBodies = append(withBodies, automations.WithBodies()...)
 
@@ -1970,6 +1986,10 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		}.Wrap(routed)
 	}
 	routed = livechanges.Writes{Publisher: liveChanges, Routes: served, Rules: livechanges.Rules}.Wrap(routed)
+	// Inside the gate, outside every route: an API key's request outside
+	// its scope is refused before any route or middleware below acts on it
+	// (internal/apikeyscopes), so no write is recorded or published for it.
+	routed = apikeyscopes.Guard{Errors: errors, Route: apikeyscopes.Routes(served...)}.Wrap(routed)
 	answer := gate.Wrap(routed)
 	// Outside the gate on purpose: a body that is not JSON is refused before
 	// the credential is looked at, the order clients have always seen
@@ -1994,9 +2014,12 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 		Forgeries: forgeries,
 		Limiter:   limiter,
 		// A password is checked at most ten times a minute from one
-		// client, on each of the routes that check or set one (the sign-in
-		// forms, the reset, the signed-in change): the one control that
-		// matters against guessing, beside the general limit above.
+		// client network (an IPv4 address, an IPv6 /64), on each of the
+		// routes that check or set one (the sign-in forms, the reset, the
+		// signed-in change): the flood ceiling per network. The real guard
+		// against guessing is the per-account count behind it
+		// (internal/signintries), which a guesser spread over many networks
+		// cannot dodge.
 		Attempts: ratelimit.Middleware{
 			Counter: limiter.Counter,
 			Limit:   ratelimit.Limit{Amount: 10, Multiples: 1, Granularity: "minute", Window: time.Minute},
@@ -2301,6 +2324,7 @@ func servedRoutes() []string {
 		http.MethodPost + " " + accesstokens.CreatePath,
 		http.MethodGet + " " + accesstokens.ListPath,
 		http.MethodDelete + " " + accesstokens.RevokePath,
+		http.MethodGet + " " + accesstokens.CurrentPath,
 		http.MethodGet + " " + artifacts.ListPath,
 		http.MethodGet + " " + artifacts.VideoPath,
 		http.MethodDelete + " " + artifacts.DeletePath,
@@ -2378,10 +2402,11 @@ func servedRoutes() []string {
 		http.MethodPost + " " + searchconnectors.OAuthDiscoverPath,
 		http.MethodPost + " " + searchconnectors.OAuthStartPath,
 		http.MethodGet + " " + searchconnectors.OAuthCallbackPath,
-		// Exa and Tavily, connected natively.
+		// Exa, Tavily and Browserbase: the account's own keys and its choice.
 		http.MethodGet + " " + websearchconnect.ListPath,
 		http.MethodPut + " " + websearchconnect.ProviderPath,
 		http.MethodDelete + " " + websearchconnect.ProviderPath,
+		http.MethodPut + " " + websearchconnect.UsesPath,
 		http.MethodGet + " " + nextcloudconnect.ConnectionPath,
 		http.MethodPost + " " + nextcloudconnect.LoginPath,
 		http.MethodPost + " " + nextcloudconnect.PollPath,
@@ -2399,7 +2424,7 @@ func servedRoutes() []string {
 		http.MethodGet + " " + microsoftmail.CallbackPath,
 		// A JMAP mailbox: its list, connect, test and removal
 		// (internal/jmapconnect), and the draft card's
-		// confirmation, send and discard and the list of drafts still
+		// confirmation, send, edit and discard and the list of drafts still
 		// waiting (internal/mailconfirm).
 		http.MethodGet + " " + jmapconnect.AccountsPath,
 		http.MethodPost + " " + jmapconnect.AccountsPath,
@@ -2407,6 +2432,7 @@ func servedRoutes() []string {
 		http.MethodPost + " " + jmapconnect.AccountTestPath,
 		http.MethodPost + " " + mailconfirm.ConfirmationPath,
 		http.MethodPost + " " + mailconfirm.SendPath,
+		http.MethodPost + " " + mailconfirm.EditPath,
 		http.MethodPost + " " + mailconfirm.DiscardPath,
 		http.MethodGet + " " + mailconfirm.WaitingPath,
 		http.MethodGet + " " + driveconnect.ConnectionPath,
@@ -2494,10 +2520,6 @@ func servedRoutes() []string {
 	// The inbox, the agent flags, a thread's action log and its undo.
 	routes = append(routes, notifications.Served()...)
 	routes = append(routes, agentflags.Served()...)
-	// The retired sharing and settings routes the installed phone build
-	// still calls.
-	routes = append(routes, retiredshare.Served()...)
-	routes = append(routes, retiredsettings.Served()...)
 	routes = append(routes, agentactions.Served()...)
 	routes = append(routes, knowledgebase.Served()...)
 	// An account's automations, their triggers and their runs.
@@ -2532,22 +2554,24 @@ func servedRoutes() []string {
 	return append(routes, oidcsignin.Served()...)
 }
 
-// chatBrowser is the deployment's Browserbase key mode as the chat's tools
-// take it: the server's account in server mode, nothing else otherwise.
+// chatBrowser is the browser reader as the chat offers it: always, on the
+// deployment's own Browserbase account where it has one (both settings
+// set) and on each account's own otherwise.
 func chatBrowser(settings config.Config) assembly.BrowserSettings {
-	browser := assembly.BrowserSettings{Mode: settings.BrowserbaseMode}
-	if settings.BrowserbaseMode == keymode.Server {
+	browser := assembly.BrowserSettings{Offered: true}
+	if settings.BrowserbaseAPIKey != "" {
 		browser.Server = browserbase.Account{APIKey: settings.BrowserbaseAPIKey, ProjectID: settings.BrowserbaseProjectID}
 	}
 	return browser
 }
 
-// webSearchModes is each provider's key mode as the connections routes
-// show and enforce it.
-func webSearchModes(settings config.Config) map[string]keymode.Mode {
-	modes := map[string]keymode.Mode{websearchconnect.Browserbase: settings.BrowserbaseMode}
-	for provider, setting := range settings.WebSearch {
-		modes[string(provider)] = setting.Mode
+// serverKeysOf says, provider by provider, whether the deployment has a
+// key of its own, for the connections routes, which never need the key.
+func serverKeysOf(settings config.Config) map[string]bool {
+	keys := map[string]bool{websearchconnect.Browserbase: settings.BrowserbaseAPIKey != ""}
+	for _, provider := range websearch.Providers {
+		_, has := settings.WebSearchServerKeys[provider]
+		keys[string(provider)] = has
 	}
-	return modes
+	return keys
 }

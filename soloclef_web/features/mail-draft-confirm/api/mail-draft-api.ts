@@ -44,6 +44,8 @@ export const mailDraftSchema = z.object({
 	superseded_by: z.string().nullable(),
 	/** Why a waiting draft cannot be sent now (a file of it changed or was removed). */
 	blocked: z.string().nullable(),
+	/** The server's hash of the content shown: an edit names it, so an edit of a draft that changed meanwhile is refused. */
+	content_hash: z.string(),
 });
 export type MailDraft = z.infer<typeof mailDraftSchema>;
 
@@ -89,7 +91,22 @@ const base = "/api/v1/mail/drafts";
 const path = (draftId: string, action: string) =>
 	`${base}/${encodeURIComponent(draftId)}/${action}`;
 
-/** The three things a person can do with a draft. None of them is the model's. */
+/**
+ * A person's edit of a draft: the whole of each editable field as it should
+ * now be, and the positions of the files it keeps (it can lose files, never
+ * gain them). `content_hash` is the draft's as the editor was opened on it.
+ */
+export type DraftEdit = {
+	content_hash: string;
+	to: DraftAddress[];
+	cc: DraftAddress[];
+	bcc: DraftAddress[];
+	subject: string;
+	body: string;
+	keep_attachments: number[];
+};
+
+/** The four things a person can do with a draft. None of them is the model's. */
 export const mailDraftApi = {
 	/** The stored draft and, while it can still be sent, a fresh confirmation for it. */
 	confirm: (draftId: string) =>
@@ -103,5 +120,8 @@ export const mailDraftApi = {
 				acknowledged,
 			},
 		}),
+	/** Saves the edit and answers with the edited draft and a new confirmation for it. Sends nothing. */
+	edit: (draftId: string, edit: DraftEdit) =>
+		baseApiService.post(path(draftId, "edit"), mailDraftViewSchema, { body: edit }),
 	discard: (draftId: string) => baseApiService.post(path(draftId, "discard"), mailDraftViewSchema),
 };

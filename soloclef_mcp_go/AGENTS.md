@@ -38,10 +38,11 @@ it).
 | `internal/toolschema` | One parameter declaration, from which both the published schema and the argument checking come. Refusals are written in pydantic's ValidationError format, including its 50-character cap on a printed value, because models read that format well. |
 | `internal/restclient` | The authenticated REST transport and the one sentence each HTTP failure becomes. |
 | `internal/callercredential` | The caller's API key for one request. |
-| `internal/keycheck` | Asks the API whether a key works (GET /users/me/settings: 200, 401, 403), remembering the answer briefly. |
+| `internal/keycheck` | Asks the API whether a key works and what it may do (GET /pats/current: 200 with the key's scope, 401, 403), remembering the answer briefly. |
+| `internal/keyscope` | The caller's key scope for one request, and which tools each of the API's tool groups opens: tools/list shows only those, and tools/call refuses the others. |
 | `internal/httptransport` | The credential check (present, then judged by the API through keycheck before any message is answered), the health probe and CORS. |
 | `internal/tooldefinition` | A declared tool, published through the SDK with the handler wrapped so a refusal is a text result. |
-| `internal/mcpserver` | The composition root, the instructions, and the two receiving middlewares. |
+| `internal/mcpserver` | The composition root, the instructions, and the three receiving middlewares (unknown tool as a result, registration order, key scope). |
 
 ## Settings
 

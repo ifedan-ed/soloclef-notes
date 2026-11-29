@@ -24,18 +24,18 @@ export const NATIVE_CONNECTORS = [
 		description: "Search and read your own mailboxes",
 		connectorType: EnumConnectorName.EMAIL_IMAP_CONNECTOR,
 	},
-	// Web search with the person's own key: one key each, no connector row
+	// Web search and the browser, built in: the server's key or the person's own, no connector row
 	// (features/web-search-connect).
 	{
 		id: "exa-web-search",
 		title: "Exa",
-		description: "Search the web with your own Exa key",
+		description: "Search the web with Exa",
 		connectorType: "EXA_WEB_SEARCH",
 	},
 	{
 		id: "tavily-web-search",
 		title: "Tavily",
-		description: "Search the web with your own Tavily key",
+		description: "Search the web with Tavily",
 		connectorType: "TAVILY_WEB_SEARCH",
 	},
 	{

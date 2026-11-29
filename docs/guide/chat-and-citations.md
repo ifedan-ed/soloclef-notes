@@ -66,7 +66,7 @@ them without being asked.
 | Group | Tools |
 | --- | --- |
 | Your sources | Search your sources, add sources to the notebook |
-| Web | Exa and Tavily web search (listed once you connect a key), read web pages, open pages in a browser (when the server has Browserbase switched on) |
+| Web | Read web pages; Exa and Tavily web search and open pages in a browser (Browserbase), each listed once there is a key to use, the server's or your own |
 | Research papers | PubMed, arXiv, bioRxiv and medRxiv |
 | Assistant | Memory, figures, automations |
 | Your connections | Each mailbox, Google Drive, Nextcloud and MCP server, with one switch for all its tools and a list of them |
@@ -176,8 +176,13 @@ Hover an answer to use its buttons:
   become [1], [2], and a Sources list at the end says what each number points
   to.
 - Download as PDF saves the answer as a PDF: your question as its title, the
-  date, maths drawn as formulas, and the numbered sources at the end. It takes
-  a few seconds to make.
+  date, maths drawn as formulas (chemical equations written with `\ce{}`
+  too), the charts and diagrams the answer drew, in place, and the numbered
+  sources at the end. Each [1] in the text links to its source in the list.
+  A comparison table the answer drew is set as a table. Pages the answer
+  read and sources it added are named in a line. Pictures linked in the
+  answer are named with their address rather than downloaded, and a Mermaid
+  diagram is printed as its source.
 - Download as Markdown, in the answer's … menu, saves the copied text as a
   Markdown file.
 - Save to note keeps the answer as a note in this notebook. See

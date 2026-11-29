@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/knowndevice"
 )
 
 // CookiePolicy is how the web app's two session cookies are written: the
@@ -36,6 +38,14 @@ func (p CookiePolicy) write(response http.ResponseWriter, request *http.Request,
 // which the browser keeps the refresh cookie it has.
 func (p CookiePolicy) writeAccess(response http.ResponseWriter, request *http.Request, access string, now time.Time) {
 	http.SetCookie(response, p.cookie(p.SessionName, access, accessLifetime, p.secure(request), now))
+}
+
+// writeKnownDevice sets the known-device cookie (internal/knowndevice): the
+// session cookies' attributes, HttpOnly too, but living knowndevice.Lifetime
+// and never cleared at sign-out, since being remembered after signing out is
+// the whole point of it. It holds no session and no name.
+func (p CookiePolicy) writeKnownDevice(response http.ResponseWriter, request *http.Request, value string, now time.Time) {
+	http.SetCookie(response, p.cookie(knowndevice.CookieName, value, knowndevice.Lifetime, p.secure(request), now))
 }
 
 // clear removes both cookies.

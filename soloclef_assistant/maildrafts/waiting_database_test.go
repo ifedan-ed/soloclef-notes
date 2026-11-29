@@ -17,7 +17,7 @@ func TestTheWaitingListOverARealDatabase(t *testing.T) {
 		t.Helper()
 		message := draftFor(account)
 		message.Subject = subject
-		created, err := guard.Create(ctx, owner, ProviderJMAP, message, "")
+		created, err := guard.Create(ctx, owner, ProviderJMAP, message)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +65,7 @@ func TestTheWaitingListSaysWhenThereAreMore(t *testing.T) {
 	f := openGuard(t)
 	ctx := context.Background()
 	for range MostWaitingListed + 2 {
-		if _, err := f.guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA), ""); err != nil {
+		if _, err := f.guard.Create(ctx, ownerA, ProviderJMAP, draftFor(accountA)); err != nil {
 			t.Fatal(err)
 		}
 		f.clock.advance(time.Millisecond)

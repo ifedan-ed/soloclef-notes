@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"git.danvics.com/danvics/soloclef/soloclef_assistant/keymode"
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
 	"git.danvics.com/danvics/soloclef/soloclef_studio/sandbox"
@@ -80,15 +79,13 @@ const (
 	// empty, no run is offered the Nextcloud tools. Set, it must be a plain
 	// http(s) address, as the API requires of it.
 	NextcloudURL = "SOLOCLEF_WORKER_AUTOMATIONS_NEXTCLOUD_BASE_URL"
-	// Whose key a run's Exa and Tavily searches use, exactly server or
-	// user, as the API's own (SOLOCLEF_API_EXA_KEY_MODE and _TAVILY_):
-	// both tiers must decide alike, so a deployment sets one value for
-	// both. In server mode the key file is required and is the server's
-	// key for every account; in user mode it must be empty, and each run
-	// uses its owner's own connected key or none.
-	ExaKeyMode       = "SOLOCLEF_WORKER_AUTOMATIONS_EXA_KEY_MODE"
+	// The deployment's own Exa and Tavily keys, the API's own files
+	// (SOLOCLEF_API_EXA_API_KEY_FILE and _TAVILY_), each optional: empty,
+	// the deployment has none. A run's searches use the key its owner
+	// chose, the server's or their own, by the API's rule
+	// (soloclef_assistant/keychoice), so both tiers must be given the same
+	// files.
 	ExaAPIKeyFile    = "SOLOCLEF_WORKER_AUTOMATIONS_EXA_API_KEY_FILE"
-	TavilyKeyMode    = "SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_KEY_MODE"
 	TavilyAPIKeyFile = "SOLOCLEF_WORKER_AUTOMATIONS_TAVILY_API_KEY_FILE"
 
 	// What a run makes artifacts with, each the API tier's own setting for
@@ -150,9 +147,9 @@ type Config struct {
 	GoogleClientSecret        string
 	// NextcloudURL is "" or a server address NormalizeServerURL accepts.
 	NextcloudURL string
-	// Web is each web search provider's key mode, and the server's key in
-	// server mode.
-	Web map[websearch.Provider]websearch.ProviderSetting
+	// WebServerKeys is the deployment's own key for each web search
+	// provider it has one for; a provider absent from it has none.
+	WebServerKeys map[websearch.Provider]string
 
 	VisionModel    string
 	FiguresResvg   string
@@ -267,25 +264,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 	}
 
-	c.Web = map[websearch.Provider]websearch.ProviderSetting{}
-	for provider, names := range map[websearch.Provider][2]string{
-		websearch.Exa: {ExaKeyMode, ExaAPIKeyFile}, websearch.Tavily: {TavilyKeyMode, TavilyAPIKeyFile},
-	} {
-		mode, err := keymode.Parse(names[0], getenv(names[0]), false)
-		if err != nil {
-			problems = append(problems, err.Error())
-			continue
+	c.WebServerKeys = map[websearch.Provider]string{}
+	for provider, name := range map[websearch.Provider]string{websearch.Exa: ExaAPIKeyFile, websearch.Tavily: TavilyAPIKeyFile} {
+		if key := secret(name, false); key != "" {
+			c.WebServerKeys[provider] = key
 		}
-		setting := websearch.ProviderSetting{Mode: mode}
-		switch {
-		case mode == keymode.Server:
-			setting.ServerKey = secret(names[1], true)
-		case optional(names[1]) != "":
-			// A key file in user mode is a key nobody would use: said,
-			// rather than left looking as if it were in use.
-			problems = append(problems, names[1]+" must be empty when "+names[0]+" is user")
-		}
-		c.Web[provider] = setting
 	}
 
 	c.VisionModel = optional(VisionModel)

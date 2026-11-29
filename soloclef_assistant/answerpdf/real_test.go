@@ -3,110 +3,92 @@ package answerpdf
 import (
 	"bytes"
 	"context"
-	"errors"
+	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"git.danvics.com/danvics/soloclef/soloclef_studio/sandbox"
 )
 
-// The real render, opt-in: SOLOCLEF_ANSWERPDF_TEST_IMAGE names the sandbox
-// image (docker/sandbox, e.g. "soloclefgo-sandbox:local"), and each command
-// runs in a fresh container of it with no network, as a sandbox runs. Set
-// SOLOCLEF_ANSWERPDF_TEST_OUT to a directory to keep the PDF and look at it.
+// The real render, opt-in: SOLOCLEF_ANSWERPDF_TEST_TYPST names a Typst
+// program (the version soloclef_api/Dockerfile pins) and
+// SOLOCLEF_ANSWERPDF_TEST_FONTS the font directory the API image holds.
+// Set SOLOCLEF_ANSWERPDF_TEST_OUT to a directory to keep the PDFs, the
+// Typst sources and the timings, and look at them.
 
-// dockerBench is a sandbox made of `docker run`: /tmp inside is a directory
-// of the test's, so the files written and read are the container's.
-type dockerBench struct {
-	image, tmp string
-}
-
-func (b dockerBench) host(path string) (string, error) {
-	rest, ok := strings.CutPrefix(path, "/tmp/")
-	if !ok {
-		return "", errors.New("the docker bench holds files under /tmp only")
+// realTypesetter is the Typesetter the environment names, or a skip.
+func realTypesetter(t testing.TB) *Typesetter {
+	t.Helper()
+	program, fonts := os.Getenv("SOLOCLEF_ANSWERPDF_TEST_TYPST"), os.Getenv("SOLOCLEF_ANSWERPDF_TEST_FONTS")
+	if program == "" || fonts == "" {
+		t.Skip("SOLOCLEF_ANSWERPDF_TEST_TYPST and SOLOCLEF_ANSWERPDF_TEST_FONTS are not set")
 	}
-	return filepath.Join(b.tmp, rest), nil
-}
-
-func (b dockerBench) Run(ctx context.Context, command string) (sandbox.Result, error) {
-	run := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", "-v", b.tmp+":/tmp",
-		"--entrypoint", "bash", b.image, "-c", command)
-	output, err := run.CombinedOutput()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return sandbox.Result{Output: string(output), ExitCode: exit.ExitCode()}, nil
-	}
-	return sandbox.Result{Output: string(output)}, err
-}
-
-func (b dockerBench) ReadFile(_ context.Context, path string, limit int64) ([]byte, error) {
-	at, err := b.host(path)
-	if err != nil {
-		return nil, err
-	}
-	data, err := os.ReadFile(at)
-	if int64(len(data)) > limit {
-		return nil, sandbox.ErrTooLarge
-	}
-	return data, err
-}
-
-func (b dockerBench) WriteFile(_ context.Context, path string, data []byte) error {
-	at, err := b.host(path)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(at, data, 0o644)
-}
-
-const realAnswer = "## The formula\n\n" +
-	"The roots of $$ax^2 + bx + c = 0$$ are [citation:812], and a price of $3 or $5 stays text.\n\n" +
-	"$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$\n\n" +
-	"- **Discriminant** \\(\\Delta = b^2 - 4ac\\) decides the kind of root, which is a long enough item to wrap onto a second line under its bullet [citation:https://en.wikipedia.org/wiki/Quadratic_formula].\n" +
-	"  - nested item\n" +
-	"- Two real roots when $$\\Delta > 0$$ [citation:812, 90]\n\n" +
-	"1. First\n2. Second\n\n" +
-	"| Case | Roots | Notes |\n|---|---|---|\n| $$\\Delta > 0$$ | two real | crosses the axis twice, and this cell is long enough to wrap |\n| $$\\Delta = 0$$ | one double | touches |\n\n" +
-	"```python\ndef roots(a, b, c):\n    return (-b + (b*b - 4*a*c) ** 0.5) / (2*a)  # costs $0, a comment long enough to reach past the right edge of the page\n```\n\n" +
-	"> A quotation with `inline $code` and *emphasis*.\n\n" +
-	"![a picture](https://example.com/x.png)\n\n" +
-	"### Third level\n\nText with a [link](https://example.com) and ~~struck~~ words.\n\n" +
-	// What follows a list, and what follows a table: each must keep its
-	// distance (spacing.lua and the styles).
-	"## After lists\n\n- a list item\n- the last item\n\n| Drug | Dose |\n|---|---|\n| Amoxicillin | 45 mg/kg |\n\nA paragraph right after the table.\n\n" +
-	"- another list\n- its last item\n\n### A heading after a list\n\n1. numbered\n2. list\n\n```\ncode after a list\n```\n\n" +
-	"- a list before a paragraph\n\nThe paragraph after it.\n\n| Last | Table |\n|---|---|\n| ends | the answer |\n"
-
-func TestRenderInTheSandboxImage(t *testing.T) {
-	image := os.Getenv("SOLOCLEF_ANSWERPDF_TEST_IMAGE")
-	if image == "" {
-		t.Skip("SOLOCLEF_ANSWERPDF_TEST_IMAGE is not set")
-	}
-	numbered := Number([]string{realAnswer})
-	doc := Document{
-		Question: "What is the quadratic formula, and when does it give two real roots? (asked with *stars* and $9)",
-		Date:     time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC),
-		Answer:   numbered.Text,
-		Sources: Sources(numbered.Citations, map[int64]Passage{
-			812: {Title: "Algebra notes", Page: 4},
-		}),
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	pdf, err := Render(ctx, dockerBench{image: image, tmp: t.TempDir()}, doc)
+	typesetter, err := NewTypesetter(context.Background(), program, fonts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
-		t.Fatalf("not a PDF: %q", pdf[:min(len(pdf), 20)])
+	t.Cleanup(typesetter.Close)
+	return typesetter
+}
+
+// sampleDate is late in the evening in UTC and already the next day in
+// Lagos, so a sample shows the date is the reader's.
+var sampleDate = time.Date(2026, 11, 22, 23, 30, 0, 0, time.UTC).In(time.FixedZone("WAT", 3600))
+
+func sampleDocument(t testing.TB, s sample) Document {
+	parts := texts(s.texts...)
+	if s.content != nil {
+		parts = ReadAnswer(s.content(t))
 	}
-	if out := os.Getenv("SOLOCLEF_ANSWERPDF_TEST_OUT"); out != "" {
-		if err := os.WriteFile(filepath.Join(out, "answer.pdf"), pdf, 0o644); err != nil {
+	numbered := Number(parts)
+	return Document{
+		Question: s.question,
+		Date:     sampleDate,
+		Parts:    numbered.Parts,
+		Sources:  Sources(numbered.Citations, s.passages),
+	}
+}
+
+func TestRenderSamples(t *testing.T) {
+	typesetter := realTypesetter(t)
+	out := os.Getenv("SOLOCLEF_ANSWERPDF_TEST_OUT")
+	var timings strings.Builder
+	for _, s := range samples() {
+		t.Run(s.name, func(t *testing.T) {
+			doc := sampleDocument(t, s)
+			var pdf []byte
+			for round := 0; round < 3; round++ {
+				start := time.Now()
+				var err error
+				pdf, err = typesetter.Render(context.Background(), doc)
+				took := time.Since(start)
+				if err != nil {
+					t.Fatal(err)
+				}
+				fmt.Fprintf(&timings, "%s\tround %d\t%v\t%d bytes\n", s.name, round, took.Round(time.Millisecond), len(pdf))
+			}
+			if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+				t.Fatalf("not a PDF: %q", pdf[:min(len(pdf), 20)])
+			}
+			// The same answer is the same bytes.
+			again, err := typesetter.Render(context.Background(), doc)
+			if err != nil || !bytes.Equal(again, pdf) {
+				t.Errorf("a second render differs (err %v)", err)
+			}
+			if out != "" {
+				if err := os.WriteFile(filepath.Join(out, s.name+".pdf"), pdf, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(out, s.name+".typ"), Compose(doc), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+	t.Log("\n" + timings.String())
+	if out != "" {
+		if err := os.WriteFile(filepath.Join(out, "timings.tsv"), []byte(timings.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

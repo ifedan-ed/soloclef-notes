@@ -10,9 +10,44 @@ import (
 	"time"
 )
 
+const currentToken = `-- name: CurrentToken :one
+SELECT id, label, access, tools, expires_at
+FROM personal_access_tokens
+WHERE id = $1 AND user_id = $2
+`
+
+type CurrentTokenParams struct {
+	ID     int64
+	UserID string
+}
+
+type CurrentTokenRow struct {
+	ID        int64
+	Label     string
+	Access    string
+	Tools     []string
+	ExpiresAt *time.Time
+}
+
+// The key a request presented, as /api/v1/pats/current describes it. Keyed
+// by the account as well as the id the gate resolved, so the row is always
+// the caller's own.
+func (q *Queries) CurrentToken(ctx context.Context, arg CurrentTokenParams) (CurrentTokenRow, error) {
+	row := q.db.QueryRow(ctx, currentToken, arg.ID, arg.UserID)
+	var i CurrentTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.Label,
+		&i.Access,
+		&i.Tools,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const insertToken = `-- name: InsertToken :one
-INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO personal_access_tokens (user_id, token_hash, token_prefix, label, expires_at, access, tools)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id, expires_at
 `
 
@@ -22,6 +57,8 @@ type InsertTokenParams struct {
 	TokenPrefix string
 	Label       string
 	ExpiresAt   *time.Time
+	Access      string
+	Tools       []string
 }
 
 type InsertTokenRow struct {
@@ -30,8 +67,9 @@ type InsertTokenRow struct {
 }
 
 // A new key: its owner, the hash of the key and the short prefix the list
-// shows, never the key itself (create_route.go). created_at is the
-// database's, so a key minted in a transaction is stamped with its time.
+// shows, never the key itself (create_route.go), and what it may do
+// (internal/apikeyscopes). created_at is the database's, so a key minted in
+// a transaction is stamped with its time.
 func (q *Queries) InsertToken(ctx context.Context, arg InsertTokenParams) (InsertTokenRow, error) {
 	row := q.db.QueryRow(ctx, insertToken,
 		arg.UserID,
@@ -39,6 +77,8 @@ func (q *Queries) InsertToken(ctx context.Context, arg InsertTokenParams) (Inser
 		arg.TokenPrefix,
 		arg.Label,
 		arg.ExpiresAt,
+		arg.Access,
+		arg.Tools,
 	)
 	var i InsertTokenRow
 	err := row.Scan(&i.ID, &i.ExpiresAt)
@@ -70,7 +110,9 @@ SELECT id,
        token_prefix,
        expires_at,
        last_used_at,
-       created_at
+       created_at,
+       access,
+       tools
 FROM personal_access_tokens
 WHERE user_id = $1
 ORDER BY created_at DESC, id DESC
@@ -83,6 +125,8 @@ type TokensOfAccountRow struct {
 	ExpiresAt   *time.Time
 	LastUsedAt  *time.Time
 	CreatedAt   time.Time
+	Access      string
+	Tools       []string
 }
 
 // The caller's keys, newest first, with `id` breaking the tie.
@@ -107,6 +151,8 @@ func (q *Queries) TokensOfAccount(ctx context.Context, userID string) ([]TokensO
 			&i.ExpiresAt,
 			&i.LastUsedAt,
 			&i.CreatedAt,
+			&i.Access,
+			&i.Tools,
 		); err != nil {
 			return nil, err
 		}

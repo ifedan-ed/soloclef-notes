@@ -1,10 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type MailDraftView, mailDraftApi } from "../api/mail-draft-api";
+import { type DraftEdit, type MailDraftView, mailDraftApi } from "../api/mail-draft-api";
+import { editRefusal } from "../lib/edit-refusal";
 import { type SendRefusal, sendRefusal } from "../lib/send-refusal";
 
 export type DraftNotice = { messageKey: string; detail?: string; tone: "info" | "error" };
+
+/**
+ * How a save ended, for the editor: saved (close it), editing (keep it open
+ * with the person's text), or closed (the draft can no longer be edited).
+ */
+export type SaveOutcome = "saved" | "editing" | "closed";
 
 /** How a draft left the waiting list: sent, or discarded. */
 export type SettledOutcome = "sent" | "discarded";
@@ -15,18 +22,21 @@ type State =
 	| {
 			phase: "ready";
 			view: MailDraftView;
-			busy: "send" | "discard" | null;
+			busy: "send" | "save" | "discard" | null;
 			notice: DraftNotice | null;
 	  };
 
 /**
  * One draft card's state: the stored draft and its confirmation, fetched
- * from the server, and the two things the person can do with it.
+ * from the server, and the three things the person can do with it.
  *
  * Nothing here sends on its own. The draft is fetched on mount (which asks
  * for a confirmation, never a send); send() runs only from a click, refuses
  * while a request is in flight, and every refusal ends with the draft shown
- * again for the person to check, with no retry made for them.
+ * again for the person to check, with no retry made for them. An edit
+ * (save) is saved only over exactly the content the editor was opened on,
+ * and answers with a new confirmation for the edited draft, so Send then
+ * sends what the card shows after the edit.
  */
 export function useMailDraft(
 	draftId: string,
@@ -111,5 +121,42 @@ export function useMailDraft(
 		}
 	}, [state, onSettled]);
 
-	return { state, send, discard };
+	// fields is the editor's content; the hash it was opened on is the view's,
+	// which a refusal for a change made meanwhile refreshes (rebase).
+	const save = useCallback(
+		async (fields: Omit<DraftEdit, "content_hash">): Promise<SaveOutcome> => {
+			if (inFlight.current || state.phase !== "ready") return "editing";
+			const { view } = state;
+			inFlight.current = true;
+			setState({ ...state, busy: "save", notice: null });
+			try {
+				const saved = await mailDraftApi.edit(view.draft.id, {
+					...fields,
+					content_hash: view.draft.content_hash,
+				});
+				setState({ phase: "ready", view: saved, busy: null, notice: null });
+				return "saved";
+			} catch (error) {
+				const refusal = editRefusal(error);
+				const notice: DraftNotice = {
+					messageKey: refusal.messageKey,
+					detail: refusal.detail,
+					tone: refusal.next === "rebase" ? "info" : "error",
+				};
+				if (refusal.next === "stay") {
+					setState({ phase: "ready", view, busy: null, notice });
+					return "editing";
+				}
+				// Show the draft as the server holds it now; a rebase keeps the
+				// editor, with the person's text, over that newer content.
+				await load(notice);
+				return refusal.next === "rebase" ? "editing" : "closed";
+			} finally {
+				inFlight.current = false;
+			}
+		},
+		[state, load]
+	);
+
+	return { state, send, save, discard };
 }

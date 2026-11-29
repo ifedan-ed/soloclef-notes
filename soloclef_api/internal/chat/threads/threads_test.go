@@ -117,7 +117,7 @@ func TestTheServiceRefusesToStartIncomplete(t *testing.T) {
 			Store: Store{Pool: &pgxpool.Pool{}}, Turns: registry,
 			Forget:   func(context.Context, int64) error { return nil },
 			Tools:    func(context.Context, string) ([]Tool, error) { return nil, nil },
-			Print:    func(context.Context, string, int64, answerpdf.Document) ([]byte, error) { return nil, nil },
+			Print:    func(context.Context, answerpdf.Document) ([]byte, error) { return nil, nil },
 			StopWait: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now,
 		}
 	}

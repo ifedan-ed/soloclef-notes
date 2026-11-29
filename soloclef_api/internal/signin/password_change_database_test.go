@@ -129,8 +129,8 @@ func TestAPasswordChangeEndsEveryOtherSignInAndKeepsThisOne(t *testing.T) {
 	}
 	his := pairOf(t, h.phoneSignIn("bob@example.test", bobPassword, "his phone"))
 	h.exec(`INSERT INTO push_devices (user_id, token, kind, platform, session_family_id) VALUES
- ($1, 'ExponentPushToken[phone]', 'expo', 'ios', $2), ($1, 'ExponentPushToken[tablet]', 'expo', 'ios', $3),
- ($1, 'ExponentPushToken[unbound]', 'expo', 'android', NULL), ($4, 'ExponentPushToken[his]', 'expo', 'android', $5)`,
+ ($1, 'fcm-token-phone', 'fcm', 'ios', $2), ($1, 'fcm-token-tablet', 'fcm', 'ios', $3),
+ ($1, 'fcm-token-unbound', 'fcm', 'android', NULL), ($4, 'fcm-token-his', 'fcm', 'android', $5)`,
 		testpostgres.Alice, *phone.SessionID, *tablet.SessionID, testpostgres.Bob, *his.SessionID)
 
 	h.clock = h.clock.Add(time.Minute)

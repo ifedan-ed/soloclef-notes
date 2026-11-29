@@ -1,9 +1,10 @@
 // Package websearch is the chat's two web search tools, Exa and Tavily.
 //
 // They are two tools and stay two: the person picks which one a message
-// uses, each bills its own provider account, and each is offered only to a person
-// who has connected that provider. Nothing here chooses between them or
-// falls from one to the other.
+// uses, each bills its own provider account, and each is offered only to a
+// person who has a key for it, the server's or their own (ChosenKeys).
+// Nothing here chooses between them or falls from one to the other, and a
+// call is made with the one key chosen, never retried on another.
 //
 // # Design
 //
@@ -13,7 +14,7 @@
 //     to the page a claim came from, not to the search as a whole.
 //   - A provider's key is looked up when a call is made and held nowhere, so
 //     a key removed in settings is gone from the next call.
-//   - A provider is connected natively, with its own key checked against it
+//   - A person's own key is added natively, checked against the provider
 //     before it is saved (Verify), and stored sealed, never read out of an
 //     MCP server the person happened to add for that provider.
 package websearch
@@ -47,6 +48,19 @@ const (
 // ToolName is the tool a provider is offered to the model as.
 func (p Provider) ToolName() string { return string(p) + "_web_search" }
 
+// Providers is every provider, in the order screens list them.
+var Providers = []Provider{Exa, Tavily}
+
+// ProviderNamed is the provider a name is, or false.
+func ProviderNamed(name string) (Provider, bool) {
+	for _, provider := range Providers {
+		if string(provider) == name {
+			return provider, true
+		}
+	}
+	return "", false
+}
+
 func (p Provider) label() string {
 	if p == Exa {
 		return "Exa"
@@ -64,10 +78,19 @@ const (
 // maxResults is the most results one search returns, and the default.
 const maxResults = 10
 
-// Keys finds an account's key for a provider. found is false when the
-// account has not connected that provider.
+// Key is the key an account's call is made with, and whose it is: Own is
+// the account's own key, false the deployment's. Whose it is changes only
+// what a refusal tells the person to fix.
+type Key struct {
+	Value string
+	Own   bool
+}
+
+// Keys finds the key an account's calls to a provider use (ChosenKeys in a
+// deployment). found is false when there is none for the account: the
+// provider is not set up for it.
 type Keys interface {
-	Key(ctx context.Context, userID string, provider Provider) (key string, found bool, err error)
+	Key(ctx context.Context, userID string, provider Provider) (key Key, found bool, err error)
 }
 
 // Search is the two tools' shared machinery.
@@ -89,8 +112,8 @@ func (s Search) Check() error {
 	return nil
 }
 
-// Connected reports whether the account has a key for provider, which is
-// whether its tool is offered this turn.
+// Connected reports whether the account has a key to use for provider,
+// the server's or its own, which is whether its tool is offered this turn.
 func (s Search) Connected(ctx context.Context, userID string, provider Provider) (bool, error) {
 	_, found, err := s.Keys.Key(ctx, userID, provider)
 	return found, err
@@ -128,10 +151,10 @@ func (s Search) Tool(userID string, provider Provider) tool.Tool {
 			// an approval for hours, and the key may have been removed.
 			key, found, err := s.Keys.Key(ctx, userID, provider)
 			if err != nil {
-				return "", fmt.Errorf("the user's %s key could not be read", provider.label())
+				return "", fmt.Errorf("the user's %s key could not be read; they can enter it again in Settings, Connectors", provider.label())
 			}
 			if !found {
-				return "", fmt.Errorf("%s is not connected any more", provider.label())
+				return "", fmt.Errorf("%s is not set up for the user any more; they can add a key in Settings, Connectors", provider.label())
 			}
 			results, err := s.search(ctx, provider, key, query, limit)
 			if err != nil {
@@ -192,18 +215,18 @@ func (s Search) endpoint(p Provider) string {
 // refused is reported to the model, which can try again or say so, and a
 // retry loop here would spend the account's quota without anyone deciding
 // to.
-func (s Search) search(ctx context.Context, provider Provider, key, query string, limit int) ([]Result, error) {
+func (s Search) search(ctx context.Context, provider Provider, key Key, query string, limit int) ([]Result, error) {
 	var payload any
 	header := http.Header{"Content-Type": {"application/json"}}
 	switch provider {
 	case Exa:
-		header.Set("x-api-key", key)
+		header.Set("x-api-key", key.Value)
 		payload = map[string]any{
 			"query": query, "type": "auto", "numResults": limit,
 			"contents": map[string]any{"highlights": map[string]any{"maxCharacters": 400, "query": query}},
 		}
 	case Tavily:
-		header.Set("Authorization", "Bearer "+key)
+		header.Set("Authorization", "Bearer "+key.Value)
 		payload = map[string]any{
 			"query": query, "search_depth": "basic", "max_results": limit, "topic": "general",
 			"include_answer": false, "include_raw_content": false, "include_images": false, "include_favicon": false,
@@ -230,12 +253,19 @@ func (s Search) search(ctx context.Context, provider Provider, key, query string
 		return nil, &refusal{fmt.Sprintf("%s could not be reached just now", provider.label()), ErrUnavailable}
 	}
 	defer response.Body.Close()
+	// Whose key it is decides who can fix a refusal: the person, in their
+	// Connectors settings, or whoever runs the deployment. Either way the
+	// call ends here; it is not tried on the other key.
+	whose, fix := "this server's", "the deployment's settings need fixing, or the user can add their own key in Settings, Connectors"
+	if key.Own {
+		whose, fix = "the user's own", "they can replace it in Settings, Connectors"
+	}
 	switch status := response.StatusCode; {
 	case status == http.StatusOK:
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		return nil, &refusal{fmt.Sprintf("%s rejected the user's key; it needs to be re-entered in their connections", provider.label()), ErrKeyRejected}
+		return nil, &refusal{fmt.Sprintf("%s rejected %s key: %s", provider.label(), whose, fix), ErrKeyRejected}
 	case status == http.StatusPaymentRequired || status == http.StatusTooManyRequests || status == 432 || status == 433:
-		return nil, &refusal{fmt.Sprintf("the user's %s account is out of quota or rate limited", provider.label()), ErrQuota}
+		return nil, &refusal{fmt.Sprintf("%s %s account is out of quota or rate limited", strings.ToUpper(whose[:1])+whose[1:], provider.label()), ErrQuota}
 	default:
 		return nil, &refusal{fmt.Sprintf("%s is busy just now (status %d)", provider.label(), status), ErrUnavailable}
 	}
@@ -260,7 +290,7 @@ func (s Search) Verify(ctx context.Context, provider Provider, key string) error
 	if provider != Exa && provider != Tavily {
 		return fmt.Errorf("websearch: unknown provider %q", provider)
 	}
-	_, err := s.search(ctx, provider, key, verifyQuery, 1)
+	_, err := s.search(ctx, provider, Key{Value: key, Own: true}, verifyQuery, 1)
 	return err
 }
 

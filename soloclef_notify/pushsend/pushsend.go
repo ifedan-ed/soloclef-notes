@@ -2,9 +2,10 @@
 // through: one message to one phone, the service's answer for it, and the
 // interface the delivery job (soloclef_notify/delivery) sends with.
 //
-// Two senders implement it: soloclef_notify/expo, Expo's push service, which
-// relays to Google's FCM for Android phones, and soloclef_notify/apns,
-// Apple's APNs, which iPhones are pushed through directly. The delivery job
+// Two senders implement it: soloclef_notify/fcm, Google's FCM, which
+// Android phones are pushed through directly, and soloclef_notify/apns,
+// Apple's APNs, which iPhones are pushed through directly. No third party
+// relays a push. The delivery job
 // picks one for each phone by the kind its token was registered with
 // (push_devices.kind), so neither sender ever sees the other's tokens.
 //
@@ -22,27 +23,27 @@ import (
 // The kinds of token a phone registers (push_devices.kind), as the API
 // stores them and the delivery job routes them: one spelling for both.
 const (
-	// KindExpo is an Expo push token, "ExponentPushToken[...]": Android
-	// phones, pushed through Expo's service.
-	KindExpo = "expo"
+	// KindFCM is an FCM registration token: Android phones, pushed through
+	// Google directly.
+	KindFCM = "fcm"
 	// KindAPNs is an APNs device token in hex: iPhones, pushed through
 	// Apple directly.
 	KindAPNs = "apns"
 )
 
-// MaxBatch is the most messages one Send takes. It is Expo's limit for one
-// request; APNs takes one message a request, and its sender spreads a batch
-// over parallel streams of one connection, so the same bound keeps one
-// call's work and memory small for both.
+// MaxBatch is the most messages one Send takes. APNs and FCM each take one
+// message a request, and their senders spread a batch over parallel
+// requests, so the bound keeps one call's work and memory small.
 const MaxBatch = 100
 
-// MaxReceiptBatch is the most ticket ids one Receipts call takes (Expo's
-// limit).
-const MaxReceiptBatch = 1000
+// MaxTokenLength is the longest token stored (push_devices.token, migration
+// 00037). An APNs token is 64 hex characters today and an FCM token about
+// 160; neither service promises a length, so the column leaves room.
+const MaxTokenLength = 1024
 
 // Message is one push to one phone. A sender sends the fields its service
-// knows and ignores the others (Expo has no thread or collapse id; APNs has
-// no Android channel).
+// knows and ignores the others (APNs has no Android channel; FCM has no
+// thread).
 type Message struct {
 	// To is the phone's token in its own service's form.
 	To    string
@@ -74,12 +75,9 @@ type Message struct {
 type Ticket struct {
 	// Accepted is true when the service took the message.
 	Accepted bool
-	// ReceiptID is set when the service will say later what became of an
-	// accepted message (Expo's ticket id); "" when it will not (APNs answers
-	// at once and keeps nothing to ask about).
-	ReceiptID string
-	// Reference is the service's id for this push (APNs's apns-id), for the
-	// log only: it is what Apple's tools look a push up by.
+	// Reference is the service's id for this push (APNs's apns-id, FCM's
+	// message name), for the log only: it is what the service's own tools
+	// look a push up by.
 	Reference string
 	// Gone is true when the token will never work again: the app was
 	// removed, or its permission withdrawn. The token is deleted.
@@ -89,18 +87,8 @@ type Ticket struct {
 	// later.
 	Retry bool
 	// Error is the service's code for a failure ("BadDeviceToken",
-	// "MessageTooBig", ...), "" when accepted; Message its sentence. Both are
+	// "UNREGISTERED", ...), "" when accepted; Message its sentence. Both are
 	// for the log and name no content.
-	Error   string
-	Message string
-}
-
-// Receipt is what became of an accepted message once the phone's own
-// service answered.
-type Receipt struct {
-	// Gone is true when the token turned out never to work again.
-	Gone bool
-	// Error is "" when the push was delivered to Apple or Google.
 	Error   string
 	Message string
 }
@@ -110,19 +98,9 @@ type Sender interface {
 	// Send sends at most MaxBatch messages and answers one ticket per
 	// message, in the messages' order. An error wrapping ErrTransient means
 	// the whole call may be tried again later; any other error means it will
-	// fail again the same way. A sender whose service answers per message
-	// (APNs) never fails the whole call for one message: it says so in that
-	// message's ticket.
+	// fail again the same way. A sender never fails the whole call for one
+	// message: it says so in that message's ticket.
 	Send(ctx context.Context, messages []Message) ([]Ticket, error)
-}
-
-// ReceiptReader reads what became of accepted messages, for a service that
-// answers later (Expo).
-type ReceiptReader interface {
-	// Receipts answers the receipts the service has for at most
-	// MaxReceiptBatch receipt ids. An id with no receipt yet is absent from
-	// the map.
-	Receipts(ctx context.Context, ids []string) (map[string]Receipt, error)
 }
 
 // ErrTransient is a call that failed for a reason that may pass: a rate

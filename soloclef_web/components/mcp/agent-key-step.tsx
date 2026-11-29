@@ -48,7 +48,14 @@ export function AgentKeyStep({
 			// Access first: a key made while it stays off would be useless, and
 			// the button promised both.
 			if (!accessOn) await update.mutateAsync({ api_access_enabled: true });
-			const created = await patsApiService.createPat({ label: agentKeyLabel(new Date()) });
+			const created = await patsApiService.createPat({
+				label: agentKeyLabel(new Date()),
+				// An agent set up here is given the whole account, as the
+				// steps it is shown assume; a narrower key is made in
+				// Settings, API access.
+				access: "all",
+				tools: [],
+			});
 			onCreated(created.token);
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not create the API key");

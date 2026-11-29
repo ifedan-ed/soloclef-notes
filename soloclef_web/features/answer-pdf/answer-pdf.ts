@@ -29,8 +29,8 @@ function browserTimeZone(): string | undefined {
 }
 
 /**
- * The sentence an error envelope carries ("All of your code sandboxes are
- * in use…"), else PDF_FAILED. Only a refusal written for people is passed
+ * The sentence an error envelope carries ("The PDF took too long to
+ * make…"), else PDF_FAILED. Only a refusal written for people is passed
  * on: the API's 500 says nothing more useful than this.
  */
 export async function refusalSentence(response: Response): Promise<string> {

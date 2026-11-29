@@ -178,9 +178,17 @@ func resolve(_ context.Context, host string) ([]netip.Addr, error) {
 	return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
 }
 
+// oneAccount gives every person the same account, as a deployment's own
+// account is given to everyone who chose it.
+type oneAccount struct{ account Account }
+
+func (o oneAccount) Account(context.Context, string) (Account, bool, error) {
+	return o.account, true, nil
+}
+
 func (f *fake) reader(t *testing.T, change func(*Settings)) *Reader {
 	s := Settings{
-		APIURL: f.server.URL, Accounts: ServerAccount{Server: Account{APIKey: "bb_test_key", ProjectID: "proj-1"}}, HTTP: f.server.Client(),
+		APIURL: f.server.URL, Accounts: oneAccount{Account{APIKey: "bb_test_key", ProjectID: "proj-1"}}, HTTP: f.server.Client(),
 		MaxPages: 3, PageTimeout: 5 * time.Second, Settle: time.Second, SessionTimeout: 2 * time.Minute,
 		MaxHTMLChars: 100_000, MaxChars: 10_000,
 		Allow: pagereader.PublicAddress, Resolve: resolve,
@@ -316,8 +324,6 @@ func TestEverySettingIsRequired(t *testing.T) {
 	for name, change := range map[string]func(*Settings){
 		"api url":         func(s *Settings) { s.APIURL = "" },
 		"accounts":        func(s *Settings) { s.Accounts = nil },
-		"server key":      func(s *Settings) { s.Accounts = ServerAccount{Server: Account{APIKey: " ", ProjectID: "p"}} },
-		"server project":  func(s *Settings) { s.Accounts = ServerAccount{Server: Account{APIKey: "k"}} },
 		"http":            func(s *Settings) { s.HTTP = nil },
 		"pages":           func(s *Settings) { s.MaxPages = 0 },
 		"page timeout":    func(s *Settings) { s.PageTimeout = 0 },
@@ -328,7 +334,7 @@ func TestEverySettingIsRequired(t *testing.T) {
 		"allow":           func(s *Settings) { s.Allow = nil },
 	} {
 		s := Settings{
-			APIURL: f.server.URL, Accounts: ServerAccount{Server: Account{APIKey: "k", ProjectID: "p"}}, HTTP: f.server.Client(),
+			APIURL: f.server.URL, Accounts: oneAccount{Account{APIKey: "k", ProjectID: "p"}}, HTTP: f.server.Client(),
 			MaxPages: 1, PageTimeout: 5 * time.Second, Settle: time.Second, SessionTimeout: time.Minute,
 			MaxHTMLChars: 10, MaxChars: 10, Allow: pagereader.PublicAddress, Resolve: resolve,
 		}
@@ -354,7 +360,8 @@ func (p people) Account(_ context.Context, userID string) (Account, bool, error)
 	return account, ok, nil
 }
 
-// In user mode each person's pages open with their own key and project, a
+// A person who chose their own account has their pages opened with their
+// own key and project, a
 // person without one is not offered the browser and is refused if a call
 // arrives anyway, and a refusal names their key, not the server's.
 func TestEachPersonsPagesOpenWithTheirOwnAccount(t *testing.T) {

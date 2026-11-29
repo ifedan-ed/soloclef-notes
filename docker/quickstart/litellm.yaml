@@ -1,0 +1,58 @@
+# The models Soloclef asks the proxy for, and where the proxy sends each one.
+#
+# Soloclef names a model by the `model_name` on the left; the provider and
+# its own name for the model are under `litellm_params`. This file routes all
+# four through OpenRouter (openrouter.ai), so one key, MODEL_PROVIDER_API_KEY
+# in .env, covers chat, embeddings and speech. Any provider LiteLLM supports
+# works: change `model` and `api_base`, keep `model_name` as it is or change
+# the matching setting in .env. LiteLLM's provider list:
+# https://docs.litellm.ai/docs/providers
+#
+# After editing: docker compose restart litellm
+
+model_list:
+  # The chat model: answers, Studio outputs, automations.
+  # .env: SOLOCLEF_API_CHAT_MODEL
+  - model_name: chat-model
+    litellm_params:
+      model: openrouter/openai/gpt-oss-120b
+      api_key: os.environ/MODEL_PROVIDER_API_KEY
+    model_info:
+      mode: chat
+
+  # A small, fast model for short jobs such as naming a notebook.
+  # .env: SOLOCLEF_WORKER_QUICK_MODEL
+  - model_name: quick-model
+    litellm_params:
+      model: openrouter/openai/gpt-oss-20b
+      api_key: os.environ/MODEL_PROVIDER_API_KEY
+    model_info:
+      mode: chat
+
+  # BGE-M3, which every document is embedded with for search. Keep this
+  # model_name: the indexer's bge-m3 profile asks the proxy for exactly
+  # `cloudflare-bge-m3`, whichever provider serves it, and the vectors must be
+  # BGE-M3's (1024 numbers) or nothing already indexed can be searched.
+  # .env: SOLOCLEF_GO_EMBEDDING_MODEL
+  - model_name: cloudflare-bge-m3
+    litellm_params:
+      model: openrouter/baai/bge-m3
+      api_key: os.environ/MODEL_PROVIDER_API_KEY
+    model_info:
+      mode: embedding
+      output_vector_size: 1024
+
+  # Speech, for audio and video overviews (Kokoro 82M).
+  # .env: SOLOCLEF_GO_TTS_SERVICE=openai/speech-model
+  - model_name: speech-model
+    litellm_params:
+      model: openai/hexgrad/kokoro-82m
+      api_base: https://openrouter.ai/api/v1
+      api_key: os.environ/MODEL_PROVIDER_API_KEY
+    model_info:
+      mode: audio_speech
+
+litellm_settings:
+  # Providers differ in which request fields they accept; drop the ones a
+  # provider does not know instead of failing the request.
+  drop_params: true

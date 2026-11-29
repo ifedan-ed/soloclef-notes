@@ -16,11 +16,14 @@ VALUES (sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(provider), sqlc.arg(jmap_accou
         sqlc.arg(message)::jsonb, sqlc.arg(content_hash), sqlc.arg(expires_at));
 
 -- name: SupersedeDraft :execrows
--- A revision replaces a draft only while it is still waiting: a sent or
--- discarded one stays what it was.
+-- A revision replaces a draft only while it is still waiting (a sent or
+-- discarded one stays what it was) and still holds the content the
+-- revision was made from: a draft its owner edited meanwhile is not
+-- replaced by a revision of the version before the edit (revise.go).
 UPDATE mail_drafts
 SET status = 'superseded', superseded_by = sqlc.arg(superseded_by), updated_at = now()
-WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND status IN ('pending', 'failed');
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND status IN ('pending', 'failed')
+  AND content_hash = sqlc.arg(content_hash);
 
 -- name: DraftOfOwner :one
 SELECT id, provider, jmap_account_id, message::jsonb AS message, content_hash, status, superseded_by,
@@ -112,3 +115,20 @@ WHERE d.user_id = sqlc.arg(user_id)
   AND (d.status = 'sending' OR (d.status IN ('pending', 'failed') AND d.expires_at > sqlc.arg(now)))
 ORDER BY d.created_at DESC, d.id
 LIMIT sqlc.arg(most);
+
+-- name: ReplaceDraftMessage :execrows
+-- The owner's edit of a waiting draft (edit.go), written under the row
+-- lock the edit took with LockDraftOfOwner. An edited draft is waiting
+-- again: a failure belonged to the message before the edit.
+UPDATE mail_drafts
+SET message = sqlc.arg(message)::jsonb, content_hash = sqlc.arg(content_hash), status = 'pending', failure = NULL,
+    updated_at = now()
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND status IN ('pending', 'failed');
+
+-- name: ForgetDraftConfirmations :exec
+-- A draft's unspent go-aheads, removed when it is edited: each was issued
+-- for content that no longer exists. (They would refuse anyway, the hash
+-- no longer matching; removing them means none can match again should the
+-- person edit the draft back to what it was.)
+DELETE FROM mail_send_confirmations
+WHERE draft_id = sqlc.arg(draft_id) AND user_id = sqlc.arg(user_id) AND used_at IS NULL;

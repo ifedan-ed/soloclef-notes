@@ -98,7 +98,7 @@ export function WebSearchKeyForm({
 				)}
 				<div className="flex gap-2">
 					<Button type="submit" className="relative h-9" disabled={saving}>
-						<span className={saving ? "opacity-0" : ""}>{t("connect")}</span>
+						<span className={saving ? "opacity-0" : ""}>{t("save")}</span>
 						{saving && <Spinner size="xs" className="absolute" />}
 					</Button>
 					{onCancel && (

@@ -302,8 +302,8 @@ func (r *Reads) read(ctx context.Context, documentID int64, userID string, about
 		readFrom := "page"
 		renders := false
 		if page.Scripted && !page.PDF {
-			// A person without a Browserbase account (user mode) has such
-			// a page reported as unread, as on a deployment with none.
+			// A person with no Browserbase account to use (neither the
+			// server's nor their own) has such a page reported as unread.
 			renders, _ = r.Renders(ctx, userID)
 		}
 		if renders {

@@ -1,6 +1,8 @@
 "use client";
 
 import katex from "katex";
+// Chemistry: \ce{…} and \pu{…}, which the chat writes and the answer PDF prints.
+import "katex/contrib/mhchem";
 import "katex/dist/katex.min.css";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";

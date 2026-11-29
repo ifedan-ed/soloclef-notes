@@ -820,6 +820,15 @@ func zoneLine(zone string) string {
 	return "The user's time zone (from their device): " + zone + "."
 }
 
+// outputFormat is the <output_format> block's body, said in every chat
+// turn whatever tools it has. Maths is marked only by double dollars: the
+// website, the phone and the answer PDF read nothing else as maths (a
+// single dollar is money, and \( \) or \[ \] show as typed), so a
+// formula in any other mark reaches the reader as raw LaTeX.
+const outputFormat = "Write plain Markdown, never HTML tags; inside a table cell separate items with \"; \" instead of a line break.\n" +
+	"Write mathematics in LaTeX between double dollars: $$x^2$$ inside a sentence, or $$ on lines of its own for a displayed formula; never single dollars, \\( \\) or \\[ \\]. " +
+	"Never show tool names, parameter names or ids to the user."
+
 // maxInstructionChars bounds the account's own instructions in the prompt.
 const maxInstructionChars = 4000
 
@@ -893,8 +902,11 @@ Search results label each source [n]. Cite with that label and nothing else:
 	} else {
 		b.WriteString("<citations>\nThe user has citations switched off. Do not write [n] labels.\n</citations>\n\n")
 	}
+	// Plain Markdown, because the page, the phone and the answer PDF all
+	// render Markdown and none of them renders HTML: a <br> in a table cell
+	// would show as the tag itself, so items in a cell are joined with "; ".
 	b.WriteString(`<output_format>
-Write mathematics in LaTeX. Never show tool names, parameter names or ids to the user.
+` + outputFormat + `
 </output_format>
 `)
 	if text := strings.TrimSpace(in.Context.Instructions); text != "" {

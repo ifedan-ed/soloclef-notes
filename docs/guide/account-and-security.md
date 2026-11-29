@@ -14,8 +14,37 @@ If you have no account, choose Sign up when the server offers it. Otherwise
 choose Request access, which opens the server's contact page.
 
 A password needs at least 8 characters, at most 256, and must not be your
-email address. Each sign-in form takes 10 tries a minute from one place;
-past that, it asks you to wait a minute.
+email address.
+
+### Wrong passwords
+
+Wrong passwords are counted for each account, wherever they come from, and
+each one past the first few earns a longer wait. The longest is a day; an
+account is never locked for good.
+
+Your own browsers and phones are counted apart from everyone else. Once you
+have signed in on a device, it is remembered for 400 days, and a stranger
+guessing your password somewhere else cannot make that device wait.
+
+| Where the try comes from | Free | Then | Wait a day after |
+| --- | --- | --- | --- |
+| A device you have signed in on before | 4 wrong | 1 minute after the 5th, 5 minutes after the 6th, 15 minutes after the 7th, 1 hour after the 8th, 4 hours after the 9th | the 10th |
+| Anywhere else | 2 wrong | 1 minute after the 3rd, 5 minutes after the 4th | the 5th |
+
+While a wait runs, the form says "Too many tries. Wait N minutes, or use
+“Forgot password?”.", and even the right password waits. The day counts from
+the last wrong try. The right password clears the count of the device it was
+typed on, and resetting your password by email clears the count for other
+devices. Changing your password while signed in counts wrong current
+passwords for that sign-in alone, with the numbers of a device you have
+signed in on.
+
+Each sign-in form also takes at most 10 tries a minute from one network.
+
+The remembered device is a cookie on the website and a token the phone app
+keeps. Neither holds your name, your address or your account's id. Phone
+apps from before this change sign in as an unremembered device until they
+are updated.
 
 ### Forgotten password
 
@@ -108,13 +137,24 @@ Light, dark or system theme, and the language, are in the avatar menu.
 
 API keys and AI agents can only act for you while API and agent access, under
 Settings, API access, is on. It is off for a new account. While it is on,
-they can read and change everything in your account. Turn it off to cut every
-agent off at once, even ones with a valid key.
+they can do what their key allows. Turn it off to cut every agent off at once,
+even ones with a valid key.
 
 To make a key, choose Create API key, give it a name and, if you like, an
-expiry in days. Copy the key when it is shown: it is shown only once. The list
-shows each key's first characters, when it expires and when it was last used.
-Delete a key to stop it working. See
+expiry in days, and choose its access:
+
+- All access: everything you can do, through any API route.
+- Read only: only the tools you tick, from notes search, listing and reading
+  documents, PubMed, arXiv, and medRxiv and bioRxiv.
+- Read and write: the same, plus adding, editing and deleting documents if
+  you tick it.
+
+A key with read only or read and write access can use nothing else: an agent
+is listed only its tools, and any other request is refused. Copy the key when
+it is shown: it is shown only once. The list shows each key's first
+characters, its access, when it expires and when it was last used. Delete a
+key to stop it working. Keys made before access could be chosen have all
+access. See
 [Connect your agent](connect-your-agent.md) for what to do with it.
 
 ## Deleting your account

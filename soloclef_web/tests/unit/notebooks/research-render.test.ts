@@ -274,7 +274,7 @@ test("the research box can search Exa and Tavily, with their marks", () => {
 
 test("a missing, refused or exhausted Exa/Tavily key is worded for the user", () => {
 	const cases = [
-		["source_not_connected", /Exa isn&#x27;t connected. Add its connector in Settings/],
+		["source_not_connected", /Exa isn&#x27;t set up. Add a key in Settings, Connectors/],
 		["source_key_rejected", /Exa refused your API key/],
 		["source_quota", /Exa turned the search down/],
 	] as const;

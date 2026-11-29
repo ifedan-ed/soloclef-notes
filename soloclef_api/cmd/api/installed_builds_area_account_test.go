@@ -16,6 +16,12 @@ func init() { registerArea(accountArea) }
 // providers and connections) are only reached by one, and their success
 // is what the builds read. Nothing in another area depends on her not
 // being one.
+// contractErrorEnvelope is an error report as the build's Sentry client
+// sends one: the envelope's header, then one error event.
+const contractErrorEnvelope = `{"event_id":"0123456789abcdef0123456789abcdef","sent_at":"2026-11-23T10:00:00Z"}` + "\n" +
+	`{"type":"event"}` + "\n" +
+	`{"event_id":"0123456789abcdef0123456789abcdef","level":"error","platform":"javascript","exception":{"values":[{"type":"TypeError","value":"x is undefined"}]}}` + "\n"
+
 // accountModelProxy is the service the model routes need and this test does not run.
 const accountModelProxy = "the model proxy"
 
@@ -69,7 +75,7 @@ INSERT INTO notebooks (id, user_id, title) VALUES (2070, '` + testpostgres.Alice
 		// built into the app). Then its removal at sign-out, the presence
 		// beat, and a screen's crash report.
 		{Operation: "POST /api/v1/push/devices", Path: "/api/v1/push/devices", Bearer: "{{phone_access}}", Status: 200,
-			Body: `{"token":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0","kind":"apns","environment":"production","platform":"ios","label":"Alice's iPhone","language":"en","session_id":"{{phone_session}}","app_version":"1.1.0","update_id":"01a1e03b-db26-7530-aac0-81d0fffb29cc","runtime_version":"4a69ecbff714"}`},
+			Body: `{"token":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0","kind":"apns","environment":"production","platform":"ios","label":"Alice's iPhone","language":"en","session_id":"{{phone_session}}","app_version":"1.2.0","update_id":null,"runtime_version":"0f3421d6"}`},
 		{Operation: "DELETE /api/v1/push/devices", Path: "/api/v1/push/devices?token=0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0", Bearer: "{{phone_access}}", Status: 204},
 		{Operation: "GET /api/v1/push/preferences", Path: "/api/v1/push/preferences", Status: 200},
 		{Operation: "PUT /api/v1/push/preferences", Path: "/api/v1/push/preferences", Body: `{"choices":{"output":false}}`, Status: 200},
@@ -78,7 +84,13 @@ INSERT INTO notebooks (id, user_id, title) VALUES (2070, '` + testpostgres.Alice
 		{Operation: "PUT /api/v1/presence", Path: "/api/v1/presence", Body: `{"client_id":"00112233445566778899aabbccddeeff","active":true}`, Status: 204},
 		{Operation: "PUT /api/v1/presence", Path: "/api/v1/presence", Body: `{"client_id":"00112233445566778899aabbccddeeff","active":false}`, Status: 204},
 		{Operation: "POST /api/v1/client-errors", Path: "/api/v1/client-errors", Status: 204,
-			Body: `{"kind":"error-boundary","name":"TypeError","stack":"at InboxScreen (index.bundle:1:2)","path":"/(app)/inbox","build":"1.1.0 (4)"}`},
+			Body: `{"kind":"error-boundary","name":"TypeError","stack":"at InboxScreen (index.bundle:1:2)","path":"/(app)/inbox","build":"1.2.0 (5)"}`},
+		// Error reports (lib/errors/errorReports.ts): asked once a run
+		// whether the server takes them, then a report, as a Sentry
+		// envelope. Both are sent with fetch, without a credential.
+		{Operation: "GET /api/v1/errors", Path: "/api/v1/errors", Anonymous: true, Status: 200},
+		{Operation: "POST /api/v1/errors/app", Path: "/api/v1/errors/app", Anonymous: true, Status: 200,
+			ContentType: "application/x-sentry-envelope", Body: contractErrorEnvelope},
 		{Operation: "GET /api/v1/support-contact", Path: "/api/v1/support-contact", Status: 200},
 
 		// Settings: instructions, citations, API access.
@@ -96,13 +108,11 @@ INSERT INTO notebooks (id, user_id, title) VALUES (2070, '` + testpostgres.Alice
 		// here; their answers are held to the snapshot by the routes' own
 		// tests (internal/chat, internal/modelchoices), not by this one.
 		{Operation: "GET /api/v1/users/me/llm-setup-status", Path: "/api/v1/users/me/llm-setup-status", Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
-		{Operation: "GET /api/v1/global-model-connections", Path: "/api/v1/global-model-connections", Status: 200},
 		{Operation: "GET /api/v1/model-connections", Path: "/api/v1/model-connections", Status: 200},
 		{Operation: "GET /api/v1/users/me/chat-model", Path: "/api/v1/users/me/chat-model", Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
 		{Operation: "PUT /api/v1/users/me/chat-model", Path: "/api/v1/users/me/chat-model", Body: `{"model":null}`, Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
 		{Operation: "GET /api/v1/users/me/model-roles", Path: "/api/v1/users/me/model-roles", Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
 		{Operation: "PUT /api/v1/users/me/model-roles", Path: "/api/v1/users/me/model-roles", Body: `{"vision":null}`, Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
-		{Operation: "PUT /api/v1/users/me/model-roles", Path: "/api/v1/users/me/model-roles", Body: `{"image":null}`, Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
 		{Operation: "GET /api/v1/users/me/quick-model", Path: "/api/v1/users/me/quick-model", Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
 		{Operation: "PUT /api/v1/users/me/quick-model", Path: "/api/v1/users/me/quick-model", Body: `{"model":null}`, Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
 		{Operation: "GET /api/v1/users/me/studio-model", Path: "/api/v1/users/me/studio-model", Status: 503, Unavailable: accountModelProxy, Why: accountModelProxyWhy},
@@ -141,11 +151,6 @@ INSERT INTO notebooks (id, user_id, title) VALUES (2070, '` + testpostgres.Alice
 		// deployment does not configure (TTS_SERVICE).
 		{Operation: "GET /api/v1/podcasts/languages", Path: "/api/v1/podcasts/languages", Status: 503, Unavailable: "the speech service (TTS_SERVICE is not configured here)",
 			Why: "a server without speech has no languages; the Studio's picker shows the server's sentence"},
-		// A Mermaid diagram in an answer, drawn by the server
-		// (lib/render/mermaid/mermaidClient.ts; not in the builds'
-		// openapi.json).
-		{Operation: "POST /api/v1/diagrams/mermaid", Path: "/api/v1/diagrams/mermaid", Body: `{"code":"graph TD; A-->B","theme":"light"}`, Status: 404,
-			Why: "retired: installedbuilds.Retired says what the build does with it"},
 
 		// More → Admin (a superuser's screens).
 		{Operation: "GET /api/v1/model-providers", Path: "/api/v1/model-providers", Status: 200},

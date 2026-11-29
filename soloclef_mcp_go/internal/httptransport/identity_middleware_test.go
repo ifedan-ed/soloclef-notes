@@ -10,6 +10,7 @@ import (
 
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/httptransport"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keycheck"
+	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/keyscope"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/mcpserver"
 	"git.danvics.com/danvics/soloclef/soloclef_mcp_go/internal/settings"
 )
@@ -18,17 +19,33 @@ import (
 // and a key it does not list is the API being unreachable.
 type verdicts map[string]keycheck.Verdict
 
-func (v verdicts) Check(_ context.Context, key string) (keycheck.Verdict, error) {
+// allAccess is the scope every working key here has, unless scopedKeys
+// names another.
+var allAccess = keyscope.Scope{Access: "all"}
+
+// scopedKeys are the working keys with a scope of their own.
+var scopedKeys = map[string]keyscope.Scope{
+	"sc_pat_reader": {Access: "read", Groups: []string{"notes_search", "pubmed"}},
+}
+
+func (v verdicts) Check(_ context.Context, key string) (keycheck.Answer, error) {
 	verdict, known := v[key]
 	if !known {
-		return 0, keycheck.ErrUnavailable
+		return keycheck.Answer{}, keycheck.ErrUnavailable
 	}
-	return verdict, nil
+	if verdict != keycheck.Valid {
+		return keycheck.Answer{Verdict: verdict}, nil
+	}
+	scope, scoped := scopedKeys[key]
+	if !scoped {
+		scope = allAccess
+	}
+	return keycheck.Answer{Verdict: verdict, Scope: scope}, nil
 }
 
 // probeKeys is what the transport tests' API says: sc_pat_probe and
 // sc_pat_remote work.
-var probeKeys = verdicts{"sc_pat_probe": keycheck.Valid, "sc_pat_remote": keycheck.Valid, "sc_pat_revoked": keycheck.Invalid, "sc_pat_off": keycheck.AccessOff}
+var probeKeys = verdicts{"sc_pat_probe": keycheck.Valid, "sc_pat_remote": keycheck.Valid, "sc_pat_revoked": keycheck.Invalid, "sc_pat_off": keycheck.AccessOff, "sc_pat_reader": keycheck.Valid}
 
 func served(t *testing.T, configuration settings.Settings) *httptest.Server {
 	t.Helper()
@@ -194,5 +211,57 @@ func TestAPreflightIsAnsweredWithoutACredential(t *testing.T) {
 	}
 	if exposed := response.Header.Get("Access-Control-Expose-Headers"); exposed != "Mcp-Session-Id" {
 		t.Errorf("exposed headers are %q", exposed)
+	}
+}
+
+// rpc posts one JSON-RPC message with the key and returns the SSE body.
+func rpc(t *testing.T, address, key, message string) string {
+	t.Helper()
+	request, err := http.NewRequestWithContext(context.Background(), "POST", address, strings.NewReader(message))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	request.Header.Set("Authorization", "Bearer "+key)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+// A read-only key is listed only its tools, and a call to another tool is
+// refused in words before it reaches the API; a full-access key is listed
+// every tool.
+func TestAKeyIsListedAndAllowedOnlyItsScopesTools(t *testing.T) {
+	front := served(t, keysOnly())
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+
+	limited := rpc(t, front.URL+"/mcp", "sc_pat_reader", list)
+	for _, tool := range []string{"soloclef_search_knowledge_base", "soloclef_pubmed_search"} {
+		if !strings.Contains(limited, `"name":"`+tool+`"`) {
+			t.Errorf("the read-only key is not listed %s: %s", tool, limited)
+		}
+	}
+	for _, tool := range []string{"soloclef_add_document", "soloclef_delete_document", "soloclef_arxiv_search", "soloclef_get_document"} {
+		if strings.Contains(limited, `"name":"`+tool+`"`) {
+			t.Errorf("the read-only key is listed %s", tool)
+		}
+	}
+	full := rpc(t, front.URL+"/mcp", "sc_pat_probe", list)
+	if strings.Count(full, `"name":"soloclef_`) != 10 {
+		t.Errorf("the full-access key is listed %d tools", strings.Count(full, `"name":"soloclef_`))
+	}
+
+	refused := rpc(t, front.URL+"/mcp", "sc_pat_reader",
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"soloclef_delete_document","arguments":{"document_id":1}}}`)
+	if !strings.Contains(refused, `"isError":true`) || !strings.Contains(refused, "does not have access to this tool") {
+		t.Errorf("a delete by the read-only key: %s", refused)
 	}
 }

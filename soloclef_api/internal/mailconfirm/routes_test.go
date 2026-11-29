@@ -49,6 +49,12 @@ func (g *guard) Send(_ context.Context, ownerID, draftID, token, hash string, ac
 	return g.view("sent"), g.err
 }
 
+func (g *guard) Edit(_ context.Context, ownerID, draftID string, edit maildrafts.Edit) (maildrafts.View, error) {
+	encoded, _ := json.Marshal(edit)
+	g.asked = append(g.asked, "edit|"+ownerID+"|"+draftID+"|"+string(encoded))
+	return g.view("pending"), g.err
+}
+
 func (g *guard) Discard(_ context.Context, ownerID, draftID string) (maildrafts.View, error) {
 	g.asked = append(g.asked, "discard|"+ownerID+"|"+draftID)
 	return g.view("discarded"), g.err
@@ -89,7 +95,7 @@ func TestOnlyAPersonInASessionCanConfirmOrSend(t *testing.T) {
 	for _, method := range []principal.Method{principal.MethodPersonalAccessToken} {
 		g := &guard{}
 		program := principal.Principal{UserID: ada, Method: method}
-		for _, path := range []string{ConfirmationPath, SendPath, DiscardPath} {
+		for _, path := range []string{ConfirmationPath, SendPath, EditPath, DiscardPath} {
 			if got := serve(t, g, program, http.MethodPost, at(path), `{"confirmation":"go-ahead","content_hash":"sha256:abc"}`); got.Code != http.StatusForbidden {
 				t.Errorf("%s reached %s: %d", method, path, got.Code)
 			}

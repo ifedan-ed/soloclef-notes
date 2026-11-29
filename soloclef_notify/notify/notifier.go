@@ -41,7 +41,8 @@
 // # Payloads
 //
 // A push says a generic title ("Slide deck ready"), the notebook's name at
-// most, and a path in the phone app, because Expo relays what it is given.
+// most, and a path in the phone app, because Apple and Google carry what they
+// are given to the phone.
 // The inbox row may say more (a file's name, why it failed): it never
 // leaves this server.
 //

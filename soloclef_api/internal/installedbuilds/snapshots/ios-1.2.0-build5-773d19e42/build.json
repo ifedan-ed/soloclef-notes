@@ -1,0 +1,15 @@
+{
+  "build": "iPhone 1.2.0 (App Store build 5)",
+  "platform": "ios",
+  "app_version": "1.2.0",
+  "store_build": "5",
+  "update_channel": "production",
+  "source_commit": "773d19e42daa56627578f6726d2fd64f353838a2",
+  "source_branch": "app/go-api",
+  "taken": "2026-11-24",
+  "published": true,
+  "update_ids": [
+    "01a20ad8-ba07-7a06-a835-138f037b6919"
+  ],
+  "openapi_sha256": "8b53243fa902c6245e8ae2ee6b0edfe22cd3a5a238b6114f902054a7287220ca"
+}

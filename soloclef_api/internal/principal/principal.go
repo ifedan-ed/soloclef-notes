@@ -29,6 +29,14 @@ type Principal struct {
 	// the token a second time and perhaps reading a different one than the
 	// gate accepted.
 	SessionID string
+	// KeyID is the API key's personal_access_tokens.id; 0 for a session.
+	KeyID int64
+	// KeyAccess and KeyTools are an API key's scope as stored
+	// (personal_access_tokens.access and .tools); both empty for a session.
+	// They are kept as the stored text, not interpreted here:
+	// internal/apikeyscopes decides what they allow, inside the gate.
+	KeyAccess string
+	KeyTools  []string
 }
 
 // IsGated reports whether the caller is a program acting for the account (an

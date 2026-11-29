@@ -91,17 +91,12 @@ func TestAFilterThatIsNotUnderstoodIsRefusedByName(t *testing.T) {
 	}
 }
 
-// iPhone 1.1.0 from the App Store still asks for the retired announcements
-// tab; it must be an empty view, never every row.
-func TestTheRetiredAnnouncementsTabIsEmpty(t *testing.T) {
-	got, failures := readView(url.Values{"category": {"announcements"}}, true)
-	if len(failures) != 0 {
-		t.Fatalf("failures %v", failures)
-	}
-	if !got.none {
-		t.Fatalf("%+v, want a view that matches nothing", got)
-	}
-	if _, failures := readView(url.Values{"category": {"news"}}, true); len(failures) != 1 {
-		t.Fatalf("an unknown category must still be refused, got %v", failures)
+// A tab that is gone (announcements) is refused like any unknown one, never
+// answered as the whole inbox.
+func TestARemovedTabIsRefused(t *testing.T) {
+	for _, name := range []string{"announcements", "news"} {
+		if _, failures := readView(url.Values{"category": {name}}, true); len(failures) != 1 {
+			t.Errorf("category %q: want it refused, got %v", name, failures)
+		}
 	}
 }

@@ -115,7 +115,9 @@ func run(t *testing.T, tools *Tools, userID, name, args string, registry *citati
 	t.Helper()
 	for _, made := range tools.ForTurn(userID) {
 		if made.Name == name {
-			return made.Run(context.Background(), tool.Call{Name: name, Args: json.RawMessage(args), Citations: registry})
+			// A call the person approved: the changing tools refuse any
+			// other (TestAFileChangeNobodyApprovedIsRefused).
+			return made.Run(context.Background(), tool.Call{Name: name, Args: json.RawMessage(args), Citations: registry, Approved: true})
 		}
 	}
 	t.Fatalf("no tool %s", name)
@@ -143,8 +145,8 @@ func TestReadingAsksAndWritingAsksEveryTime(t *testing.T) {
 				t.Errorf("%s: approval %v, parallel %v", each.Name, each.Approval, each.Parallel)
 			}
 		case CreateTool, TrashTool:
-			if each.Approval != tool.AlwaysAsk || each.Parallel {
-				t.Errorf("%s: approval %v, parallel %v", each.Name, each.Approval, each.Parallel)
+			if each.Approval != tool.AlwaysAsk || each.Parallel || each.MustAsk == nil || !each.MustAsk(nil) {
+				t.Errorf("%s: approval %v, parallel %v, must ask %v", each.Name, each.Approval, each.Parallel, each.MustAsk != nil)
 			}
 		}
 	}
@@ -337,5 +339,28 @@ func TestNoRedirectCarriesTheAppPassword(t *testing.T) {
 	}
 	if carried.Load() {
 		t.Error("a redirect carried the app password to another server")
+	}
+}
+
+// Creating a file and binning one refuse a call nobody approved, whatever
+// the agent loop did: nothing reaches Nextcloud.
+func TestAFileChangeNobodyApprovedIsRefused(t *testing.T) {
+	w := setUp(t)
+	before := len(w.cloud.Requests())
+	for name, args := range map[string]string{
+		CreateTool: `{"folder": "/Notes", "name": "unasked.md", "content": "x"}`,
+		TrashTool:  `{"path": "/Notes/plan.md"}`,
+	} {
+		for _, made := range w.tools.ForTurn(ada) {
+			if made.Name != name {
+				continue
+			}
+			if _, err := made.Run(context.Background(), tool.Call{Name: name, Args: json.RawMessage(args), Citations: citation.NewRegistry()}); !errors.Is(err, errNotApproved) {
+				t.Errorf("%s ran unapproved: %v", name, err)
+			}
+		}
+	}
+	if after := w.cloud.Requests(); len(after) != before {
+		t.Errorf("an unapproved change reached Nextcloud: %v", after[before:])
 	}
 }

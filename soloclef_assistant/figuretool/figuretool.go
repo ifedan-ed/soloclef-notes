@@ -32,8 +32,17 @@ import (
 // card.
 const ToolName = figurekit.ToolName
 
-// Guidance is the line the system prompt offers the tool with.
-const Guidance = figurekit.Guidance
+// Guidance is the line the system prompt offers the tool with: figurekit's
+// rule of when to draw, then that draw_figure comes first. The website and
+// the phone draw a Mermaid fence on screen, but every export (copy, PDF,
+// Markdown) keeps it as code, while a draw_figure figure is the same
+// everywhere; so Mermaid is kept for the kinds draw_figure cannot draw.
+const Guidance = figurekit.Guidance + " " + OnlyThisTool
+
+// OnlyThisTool is the line that puts draw_figure first and leaves Mermaid
+// only the diagram kinds it lacks. It is said only where the tool is
+// offered; a turn without it is told nothing about drawing.
+const OnlyThisTool = "Draw charts and diagrams with draw_figure: its figures appear in the answer, its PDF and the phone alike. Write a Mermaid block only for a kind draw_figure cannot draw (a sequence, Gantt, state or entity-relationship diagram)."
 
 // Tool is draw_figure. It runs unasked (it draws in the answer and sends
 // nothing anywhere) and beside other calls (it reads nothing and writes

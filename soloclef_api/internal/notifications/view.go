@@ -17,8 +17,8 @@ type view struct {
 	// types is the types the view keeps; nil keeps every type. A `type`,
 	// a `category` and a `source_type` together keep their intersection.
 	types []string
-	// none says the view matches no row: filters with no type in common, or
-	// the retired announcements tab. The routes answer it without a query.
+	// none says the view matches no row: filters with no type in common.
+	// The routes answer it without a query.
 	// It is a flag, not a made-up type in types, because a placeholder type
 	// has to reach Postgres to match nothing, and the one used before
 	// ("\x00none") was refused there (a NUL is not valid text), so every
@@ -63,13 +63,6 @@ func readView(query url.Values, paging bool) (view, []errorenvelope.Failure) {
 		switch name {
 		case statusCategory:
 			out.narrow(statusTypes)
-		case retiredAnnouncementsCategory:
-			// Announcements are gone, but iPhone 1.1.0 from the App Store
-			// still asks for (and clears) this tab every time the Inbox
-			// opens and shows an error on a 422. It is an empty view: no
-			// rows, nothing to clear.
-			// installed-builds: notifications-announcements-tab
-			out.none = true
 		default:
 			fail("category", "category must be "+statusCategory)
 		}

@@ -2,16 +2,20 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { type WebSearchConnection, webSearchConnectApi } from "../api/web-search-connect-api";
+import {
+	type KeyChoice,
+	type WebSearchConnection,
+	webSearchConnectApi,
+} from "../api/web-search-connect-api";
 import { isResearchSourcesKey, type WebSearchProvider } from "../model/web-search-providers";
 
 const LIST_KEY = ["web-search-connections"] as const;
 
 /**
- * The account's Exa, Tavily and Browserbase connections (masked, or the
- * server's), and the two writes. After
- * either, the research box's status is asked again in every notebook, so
- * "Not connected" and the chat's Exa/Tavily tools follow at once.
+ * The account's Exa, Tavily and Browserbase keys (its own, masked, and
+ * whether the server has one) and the three writes. After each, the
+ * research box's status is asked again in every notebook, so "Not set up"
+ * and the chat's tools follow at once.
  */
 export function useWebSearchConnections() {
 	const client = useQueryClient();
@@ -28,6 +32,14 @@ export function useWebSearchConnections() {
 		]);
 	}, [client]);
 
+	const replaceRow = useCallback(
+		(saved: WebSearchConnection) =>
+			client.setQueryData<WebSearchConnection[]>(LIST_KEY, (list) =>
+				list ? list.map((row) => (row.provider === saved.provider ? saved : row)) : [saved]
+			),
+		[client]
+	);
+
 	const connect = useMutation({
 		mutationFn: ({
 			provider,
@@ -41,9 +53,16 @@ export function useWebSearchConnections() {
 		// The card says why a key was refused, under its field.
 		meta: { suppressGlobalErrorToast: true },
 		onSuccess: (saved: WebSearchConnection) => {
-			client.setQueryData<WebSearchConnection[]>(LIST_KEY, (list) =>
-				list ? list.map((row) => (row.provider === saved.provider ? saved : row)) : [saved]
-			);
+			replaceRow(saved);
+			void settle();
+		},
+	});
+
+	const choose = useMutation({
+		mutationFn: ({ provider, uses }: { provider: WebSearchProvider; uses: KeyChoice }) =>
+			webSearchConnectApi.choose(provider, uses),
+		onSuccess: (saved: WebSearchConnection) => {
+			replaceRow(saved);
 			void settle();
 		},
 	});
@@ -53,5 +72,5 @@ export function useWebSearchConnections() {
 		onSettled: () => void settle(),
 	});
 
-	return { connections: data, loading: isLoading, connect, disconnect };
+	return { connections: data, loading: isLoading, connect, disconnect, choose };
 }

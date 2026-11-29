@@ -22,11 +22,12 @@ import (
 type Guard interface {
 	Confirm(ctx context.Context, ownerID, draftID string) (maildrafts.View, error)
 	Send(ctx context.Context, ownerID, draftID, token, presentedHash string, acknowledged []string) (maildrafts.View, error)
+	Edit(ctx context.Context, ownerID, draftID string, edit maildrafts.Edit) (maildrafts.View, error)
 	Discard(ctx context.Context, ownerID, draftID string) (maildrafts.View, error)
 	Waiting(ctx context.Context, ownerID string) (maildrafts.WaitingList, error)
 }
 
-// Routes serves the four routes. Every field is required.
+// Routes serves the five routes. Every field is required.
 type Routes struct {
 	Guard  Guard
 	Errors errorenvelope.Writer
@@ -41,7 +42,7 @@ func (r Routes) Check() error {
 	return nil
 }
 
-// Register adds the four operations.
+// Register adds the five operations.
 func (r Routes) Register(api huma.API) {
 	type draft struct {
 		DraftID string `path:"draft_id" doc:"The draft's id"`
@@ -57,6 +58,10 @@ func (r Routes) Register(api huma.API) {
 	huma.Register(api, operation("send-mail-draft", SendPath, "Send a confirmed mail draft",
 		"Sends the stored draft if the go-ahead is valid, unspent, the caller's, the draft unchanged since it was shown, and every unusual point the go-ahead listed acknowledged. A session only."),
 		func(context.Context, *draft) (*huma.StreamResponse, error) { return stream(r.send), nil })
+	huma.Register(api, operation("edit-mail-draft", EditPath, "Edit a mail draft",
+		"Replaces a waiting draft's recipients, subject and text, and the files it keeps, if it still holds the content named by content_hash. "+
+			"Answers with the edited draft and a new go-ahead for it; every earlier go-ahead is void. Nothing is sent. A session only."),
+		func(context.Context, *draft) (*huma.StreamResponse, error) { return stream(r.edit), nil })
 	huma.Register(api, operation("discard-mail-draft", DiscardPath, "Discard a mail draft",
 		"Drops a draft that is waiting. A session only."),
 		func(context.Context, *draft) (*huma.StreamResponse, error) { return stream(r.discard), nil })
@@ -68,7 +73,7 @@ func (r Routes) Register(api huma.API) {
 }
 
 // waiting lists the drafts still waiting. It is held to a session like the
-// other three: the list names whom the person is writing to only by
+// other routes: the list names whom the person is writing to only by
 // subject, but it is the way to a Send button, and a program holding the
 // account's key has no business near one.
 func (r Routes) waiting(ctx huma.Context) {
@@ -156,6 +161,9 @@ func (r Routes) refused(c call, err error) bool {
 	var refusal *maildrafts.Refusal
 	if errors.As(err, &refusal) {
 		status, known := statusOf[refusal.Code]
+		if !known {
+			status, known = editStatusOf[refusal.Code]
+		}
 		if !known {
 			status = http.StatusBadRequest
 		}

@@ -178,13 +178,18 @@ func newWorldFor(tb testing.TB) *world {
 			return checkpoints.DeleteTree(ctx, "chat-"+itoa(threadID))
 		},
 		Tools: listTools,
-		// The typesetting itself is answerpdf's, tested there against the
-		// sandbox image; here Print records what the route asked for.
-		Print: func(_ context.Context, userID string, threadID int64, doc answerpdf.Document) ([]byte, error) {
+		// The typesetting itself is answerpdf's, tested there with Typst;
+		// here Print records what the route asked for.
+		Print: func(ctx context.Context, doc answerpdf.Document) ([]byte, error) {
 			if failure := w.printErr.Load(); failure != nil {
+				if errors.Is(*failure, context.DeadlineExceeded) {
+					// A slow render: it runs until the route's limit.
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
 				return nil, *failure
 			}
-			w.printed = append(w.printed, printedAnswer{userID: userID, threadID: threadID, doc: doc})
+			w.printed = append(w.printed, printedAnswer{doc: doc})
 			return []byte("%PDF-1.7 answer"), nil
 		},
 		Events:   routeanalytics.Capture{Sink: w.events},
@@ -222,9 +227,7 @@ func newWorldFor(tb testing.TB) *world {
 
 // printedAnswer is one call of Print.
 type printedAnswer struct {
-	userID   string
-	threadID int64
-	doc      answerpdf.Document
+	doc answerpdf.Document
 }
 
 // answered is one answer.

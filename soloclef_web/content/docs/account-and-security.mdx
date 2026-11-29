@@ -112,13 +112,24 @@ Light, dark or system theme, and the language, are in the avatar menu.
 
 API keys and AI agents can only act for you while API and agent access, under
 Settings, API access, is on. It is off for a new account. While it is on,
-they can read and change everything in your account. Turn it off to cut every
-agent off at once, even ones with a valid key.
+they can do what their key allows. Turn it off to cut every agent off at once,
+even ones with a valid key.
 
 To make a key, choose Create API key, give it a name and, if you like, an
-expiry in days. Copy the key when it is shown: it is shown only once. The list
-shows each key's first characters, when it expires and when it was last used.
-Delete a key to stop it working. See
+expiry in days, and choose its access:
+
+- All access: everything you can do, through any API route.
+- Read only: only the tools you tick, from notes search, listing and reading
+  documents, PubMed, arXiv, and medRxiv and bioRxiv.
+- Read and write: the same, plus adding, editing and deleting documents if
+  you tick it.
+
+A key with read only or read and write access can use nothing else: an agent
+is listed only its tools, and any other request is refused. Copy the key when
+it is shown: it is shown only once. The list shows each key's first
+characters, its access, when it expires and when it was last used. Delete a
+key to stop it working. Keys made before access could be chosen have all
+access. See
 [Connect your agent](/docs/connect-your-agent) for what to do with it.
 
 ## Deleting your account

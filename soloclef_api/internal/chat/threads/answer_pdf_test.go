@@ -1,7 +1,12 @@
 package threads
 
 import (
+	"encoding/json"
+
+	"context"
 	"errors"
+	figures "github.com/ifedan-ed/figures-go"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -39,16 +44,13 @@ func TestExportingAnAnswerAsPDF(t *testing.T) {
 		t.Fatalf("printed %d times", len(w.printed))
 	}
 	first := w.printed[0]
-	if first.userID != ada || first.threadID != 1 {
-		t.Errorf("printed for %s in thread %d", first.userID, first.threadID)
-	}
 	want := answerpdf.Document{
 		Question: "What is <mitosis> & why?",
 		Date:     time.Date(2026, 1, 1, 10, 0, 1, 0, time.UTC),
-		Answer:   "Four phases &#91;1&#93;.",
+		Parts:    []answerpdf.Part{{Text: "Four phases \uE0001\uE001."}},
 		Sources:  []answerpdf.Source{{Name: "Cell cycle notes, p. 12"}},
 	}
-	if first.doc.Question != want.Question || !first.doc.Date.Equal(want.Date) || first.doc.Answer != want.Answer ||
+	if first.doc.Question != want.Question || !first.doc.Date.Equal(want.Date) || !reflect.DeepEqual(first.doc.Parts, want.Parts) ||
 		len(first.doc.Sources) != 1 || first.doc.Sources[0] != want.Sources[0] {
 		t.Errorf("document\n got %+v\nwant %+v", first.doc, want)
 	}
@@ -94,21 +96,52 @@ func TestAnAnswerPDFIsTheOwnersAlone(t *testing.T) {
 
 func TestAnAnswerPDFThatCannotBeMade(t *testing.T) {
 	w := newWorld(t)
+	limit := printLimit
+	printLimit = 200 * time.Millisecond
+	t.Cleanup(func() { printLimit = limit })
 	for _, c := range []struct {
 		err     error
 		status  int
 		message string
-		retry   string
 	}{
-		{ErrPrintBusy, 503, ErrPrintBusy.Error(), "60"},
-		{ErrPrintUnavailable, 503, ErrPrintUnavailable.Error(), ""},
-		{errors.New("LibreOffice fell over at /tmp/x"), 500, printFailed, ""},
+		{errors.New("answerpdf: the answer could not be typeset: <stdin>:3:1: error"), 500, printFailed},
+		{context.DeadlineExceeded, 503, printSlow},
 	} {
 		w.printErr.Store(&c.err)
 		got := w.call(ada, "GET", answerPDF, "")
 		w.refusedWith(c.err.Error(), got, c.status, c.message)
-		if got.header.Get("Retry-After") != c.retry {
-			t.Errorf("%v: Retry-After %q", c.err, got.header.Get("Retry-After"))
-		}
+	}
+}
+
+func TestAnAnswerPDFKeepsWhatItsCardsDrew(t *testing.T) {
+	w := newWorld(t)
+	args, _ := figures.Example("bar_chart")
+	content, err := json.Marshal([]map[string]any{
+		{"type": "text", "text": "The chart below."},
+		{"type": "tool-call", "toolCallId": "c1", "toolName": "draw_figure", "args": json.RawMessage(args),
+			"result": map[string]any{"title": "x", "svg": "<svg/>", "svg_dark": "<svg/>"}},
+		{"type": "tool-call", "toolCallId": "c2", "toolName": "web_crawl", "args": map[string]any{},
+			"result": map[string]any{"status": "completed", "pages": []any{map[string]any{"url": "https://example.org/a", "status": "success"}}}},
+		{"type": "text", "text": "After it."},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`INSERT INTO new_chat_messages (id, role, content, thread_id, author_id, turn_id, created_at) VALUES
+	  (105, 'ASSISTANT', $1, 1, NULL, '1:2000', '2026-01-01T23:40:00Z')`, string(content))
+	if got := w.call(ada, "GET", "/api/v1/threads/1/messages/105/pdf", ""); got.status != 200 {
+		t.Fatalf("the PDF: %d %s", got.status, got.raw)
+	}
+	parts := w.printed[0].doc.Parts
+	if len(parts) != 4 || parts[0].Text != "The chart below." || parts[3].Text != "After it." {
+		t.Fatalf("parts %+v", parts)
+	}
+	// The figure is drawn again from its arguments, not taken from the
+	// card ("<svg/>"), and the page read is a line.
+	if f := parts[1].Drawn.Figure; f == nil || len(f.SVG) < 1000 {
+		t.Errorf("figure %+v", parts[1].Drawn)
+	}
+	if parts[2].Drawn.Note != "Read: https://example.org/a" {
+		t.Errorf("note %q", parts[2].Drawn.Note)
 	}
 }

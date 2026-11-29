@@ -33,14 +33,14 @@ owner runs, so the owner decides which provider answers each job.
 | Choose a hosted parser | The whole file | The parser you chose: Datalab, LlamaParse or Unstructured |
 | Turn on Vision | The pictures in the file | The vision model's provider |
 | Make an audio or video overview | The script to be read aloud | The speech model's provider |
-| Search for new sources | Your search words | The service you search: PubMed, arXiv, medRxiv and bioRxiv, or Exa or Tavily with your own key |
+| Search for new sources | Your search words | The service you search: PubMed, arXiv, medRxiv and bioRxiv, or Exa or Tavily |
 | Add a search result or a web page | The page's address | The site that serves it. The server fetches the page itself. |
 | Use a tool of an MCP server you added | What the tool is given | That MCP server |
 | Pick files from Google Drive or Nextcloud | Nothing extra. The server fetches only the files you picked. | Google or your Nextcloud |
 | Let the assistant read your mail | The text of the messages and attachments it reads | The model in use, and the vision model for pictures |
 | Press Send on a mail draft | The message as shown on the card | The JMAP mail server of that mailbox, which sends it |
 | Connect an agent | Whatever the agent asks for, while API access is on | Your agent and its model provider |
-| Get a push on your phone | A short title, such as "Slide deck ready", and at most the notebook's name | Apple for an iPhone, Expo's push service for an Android phone |
+| Get a push on your phone | A short title, such as "Slide deck ready", and at most the notebook's name | Apple for an iPhone, Google's Firebase Cloud Messaging for an Android phone |
 | Get an email from <BrandName /> | The email, including an automation's full result | The server's mail service, then your own mail provider |
 | Sign in with single sign-on | Your sign-in, after which the provider tells the server your email address | The server owner's single sign-on service |
 
@@ -56,8 +56,9 @@ A Studio output you share with a public link can be opened by anyone with
 the link, until it expires or you revoke it. Chats, notebooks and sources
 cannot be shared.
 
-Agents and API keys can read and change everything in your account while API
-access is on (see [Connect your agent](/docs/connect-your-agent)).
+Agents and API keys can do what their key allows while API access is on: an
+all-access key everything in your account, a limited key only the tools it was
+given (see [Connect your agent](/docs/connect-your-agent)).
 
 The assistant cannot send mail by itself. It can only prepare a draft, which
 is sent when you press Send.

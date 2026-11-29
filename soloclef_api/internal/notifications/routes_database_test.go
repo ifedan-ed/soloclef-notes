@@ -113,16 +113,11 @@ INSERT INTO notifications (id, user_id, type, title, message, read, metadata, cr
 	expect("her unread in the tab, without the old type", status, body, 200, `{"total_unread":4,"recent_unread":2}`)
 	status, body = as(alice, "GET", UnreadCountPath+"?category=status&type=document_processing")
 	expect("her unread of one type", status, body, 200, `{"total_unread":2,"recent_unread":2}`)
-	// The retired announcements tab (iPhone 1.1.0 still asks for it) and
-	// filters with no type in common are empty, never an error: these go
+	// Filters with no type in common are empty, never an error: this goes
 	// through the real routes and Postgres, which refused the NUL
-	// placeholder these views once sent.
+	// placeholder such views once sent. A removed tab is refused.
 	status, body = as(alice, "GET", UnreadCountPath+"?category=announcements")
-	expect("the retired announcements tab's count", status, body, 200, `{"total_unread":0,"recent_unread":0}`)
-	status, body = as(alice, "GET", ListPath+"?category=announcements")
-	expect("the retired announcements tab", status, body, 200, `{"items":[],"total":0,"has_more":false,"next_offset":null}`)
-	status, body = as(alice, "GET", ListPath+"?category=announcements&filter=unread&limit=20")
-	expect("the retired tab, unread", status, body, 200, `"items":[],"total":0`)
+	expect("the removed announcements tab's count", status, body, 422, "category")
 	status, body = as(alice, "GET", ListPath+"?type=document_processing&source_type=connector:GOOGLE_DRIVE_CONNECTOR")
 	expect("filters with no type in common", status, body, 200, `"items":[],"total":0`)
 	status, body = as(alice, "GET", SourceTypesPath)
@@ -160,7 +155,7 @@ INSERT INTO notifications (id, user_id, type, title, message, read, metadata, cr
 		t.Error("marking hers read marked his")
 	}
 	status, body = as(alice, "DELETE", ListPath+"?category=announcements")
-	expect("clearing the retired tab clears nothing", status, body, 200, `"deleted_count":0`)
+	expect("clearing the removed tab", status, body, 422, "category")
 	status, body = as(alice, "DELETE", ListPath+"?category=status&filter=errors")
 	expect("her clear of one view", status, body, 200, `"deleted_count":1`)
 	status, body = as(alice, "DELETE", ListPath+"?filter=nonsense")

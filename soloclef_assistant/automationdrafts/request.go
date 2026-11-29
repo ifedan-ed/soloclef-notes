@@ -31,6 +31,9 @@ type arguments struct {
 	EmailMe      bool    `json:"email_me"`
 	Model        string  `json:"model"`
 	Replaces     string  `json:"replaces_draft_id"`
+	// Version is the draft_version of the draft a revision is made from
+	// (revise.go).
+	Version string `json:"draft_version"`
 }
 
 // parameters is the arguments' schema, as the model sees it.
@@ -45,8 +48,9 @@ var parameters = json.RawMessage(`{"type":"object","properties":{` +
 	`"save_results_to_notebook":{"type":"string","description":"Keep each run's result as a note in this notebook, by its title."},` +
 	`"email_me":{"type":"boolean","description":"Email each run's result to the user."},` +
 	`"model":{"type":"string","description":"Only when the user named a model: its name as the model menu lists it. Leave out to run on the user's own chat model."},` +
-	`"replaces_draft_id":{"type":"string","description":"When the user asked in words to change a draft this conversation made: that draft's id. The old card then says it was replaced."}` +
-	`},"required":["name","task"]}`)
+	`"replaces_draft_id":{"type":"string","description":"When the user asked in words to change a draft this conversation made: that draft's id. The old card then says it was replaced. Give only the arguments that change: the rest keep the draft's current values, the user's own changes on the card included."},` +
+	`"draft_version":{"type":"string","description":"With replaces_draft_id: the draft_version of the draft as you were last shown it (in the result that made it, or in the current draft you were shown)."}` +
+	`},"required":[]}`)
 
 // here is what a turn knows that a draft's names are read against.
 type here struct {

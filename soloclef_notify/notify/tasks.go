@@ -8,16 +8,13 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_celery/produce"
 )
 
-// The worker's tasks this step publishes (soloclef_notify/delivery runs
+// The worker's task this step publishes (soloclef_notify/delivery runs
 // them). They go on the default queue: a push is seconds of work and must
 // never wait behind a podcast on the heavy one.
 const (
 	// DeliverTask pushes a batch of inbox rows: args [[id, ...]], and on a
 	// retry kwargs {"devices": {"<id>": [device id, ...]}}.
 	DeliverTask = "notifications.deliver_push"
-	// ReceiptsTask reads Expo's receipts for pushes sent a while ago and
-	// forgets the phones that are gone: no args.
-	ReceiptsTask = "notifications.check_push_receipts"
 )
 
 // DeliverMessage is the message that pushes the rows after the wait.
@@ -67,9 +64,4 @@ func RetryMessage(devices map[int64][]int64, attempt int, after time.Duration) p
 	message := DeliverMessage(ids, attempt, after)
 	message.Kwargs = map[string]any{DevicesKwarg: named}
 	return message
-}
-
-// ReceiptsMessage is the message that reads receipts after the wait.
-func ReceiptsMessage(after time.Duration) produce.Message {
-	return produce.Message{Task: ReceiptsTask, Args: []any{}, Countdown: after}
 }
