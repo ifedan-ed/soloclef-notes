@@ -9,8 +9,9 @@ app, an iPhone app and an MCP server for AI agents.
 ## Get started
 
 Ready-made images for amd64 and arm64 are published on GitHub. You need
-Docker with Compose 2.24+ and a model provider key
-([OpenRouter](https://openrouter.ai/keys) by default).
+Docker with Compose 2.24+
+([install guide](https://docs.docker.com/engine/install/)), git, and a model
+provider key ([OpenRouter](https://openrouter.ai/keys) by default).
 
 ```bash
 git clone https://github.com/ifedan-ed/soloclef-notes soloclef

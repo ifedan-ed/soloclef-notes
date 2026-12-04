@@ -7,7 +7,9 @@ same stack built from source, with every option.
 ## What you need
 
 - A Linux host with Docker Engine 24 or later and Compose 2.24 or later
-  (`docker compose version`).
+  (`docker compose version`). Docker's own guide installs both:
+  [Install Docker Engine](https://docs.docker.com/engine/install/).
+- git, to fetch the files (`apt install git` on Debian and Ubuntu).
 - 2 CPUs, 8 GB of memory and 10 GB of free disk.
 - An API key from a model provider. The quick start uses
   [OpenRouter](https://openrouter.ai/keys), which serves every model Soloclef

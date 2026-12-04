@@ -8,7 +8,9 @@ To run the ready-made images instead of building, see the
 
 ## What you need
 
-- Docker Engine 24 or later with Compose v2.
+- Docker Engine 24 or later with Compose v2
+  ([Install Docker Engine](https://docs.docker.com/engine/install/)).
+- git, to fetch the source.
 - About 8 GB of memory and 10 GB of free disk. The Studio sandbox image
   takes about 2 GB of that.
 - A LiteLLM proxy running on a Docker network of its own on the same
