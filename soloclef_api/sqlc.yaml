@@ -204,6 +204,13 @@ sql:
         package: pushdevices
         out: internal/pushdevices
   - <<: *slice
+    queries: internal/appupdates/queries.sql
+    gen:
+      go:
+        <<: *slice_go
+        package: appupdates
+        out: internal/appupdates
+  - <<: *slice
     queries: internal/appversions/queries.sql
     gen:
       go:

@@ -15,7 +15,6 @@ import {
 	Fragment,
 	type ReactNode,
 	useEffect,
-	useId,
 	useMemo,
 	useState,
 } from "react";
@@ -23,6 +22,7 @@ import { MarkdownText } from "@/components/assistant-ui/markdown-text";
 import { NestedScroll } from "@/components/assistant-ui/nested-scroll";
 import { TextShimmerLoader } from "@/components/prompt-kit/loader";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from "@/components/ui/drawer";
 import { TimelineActivityIndicator } from "@/components/ui/timeline-activity-indicator";
 import {
@@ -234,6 +234,9 @@ const ActivityRow: FC<{
 	action?: ReactNode;
 }> = ({ activity, threadRunning, action }) => {
 	const { status, title } = getActivityPresentation(activity, threadRunning);
+	// A failed, stopped or cut-off step is not listed (Daniel, 2026-12-02: "No need for errors"): the model tries
+	// another way, and the answer says so if nothing worked.
+	if (status === "error" || status === "cancelled" || status === "interrupted") return null;
 	const Icon = getActivityIcon(activity.iconKey, activity.category);
 	const label =
 		status === "running" ? (
@@ -365,6 +368,98 @@ const TraceDetails: FC<{
 	</div>
 );
 
+/**
+ * The Summary of an answer's workings (the same as in the phone app): a
+ * drawer from the bottom on a phone, a dialog on a computer, with the steps and thoughts
+ * listed. Live while it is open: the rows read the message as it streams.
+ */
+const SummaryPanel: FC<{
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	children: ReactNode;
+}> = ({ open, onOpenChange, children }) => {
+	const isMobile = useMediaQuery("(max-width: 767px)");
+	if (isMobile) {
+		return (
+			<Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
+				<DrawerContent className="h-[85vh] max-h-[85vh] overflow-hidden" data-testid="turn-summary">
+					<DrawerHandle />
+					<DrawerTitle className="px-4 pt-3 pb-2 text-center text-base">Summary</DrawerTitle>
+					<div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">{children}</div>
+				</DrawerContent>
+			</Drawer>
+		);
+	}
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent
+				className="flex max-h-[80vh] flex-col gap-3 sm:max-w-lg"
+				data-testid="turn-summary"
+			>
+				<DialogTitle className="text-center text-base">Summary</DialogTitle>
+				<div className="min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
+			</DialogContent>
+		</Dialog>
+	);
+};
+
+/**
+ * Summary under a finished answer, beside Copy (the answer's action row):
+ * opens the same panel with every step of the answer. Nothing when the
+ * answer took no steps.
+ */
+export const TurnSummaryButton: FC<{ showReasoning?: boolean }> = ({ showReasoning = true }) => {
+	const parts = useAuiState(({ message }) => message.parts);
+	const [open, setOpen] = useState(false);
+	const rawParts = parts as readonly TracePartLike[];
+	const journal = useMemo(() => buildActivityLookup(rawParts), [rawParts]);
+	const firstActivityIndices = useMemo(() => firstToolIndexByActivityId(rawParts), [rawParts]);
+	const indices = useMemo(
+		() =>
+			rawParts.flatMap((part, index) => {
+				const kind = getTraceLeafKind({
+					part,
+					index,
+					activities: journal.byId,
+					firstActivityIndices,
+					showReasoning,
+				});
+				if (kind === null) return [];
+				if (kind === "activity") {
+					const id = getToolActivityId(part);
+					const status = id ? journal.byId.get(id)?.status : undefined;
+					if (status === "error" || status === "cancelled" || status === "interrupted") return [];
+				}
+				return [index];
+			}),
+		[rawParts, journal.byId, firstActivityIndices, showReasoning]
+	);
+	if (indices.length === 0) return null;
+	return (
+		<>
+			<Button
+				variant="ghost"
+				size="sm"
+				type="button"
+				className="h-6 px-2 text-muted-foreground text-xs"
+				onClick={() => setOpen(true)}
+				data-testid="turn-summary-button"
+			>
+				Summary
+			</Button>
+			<SummaryPanel open={open} onOpenChange={setOpen}>
+				<TraceDetails
+					indices={indices}
+					activities={journal.byId}
+					firstActivityIndices={firstActivityIndices}
+					showReasoning={showReasoning}
+					threadRunning={false}
+				/>
+			</SummaryPanel>
+		</>
+	);
+};
+
 const TurnHeaderContent: FC<{
 	active: boolean;
 	label: string;
@@ -461,7 +556,6 @@ const TurnSegment: FC<{
 	threadRunning: boolean;
 	turnTimingDisplay: TurnTimingDisplay | null;
 	interaction: SegmentInteractionState | undefined;
-	onOpenChange: (open: boolean) => void;
 	onDrawerOpenChange: (open: boolean) => void;
 }> = ({
 	item,
@@ -472,10 +566,8 @@ const TurnSegment: FC<{
 	threadRunning,
 	turnTimingDisplay,
 	interaction,
-	onOpenChange,
 	onDrawerOpenChange,
 }) => {
-	const id = useId();
 	const isMobile = useMediaQuery("(max-width: 767px)");
 	const reducedMotion = useReducedMotion();
 	const { indices, phase, segmentId } = item;
@@ -537,12 +629,7 @@ const TurnSegment: FC<{
 						logo: getConnectorLogo(currentActivity.integration),
 					}
 				: null;
-	const open = interaction?.open ?? false;
 	const drawerOpen = interaction?.drawerOpen ?? false;
-	// The closed list (inline, on a computer) is out of reach too: a screen
-	// reader does not read it and Tab does not stop in it (the reasoning box
-	// takes focus) until the line opens it.
-	const listClosed = !hasExpandableDetails || !open;
 	// While the answer works, a screen reader hears the line's step once the
 	// line has stayed on it a moment, never each change, never the clock
 	// (settled-announcement.ts).
@@ -557,23 +644,14 @@ const TurnSegment: FC<{
 			threadRunning={threadRunning}
 		/>
 	);
+	// The line opens the Summary panel, on a phone and on a computer alike (the inline list is gone).
 	const toggle = () => {
 		if (!hasExpandableDetails) return;
-		if (isMobile) {
-			onDrawerOpenChange(true);
-			trackActivityTraceInteraction("segment_expanded", {
-				activityCount: segmentActivities.length,
-				reasoningCount: indices.filter((index) => parts[index]?.type === "reasoning").length,
-				surface: "mobile_drawer",
-			});
-			return;
-		}
-		const next = !open;
-		onOpenChange(next);
-		trackActivityTraceInteraction(next ? "segment_expanded" : "segment_collapsed", {
+		onDrawerOpenChange(true);
+		trackActivityTraceInteraction("segment_expanded", {
 			activityCount: segmentActivities.length,
 			reasoningCount: indices.filter((index) => parts[index]?.type === "reasoning").length,
-			surface: "desktop_inline",
+			surface: isMobile ? "mobile_drawer" : "desktop_dialog",
 		});
 	};
 	return (
@@ -589,8 +667,8 @@ const TurnSegment: FC<{
 				type="button"
 				onClick={hasExpandableDetails ? toggle : undefined}
 				disabled={!hasExpandableDetails}
-				aria-expanded={hasExpandableDetails ? (isMobile ? drawerOpen : open) : undefined}
-				aria-controls={hasExpandableDetails ? id : undefined}
+				aria-haspopup={hasExpandableDetails ? "dialog" : undefined}
+				aria-expanded={hasExpandableDetails ? drawerOpen : undefined}
 				className={cn(TURN_HEADER_ROW_CLASS, "disabled:opacity-100")}
 			>
 				<TurnHeaderContent
@@ -605,7 +683,7 @@ const TurnSegment: FC<{
 						hasExpandableDetails ? (
 							<motion.span
 								className="size-4 shrink-0 opacity-0 transition-opacity group-hover/trace:opacity-100 group-focus-visible/trace:opacity-100 max-md:opacity-100"
-								animate={{ rotate: !isMobile && open ? 90 : 0 }}
+								animate={{ rotate: 0 }}
 								transition={{
 									duration: reducedMotion ? 0 : 0.22,
 									ease: [0.22, 1, 0.36, 1],
@@ -628,39 +706,21 @@ const TurnSegment: FC<{
 					{spoken}
 				</output>
 			) : null}
-			<div
-				id={id}
-				aria-hidden={listClosed}
-				inert={listClosed}
-				className={cn(
-					"hidden transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none md:grid",
-					hasExpandableDetails && open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-				)}
-			>
-				<div className="overflow-hidden">
-					<div className="mt-3">{details}</div>
-				</div>
-			</div>
-			{isMobile && hasExpandableDetails ? (
-				<Drawer
+			{hasExpandableDetails ? (
+				<SummaryPanel
 					open={drawerOpen}
 					onOpenChange={(next) => {
 						onDrawerOpenChange(next);
 						if (!next) {
 							trackActivityTraceInteraction("segment_collapsed", {
 								activityCount: segmentActivities.length,
-								surface: "mobile_drawer",
+								surface: isMobile ? "mobile_drawer" : "desktop_dialog",
 							});
 						}
 					}}
-					shouldScaleBackground={false}
 				>
-					<DrawerContent className="h-[85vh] max-h-[85vh] overflow-hidden">
-						<DrawerHandle />
-						<DrawerTitle className="px-4 pt-3 pb-2 text-center text-base">Summary</DrawerTitle>
-						<div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">{details}</div>
-					</DrawerContent>
-				</Drawer>
+					{details}
+				</SummaryPanel>
 			) : null}
 		</section>
 	);
@@ -675,7 +735,6 @@ const TurnSegmentSlot: FC<{
 	threadRunning: boolean;
 	turnTimingDisplay: TurnTimingDisplay | null;
 	interaction: SegmentInteractionState | undefined;
-	onOpenChange: (open: boolean) => void;
 	onDrawerOpenChange: (open: boolean) => void;
 }> = ({
 	item,
@@ -686,9 +745,13 @@ const TurnSegmentSlot: FC<{
 	threadRunning,
 	turnTimingDisplay,
 	interaction,
-	onOpenChange,
 	onDrawerOpenChange,
 }) => {
+	// Only the running answer's live segment is drawn: a finished answer stands alone, its workings behind Summary in
+	// its action row (TurnSummaryButton). An approval still waiting stays where it is.
+	if (!(item.live && threadRunning)) {
+		return item.segmentId ? <PendingCards indices={item.indices} /> : null;
+	}
 	return (
 		<>
 			<TurnSegment
@@ -700,7 +763,6 @@ const TurnSegmentSlot: FC<{
 				threadRunning={threadRunning}
 				turnTimingDisplay={turnTimingDisplay}
 				interaction={interaction}
-				onOpenChange={onOpenChange}
 				onDrawerOpenChange={onDrawerOpenChange}
 			/>
 			{item.segmentId ? <PendingCards indices={item.indices} /> : null}
@@ -781,9 +843,6 @@ const InterleavedPartsInner: FC<{
 							threadRunning={threadRunning}
 							turnTimingDisplay={item.live ? turnTimingDisplay : null}
 							interaction={segmentId ? segmentInteractions[segmentId] : undefined}
-							onOpenChange={(open) => {
-								if (segmentId) updateSegmentInteraction(segmentId, "open", open);
-							}}
 							onDrawerOpenChange={(drawerOpen) => {
 								if (segmentId) {
 									updateSegmentInteraction(segmentId, "drawerOpen", drawerOpen);

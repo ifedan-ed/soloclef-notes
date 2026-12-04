@@ -5,6 +5,6 @@
  * remains internal except for its narrow HITL body contract.
  */
 
-export { InterleavedMessageParts, TraceItemRow } from "./interleaved-trace";
+export { InterleavedMessageParts, TraceItemRow, TurnSummaryButton } from "./interleaved-trace";
 export type { TimelineToolComponent, TimelineToolProps } from "./tool-registry/types";
 export type { ItemStatus } from "./types";

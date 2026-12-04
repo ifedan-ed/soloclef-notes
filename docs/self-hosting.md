@@ -230,7 +230,7 @@ embedding every document again. See
 | `worker` | Background work: audio and video overviews, automations, Google Drive sync and phone pushes. |
 | `mcp` | The MCP server that AI agents connect to at `/mcp`. |
 | `migrate` | Brings the database schema up to date on every start, then exits. |
-| `postgres`, `valkey`, `qdrant`, `minio` | The database, the job queue, the search index and the file store. |
+| `postgres`, `valkey`, `qdrant`, `minio` | The database, the job queue, the search index and the file store. The file store runs Silo, the maintained fork of the MinIO server, because MinIO no longer publishes images. |
 | `pgbouncer` | Pools database connections for the API, the indexer and the worker, so many requests share a few Postgres connections. |
 | `minio-init` | Creates the file store's bucket, then exits. |
 | `sandboxd` | Runs Studio's sandboxes. It only starts when sandboxes are switched on. |

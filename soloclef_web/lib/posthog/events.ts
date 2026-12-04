@@ -92,7 +92,7 @@ export function trackActivityTraceInteraction(
 		activityCount?: number;
 		reasoningCount?: number;
 		durationMs?: number;
-		surface?: "desktop_inline" | "mobile_drawer";
+		surface?: "desktop_inline" | "desktop_dialog" | "mobile_drawer";
 	}
 ) {
 	safeCapture(

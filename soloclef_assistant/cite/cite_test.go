@@ -28,6 +28,16 @@ func TestRewrite(t *testing.T) {
 		{"a huge number cannot overflow", "[99999999999999999999]", "[99999999999999999999]"},
 		{"an open bracket at the end", "tail [", "tail ["},
 		{"unicode around", "π ≈ 3,14 [1] — «да»", "π ≈ 3,14 [citation:481] — «да»"},
+		{"lenticular brackets", "Kept by Treloar【1】.", "Kept by Treloar[citation:481]."},
+		{"lenticular with spaces", "See 【 2 】", "See [citation:https://example.org/a?b=1]"},
+		{"lenticular with a locator", "Both 【1†L4-L9】【2†source】.", "Both [citation:481][citation:https://example.org/a?b=1]."},
+		{"lenticular invented number removed", "x【7】y", "xy"},
+		{"mixed brackets are not a label", "a [1】 b 【1]", "a [1】 b 【1]"},
+		{"lenticular words are not a label", "【Note】 and 【1a】", "【Note】 and 【1a】"},
+		{"an unclosed locator is not a label", "【1†L4 and on", "【1†L4 and on"},
+		{"a locator never crosses a line", "【1†L4\nnext】", "【1†L4\nnext】"},
+		{"lenticular in code is left alone", "`x【1】` 【1】", "`x【1】` [citation:481]"},
+		{"lenticular at the end", "tail 【", "tail 【"},
 	} {
 		if got := Rewrite(c.in, lookup); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)

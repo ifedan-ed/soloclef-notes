@@ -21,9 +21,12 @@ import {
 import { expect, openNotebook, test } from "./fixtures";
 
 /**
- * An answer's steps are one line that changes as the answer works (the step
- * it is on, with its icon, next to the clock), not a list that grows a row
- * per step; the list opens only from that line, live or reloaded.
+ * While an answer works, its steps are one line that changes as it works (the
+ * step it is on, with its icon, next to the clock), not a list that grows a
+ * row per step. The steps are listed only in Summary: a dialog on a computer,
+ * a drawer on a phone, opened from that line while it works, or from Summary
+ * in the finished answer's action row. A finished answer has no step line
+ * (2026-12-02: "just showing progress is enough"), live or reloaded.
  *
  * The turn is the one the owner asked about (tests/helpers/ui/email-search-turn.ts),
  * streamed through the browser-side stub (tests/helpers/ui/chat-stream-stub.ts),
@@ -39,26 +42,18 @@ async function shot(page: Page, name: string, project: string) {
 }
 
 /**
- * The answer's one line: the header's button (by tag: the phone's Summary
- * sheet hides the page behind it from the accessibility tree).
+ * The answer's one line: the header's button (by tag: an open Summary hides
+ * the page behind it from the accessibility tree).
  */
 const lineOf = (answer: Locator) =>
 	answer.getByTestId("assistant-turn-header").locator("button").first();
 
-/** Whether the step list is out: inline (desktop) or in the Summary sheet (phone). */
-async function listShown(page: Page, answer: Locator, isPhone: boolean): Promise<boolean> {
-	if (isPhone) return page.getByRole("dialog", { name: "Summary" }).isVisible();
-	const id = await lineOf(answer).getAttribute("aria-controls");
-	if (!id) return false;
-	const height = await page
-		.locator(`[id="${id}"]`)
-		.evaluate((el) => el.getBoundingClientRect().height);
-	return height > 1;
-}
+/** Summary, the dialog (computer) or drawer (phone) that lists the steps. */
+const summaryOf = (page: Page) => page.getByTestId("turn-summary");
 
 /**
- * The closed list is out of a screen reader's reach: the header reads as its
- * line (and, while the answer works, the step said), nothing of the list.
+ * The line is out of a screen reader's reach of the steps: the header reads as
+ * its line (and, while the answer works, the step said), nothing of the list.
  */
 async function expectListOutOfReach(answer: Locator) {
 	const tree = await answer.getByTestId("assistant-turn-header").ariaSnapshot();
@@ -72,48 +67,31 @@ async function expectListOutOfReach(answer: Locator) {
 	for (const role of roles) expect(["button", "status"]).toContain(role);
 }
 
-/** Whether Tab from the line lands in the inline list (its reasoning box takes focus). */
-async function tabFromLineLandsInList(page: Page, answer: Locator): Promise<boolean> {
-	await lineOf(answer).focus();
-	await page.keyboard.press("Tab");
-	const id = await lineOf(answer).getAttribute("aria-controls");
-	return page.evaluate(
-		(listId) => document.getElementById(listId ?? "")?.contains(document.activeElement) ?? false,
-		id
-	);
-}
-
-async function expectOneLine(page: Page, answer: Locator, isPhone: boolean, title: string) {
+async function expectOneLine(page: Page, answer: Locator, title: string) {
 	await expect(answer.getByTestId("assistant-turn-header")).toHaveCount(1);
 	await expect(lineOf(answer)).toContainText(title);
 	await expect(lineOf(answer).getByTestId("assistant-turn-step-icon")).toBeVisible();
 	await expect(lineOf(answer)).toHaveAttribute("aria-expanded", "false");
-	await expect.poll(() => listShown(page, answer, isPhone)).toBe(false);
+	await expect(summaryOf(page)).toHaveCount(0);
 	await expectListOutOfReach(answer);
 }
 
-/** The step list, opened from the line. */
-async function openList(page: Page, answer: Locator, isPhone: boolean): Promise<Locator> {
-	await lineOf(answer).click();
-	await expect(lineOf(answer)).toHaveAttribute("aria-expanded", "true");
-	await expect.poll(() => listShown(page, answer, isPhone)).toBe(true);
-	if (isPhone) return page.getByRole("dialog", { name: "Summary" });
-	const id = await lineOf(answer).getAttribute("aria-controls");
-	return page.locator(`[id="${id}"]`);
+/** A finished answer: no step line, Summary in its action row. */
+async function expectFinished(answer: Locator) {
+	await expect(answer.getByTestId("assistant-turn-header")).toHaveCount(0);
+	await expect(answer.getByTestId("turn-summary-button")).toBeVisible();
 }
 
-async function closeList(page: Page, answer: Locator, isPhone: boolean) {
-	if (isPhone) await page.keyboard.press("Escape");
-	else await lineOf(answer).click();
-	await expect.poll(() => listShown(page, answer, isPhone)).toBe(false);
+async function closeSummary(page: Page) {
+	await page.keyboard.press("Escape");
+	await expect(summaryOf(page)).toHaveCount(0);
 }
 
-test("an answer's steps are one line that changes as it works; the list opens only from the line", async ({
+test("an answer's steps are one line while it works; Summary lists them, live and after", async ({
 	page,
 	request,
 	token,
 	notebook,
-	isPhone,
 }, testInfo) => {
 	const project = testInfo.project.name;
 	await addNoteSource(request, token, notebook.id, "Inbox notes", "Mail notes.");
@@ -127,11 +105,11 @@ test("an answer's steps are one line that changes as it works; the list opens on
 	await stream.push(HEAD);
 	await expect(lineOf(answer)).toContainText("Reasoning");
 	await shot(page, "01-thinking", project);
-	await expectOneLine(page, answer, isPhone, "Reasoning");
+	await expectOneLine(page, answer, "Reasoning");
 
 	// Tool steps: each one replaces the last on the same line.
 	await stream.push([...TASK, ...stepStarts(ACCOUNTS, 1)]);
-	await expectOneLine(page, answer, isPhone, "Listing email accounts");
+	await expectOneLine(page, answer, "Listing email accounts");
 	await stream.push(stepEnds(ACCOUNTS, 1));
 	for (let n = 0; n < 3; n += 1) {
 		await stream.push([...stepStarts(search(n), n + 2), ...stepEnds(search(n), n + 2)]);
@@ -139,19 +117,18 @@ test("an answer's steps are one line that changes as it works; the list opens on
 	await stream.push(stepStarts(search(3), 5));
 	await expect(lineOf(answer)).toContainText("Searching email");
 	await shot(page, "02-working", project);
-	await expectOneLine(page, answer, isPhone, "Searching email");
-	// On a computer, Tab passes the closed list by (its reasoning box took focus unseen).
-	if (!isPhone) expect(await tabFromLineLandsInList(page, answer)).toBe(false);
+	await expectOneLine(page, answer, "Searching email");
 
-	// The list is there on demand, mid-answer.
-	const live = await openList(page, answer, isPhone);
+	// Summary, from the line, mid-answer.
+	await lineOf(answer).click();
+	await expect(lineOf(answer)).toHaveAttribute("aria-expanded", "true");
+	const live = summaryOf(page);
 	await expect(live.getByText("Listed email accounts", { exact: true })).toBeVisible();
 	await expect(live.getByText("Searched email", { exact: true })).toHaveCount(3);
-	await shot(page, "03-opened-while-working", project);
-	if (!isPhone) expect(await tabFromLineLandsInList(page, answer)).toBe(true);
-	await closeList(page, answer, isPhone);
+	await shot(page, "03-summary-while-working", project);
+	await closeSummary(page);
 
-	// Finished: the line keeps the last step.
+	// Finished: no line; Summary in the action row lists every step.
 	await stream.push(stepEnds(search(3), 5));
 	for (let n = 4; n < SEARCHES; n += 1) {
 		await stream.push([...stepStarts(search(n), n + 2), ...stepEnds(search(n), n + 2)]);
@@ -161,9 +138,13 @@ test("an answer's steps are one line that changes as it works; the list opens on
 	await expect(answer).toContainText(ANSWER);
 	await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
 	await shot(page, "04-finished", project);
-	await expectOneLine(page, answer, isPhone, "Searched email");
+	await expectFinished(answer);
+	await answer.getByTestId("turn-summary-button").click();
+	await expect(summaryOf(page).getByText("Searched email", { exact: true })).toHaveCount(SEARCHES);
+	await shot(page, "05-summary-finished", project);
+	await closeSummary(page);
 
-	// Reloaded from history: still one line, the list closed until opened.
+	// Reloaded from history: the same.
 	const threadId = Number((await stream.requestBody()).chat_id);
 	expect(threadId).toBeGreaterThan(0);
 	await page.route(new RegExp(`/api/v1/threads/${threadId}(\\?.*)?$`), async (route) => {
@@ -175,14 +156,14 @@ test("an answer's steps are one line that changes as it works; the list opens on
 	await openNotebook(page, notebook.id, "Chat");
 	const reloaded = assistantMessages(page).last();
 	await expect(reloaded).toContainText(ANSWER);
-	await shot(page, "05-reloaded", project);
-	await expectOneLine(page, reloaded, isPhone, "Searched email");
-	if (!isPhone) expect(await tabFromLineLandsInList(page, reloaded)).toBe(false);
-	const history = await openList(page, reloaded, isPhone);
+	await shot(page, "06-reloaded", project);
+	await expectFinished(reloaded);
+	await reloaded.getByTestId("turn-summary-button").click();
+	const history = summaryOf(page);
 	await expect(history.getByText("Listed email accounts", { exact: true })).toBeVisible();
 	await expect(history.getByText("Searched email", { exact: true })).toHaveCount(SEARCHES);
 	await expect(history.getByText("Reasoning", { exact: true })).toBeVisible();
-	await shot(page, "06-reloaded-opened", project);
+	await shot(page, "07-reloaded-summary", project);
 });
 
 test("a screen reader hears the step the line settles on, once, and never the clock", async ({

@@ -46,6 +46,7 @@ nav:
       - Install: self-hosting.md
       - Optional features: optional-features.md
       - Updating and backups: operations.md
+      - Phone app updates: app-updates.md
       - Settings reference: settings-reference.md
   - User guide:
       - Getting started: guide/getting-started.md

@@ -43,7 +43,8 @@ and other model providers. [Deploy](#deploy) below builds from source.
 
 **Chat**
 - Answers come from the sources you tick, with numbered citations; click one to
-  open the passage.
+  open the passage. Citations work with any chat model, including ones such as
+  gpt-oss that write them in 【】 brackets.
 - One Tools menu in the chat box sets which tools the assistant may use: your
   sources, web search, page reading, the paper indexes, memory, figures,
   automations and each connection, including every MCP server you add. Choose
@@ -220,6 +221,9 @@ installed App Store versions and their over-the-air updates make is tested
 against the server and a real database before a change is released, and
 `soloclef-api app-versions` shows which versions and updates phones still
 use.
+The phone app's over-the-air updates come from the API itself, signed with
+a key only the publisher holds; `soloclef-api app-updates` publishes, lists,
+rolls back and prunes them ([details](docs/app-updates.md)).
 
 Tabs left open across an update keep working: the `site_assets` volume keeps
 the web app's code files of each earlier build for 14 days after it was
@@ -230,6 +234,11 @@ Every service runs under a memory and a CPU ceiling from `docker/.env.go`,
 and the API, the indexer and the worker share a small pool of Postgres
 connections through pgbouncer
 ([details](docs/operations.md#resource-limits)).
+
+Files live in the stack's own S3 store, the MinIO server run from
+[Silo](https://github.com/pgsty/silo), its maintained fork. MinIO no longer
+publishes images, so a new server could not pull `minio/minio`. A store that
+MinIO wrote opens as it is.
 
 ## Documentation
 

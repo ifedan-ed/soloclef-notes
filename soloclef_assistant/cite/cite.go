@@ -55,7 +55,7 @@ func FromSources(sources []citation.Source) Lookup {
 // because "[0]" in code is an index, not a source.
 func Rewrite(text string, lookup Lookup) string {
 	// Most answers to a casual question cite nothing; do not copy them.
-	if !strings.Contains(text, "[") {
+	if !strings.Contains(text, "[") && !strings.Contains(text, fullOpen) {
 		return text
 	}
 	var out strings.Builder
@@ -66,7 +66,7 @@ func Rewrite(text string, lookup Lookup) string {
 			end := codeEnd(text, i)
 			out.WriteString(text[i:end])
 			i = end
-		case c == '[':
+		case c == '[' || strings.HasPrefix(text[i:], fullOpen):
 			n, end, ok := label(text, i)
 			if !ok {
 				out.WriteByte(c)
@@ -87,10 +87,27 @@ func Rewrite(text string, lookup Lookup) string {
 	return out.String()
 }
 
+// The lenticular brackets some models write their labels in, "【3】", out of
+// their own training rather than the prompt (gpt-oss, the quick start's chat
+// model, does so in almost every answer). Such a model may also add a
+// locator after a dagger, "【3†L4-L9】", which names a place inside the
+// source that the registry does not keep, so it is dropped with the label.
+const (
+	fullOpen  = "【"
+	fullClose = "】"
+	dagger    = "†"
+)
+
 // label reads "[", optional spaces, digits, optional spaces, "]" at i, and
-// returns the number and the index after the bracket.
+// returns the number and the index after the bracket. "【" ... "】" is read
+// the same way, with an optional "†..." locator before the closing bracket;
+// the two kinds of bracket never pair with each other.
 func label(text string, i int) (n, end int, ok bool) {
+	full := strings.HasPrefix(text[i:], fullOpen)
 	j := i + 1
+	if full {
+		j = i + len(fullOpen)
+	}
 	for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
 		j++
 	}
@@ -106,10 +123,25 @@ func label(text string, i int) (n, end int, ok bool) {
 	for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
 		j++
 	}
-	if j >= len(text) || text[j] != ']' {
+	if !full {
+		if j >= len(text) || text[j] != ']' {
+			return 0, 0, false
+		}
+		return n, j + 1, true
+	}
+	if strings.HasPrefix(text[j:], dagger) {
+		// The locator runs to the closing bracket, on the same line; a
+		// line break first means this was never a label.
+		k := strings.Index(text[j:], fullClose)
+		if k < 0 || strings.ContainsAny(text[j:j+k], "\n[") {
+			return 0, 0, false
+		}
+		j += k
+	}
+	if !strings.HasPrefix(text[j:], fullClose) {
 		return 0, 0, false
 	}
-	return n, j + 1, true
+	return n, j + len(fullClose), true
 }
 
 // codeEnd returns the index just past the code span or fence that opens at

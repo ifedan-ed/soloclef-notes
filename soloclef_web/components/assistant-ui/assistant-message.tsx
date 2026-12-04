@@ -49,7 +49,7 @@ import {
 import { DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { downloadAnswerPdf, PDF_FAILED } from "@/features/answer-pdf/answer-pdf";
 import { withArtifactAnchor } from "@/features/chat-artifacts";
-import { InterleavedMessageParts } from "@/features/chat-messages/timeline";
+import { InterleavedMessageParts, TurnSummaryButton } from "@/features/chat-messages/timeline";
 import { ModelFamilyIcon } from "@/features/chat-model/model-family-icon";
 import { optionLabel } from "@/features/chat-model/model-option";
 import { useChatModel } from "@/features/chat-model/use-chat-model";
@@ -556,6 +556,8 @@ const AssistantActionBar: FC = () => {
 				chatTurnId={chatTurnId}
 				onDownloadMarkdown={answerText ? downloadMarkdown : undefined}
 			/>
+			{/* The answer's workings, behind one quiet word (features/chat-messages/timeline: TurnSummaryButton). */}
+			<TurnSummaryButton />
 		</ActionBarPrimitive.Root>
 	);
 };

@@ -37,6 +37,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apikeyscopes"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/apphandoff"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/appreturn"
+	"git.danvics.com/danvics/soloclef/soloclef_api/internal/appupdates"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/artifacts"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/automationdrafts"
 	"git.danvics.com/danvics/soloclef/soloclef_api/internal/automations"
@@ -170,10 +171,19 @@ func main() {
 		}
 		return
 	}
+	// `soloclef-api app-updates publish|rollback|list|prune|delete ...` is
+	// the phone app's over-the-air updates (app_updates.go).
+	if len(os.Args) >= 2 && os.Args[1] == appUpdatesCommand {
+		if err := appUpdates(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 {
 		if len(os.Args) != 2 || os.Args[1] != healthcheckCommand {
-			fmt.Fprintf(os.Stderr, "usage: %s [%s | %s | %s <address> | %s <address> true|false]\n",
-				os.Args[0], healthcheckCommand, appVersionsCommand, setPasswordCommand, setAdminCommand)
+			fmt.Fprintf(os.Stderr, "usage: %s [%s | %s | %s <address> | %s <address> true|false | %s ...]\n",
+				os.Args[0], healthcheckCommand, appVersionsCommand, setPasswordCommand, setAdminCommand, appUpdatesCommand)
 			os.Exit(2)
 		}
 		if err := healthcheck(os.Getenv); err != nil {
@@ -1966,6 +1976,10 @@ func serve(ctx context.Context, settings config.Config, parserEnv func(string) s
 	// A report taken just before the stop is still forwarded: each is
 	// bounded by seconds.
 	defer errorRelays.Wait()
+	// The phone app's over-the-air updates (internal/appupdates,
+	// docs/app-updates.md): outside the gate (publicRoutes), since what
+	// they serve is signed and an app asks before anyone signs in.
+	appupdates.Routes{Store: appupdates.NewStore(pool), Errors: errors, Logger: logger}.Register(api)
 
 	// The probe is the one path that answers without a credential; everything
 	// else is counted and then passes the gate. The limiter is outside the
@@ -2293,6 +2307,10 @@ func publicRoutes() []string {
 	// The error reports: a page can fail before anyone signs in, and a
 	// report names no one (internal/errorrelay).
 	routes = append(routes, errorrelay.Public()...)
+	// The phone app's over-the-air updates: asked for before anyone signs
+	// in, and signed, so the signature is what a phone trusts
+	// (internal/appupdates).
+	routes = append(routes, appupdates.Public()...)
 	// How people can sign in here: asked before anyone has
 	// (internal/signinoptions).
 	routes = append(routes, signinoptions.Public()...)
@@ -2544,6 +2562,7 @@ func servedRoutes() []string {
 	routes = append(routes, notebookcopy.Served()...)
 	routes = append(routes, clienterrors.Served()...)
 	routes = append(routes, errorrelay.Served()...)
+	routes = append(routes, appupdates.Served()...)
 	routes = append(routes, supportcontact.Served()...)
 	// What an AI agent's sign-in form needs pasted.
 	// The phone app's browser hand-off (internal/apphandoff).

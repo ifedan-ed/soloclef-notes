@@ -262,6 +262,10 @@ var ownedThroughAParent = map[string]string{
 	"automation_runs":            "owned through its automation",
 	"soloclef_agent_checkpoints": "the agent library's table, keyed by a thread's name",
 	"app_store_versions":         "the deployment's, keyed by the iPhone app's bundle id: the App Store's version is no account's",
+	"app_update_assets":          "the deployment's: an over-the-air update's files are the app's own code, the same for everyone",
+	"app_updates":                "the deployment's: an update or directive for a channel, platform and runtime, no account's",
+	"app_update_files":           "the deployment's, owned through its update",
+	"app_update_runtimes":        "the deployment's: which runtimes installed builds ask about, naming no phone or person",
 }
 
 func TestEveryTableIsKeyedByItsOwner(t *testing.T) {

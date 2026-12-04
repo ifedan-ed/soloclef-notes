@@ -100,7 +100,8 @@ const MarkdownTextImpl = () => {
 				smooth={streaming}
 				remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
 				rehypePlugins={[rehypeKatex]}
-				className="aui-md"
+				// Two text parts in a row (their steps between are behind Summary now) keep a paragraph's gap.
+				className="aui-md [.aui-md+&]:mt-5"
 				components={defaultComponents}
 				preprocess={preprocess}
 			/>
