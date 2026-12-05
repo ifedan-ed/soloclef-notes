@@ -110,13 +110,25 @@ type Config struct {
 	// RedisURL is the Valkey database every replica shares: the rate limit
 	// counter (internal/ratelimit), so a client's budget is one budget
 	// whichever replica answers, and the event stream (internal/eventstream).
+	//
+	// Its password, when the server has one, is the file
+	// REDIS_PASSWORD_FILE names, written into the URL here for the user
+	// "default" (or the user the URL names). AUTH as "default" is accepted
+	// by a server that requires that password and by one with no password
+	// yet, so the clients can be given it before the server is. Unset, the
+	// URL is used exactly as given; a password inside the URL as well as a
+	// file is refused, as DATABASE_URL's is. Every client reads this one
+	// string, so the password is read once, at start.
 	RedisURL string
 	// CeleryBrokerURL is CELERY_BROKER_URL: the Valkey database a write's
 	// background work is enqueued on for the worker (internal/celeryqueue;
 	// the queue speaks Celery's message protocol, hence the name). It is a
 	// setting of its own rather than RedisURL above because the worker reads
 	// its own broker setting: the same server today, and a queue published
-	// to the wrong database is work no worker will ever see.
+	// to the wrong database is work no worker will ever see. Its password
+	// is CELERY_BROKER_PASSWORD_FILE, read as RedisURL's is: a setting of
+	// its own for the same reason, and the file the worker's
+	// SOLOCLEF_WORKER_REDIS_PASSWORD_FILE names.
 	CeleryBrokerURL string
 	// CeleryDefaultQueue is CELERY_DEFAULT_QUEUE, which the connectors and
 	// heavy queue names are built from, as the worker builds them.
@@ -874,6 +886,28 @@ func Load(env func(string) string) (Config, error) {
 			}
 		}
 	}
+	// The Valkey passwords from their files, written into the URLs (see
+	// Config.RedisURL). Only when a file is named: with none, the URL is
+	// used exactly as it was given.
+	valkeyPassword := func(urlName string, address *string) {
+		fileName := strings.TrimSuffix(urlName, "_URL") + "_PASSWORD_FILE"
+		if strings.TrimSpace(env(prefix+fileName)) == "" || *address == "" {
+			return
+		}
+		password := secretFile(fileName)
+		if password == "" {
+			return // the file's problem is reported by secretFile
+		}
+		withPassword, problem := valkeyURLWithPassword(*address, password)
+		if problem != "" {
+			problems = append(problems, prefix+urlName+" "+problem+" when "+prefix+fileName+" is set")
+			return
+		}
+		*address = withPassword
+	}
+	valkeyPassword("REDIS_URL", &config.RedisURL)
+	valkeyPassword("CELERY_BROKER_URL", &config.CeleryBrokerURL)
+
 	// Qdrant refuses an oversampling below 1, and would refuse it on the
 	// first search rather than at start-up, so it is refused here.
 	if text := required("QDRANT_SEARCH_OVERSAMPLING"); text != "" {
@@ -964,6 +998,28 @@ func readSecretFile(path string) (secret, problem string) {
 		return "", "is empty"
 	}
 	return secret, ""
+}
+
+// valkeyURLWithPassword writes password into a Valkey URL for the user the
+// URL names, or for "default" when it names none, or says what keeps it
+// from doing so in words that finish "<variable> ...". The URL is never in
+// the problem: one given with a password in it must not reach a log.
+func valkeyURLWithPassword(raw, password string) (string, string) {
+	address, err := url.Parse(raw)
+	if err != nil || address.Host == "" {
+		return "", "must be a URL with a host (redis://host:6379/0)"
+	}
+	user := "default"
+	if address.User != nil {
+		if _, inline := address.User.Password(); inline {
+			return "", "carries a password: give the password once"
+		}
+		if named := address.User.Username(); named != "" {
+			user = named
+		}
+	}
+	address.User = url.UserPassword(user, password)
+	return address.String(), ""
 }
 
 // truth reads a loose boolean switch: the value stripped, lower-cased, and

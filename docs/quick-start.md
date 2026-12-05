@@ -37,8 +37,9 @@ The first start pulls the images and prepares the database, which takes a
 minute or two. `docker compose ps` shows each service as healthy when it is
 ready, and `docker compose logs -f api` shows the API's log.
 
-`init-secrets.sh` writes random passwords and keys into `secrets/`. Keep a
-copy of that directory: `session_secret` encrypts what people store in their
+`init-secrets.sh` writes random passwords and keys into `secrets/`, among
+them `valkey_password`, the password of Valkey, the job queue. Keep a copy of
+that directory: `session_secret` encrypts what people store in their
 connections, and without it those cannot be opened again. Running the script
 again never replaces a file that is already there.
 
@@ -90,6 +91,12 @@ connect to this.
 docker compose pull
 docker compose up -d
 ```
+
+When you also update the files with `git pull`, run `./init-secrets.sh`
+after it. It adds any secret file a newer version needs and keeps the ones
+you have. An install made before Valkey had a password gets
+`valkey_password` this way, and the next `docker compose up -d` restarts
+Valkey with it.
 
 The database schema is brought up to date before the other services start.
 `SOLOCLEF_IMAGE_TAG` in `.env` chooses the build: `latest` follows the main

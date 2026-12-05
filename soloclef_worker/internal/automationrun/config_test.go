@@ -54,6 +54,34 @@ func TestTheServersSearchKeysAreOptional(t *testing.T) {
 	}
 }
 
+// The API tier's Valkey password is optional: unset, the URL is used as
+// given; named, it is written into the URL; a file that cannot be used is
+// named in the report, which never repeats the password.
+func TestTheAppValkeyPasswordIsReadFromItsFile(t *testing.T) {
+	cfg, err := LoadConfig(env(complete(t)))
+	if err != nil || cfg.AppRedisURL != "redis://valkey:6379/0" {
+		t.Fatalf("none: %q %v", cfg.AppRedisURL, err)
+	}
+	settings := complete(t)
+	settings[AppRedisPasswordFile] = secretFile(t, "app-valkey-pw")
+	cfg, err = LoadConfig(env(settings))
+	if err != nil || cfg.AppRedisURL != "redis://default:app-valkey-pw@valkey:6379/0" {
+		t.Fatalf("named: %q %v", cfg.AppRedisURL, err)
+	}
+	settings[AppRedisURL] = "redis://default:inline-secret@valkey:6379/0"
+	_, err = LoadConfig(env(settings))
+	if err == nil || !strings.Contains(err.Error(), AppRedisURL+" carries a password") {
+		t.Errorf("two passwords: %v", err)
+	}
+	if err != nil && (strings.Contains(err.Error(), "inline-secret") || strings.Contains(err.Error(), "app-valkey-pw")) {
+		t.Errorf("the report repeats a password: %v", err)
+	}
+	settings[AppRedisURL], settings[AppRedisPasswordFile] = "redis://valkey:6379/0", "/nonexistent/valkey"
+	if _, err := LoadConfig(env(settings)); err == nil || !strings.Contains(err.Error(), AppRedisPasswordFile) {
+		t.Errorf("a file that is not there: %v", err)
+	}
+}
+
 func TestTheSwitchIsAlwaysRequiredAndTheRestOnlyWhenItIsOn(t *testing.T) {
 	if _, err := LoadConfig(env(nil)); err == nil || !strings.Contains(err.Error(), Enabled) {
 		t.Errorf("an unset switch: %v", err)

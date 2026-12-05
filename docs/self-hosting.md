@@ -68,6 +68,7 @@ openssl rand -hex 32 > session_secret
 printf '%s\n' "your LiteLLM key" > litellm_key
 printf '%s\n' "soloclef" > s3_access_key
 openssl rand -hex 24 > s3_secret_key
+openssl rand -hex 32 > valkey_password
 chmod 0444 *
 cd ../..
 ```
@@ -82,17 +83,28 @@ their own model keys, Exa and Tavily keys and MCP server secrets. With a
 different secret none of those can be opened again, and everyone has to
 reconnect.
 
+`valkey_password` is the password of Valkey, the job queue. Valkey publishes
+no port, and the password keeps anything else on its Docker network from
+reading the queue.
+
 Studio sandboxes need one more file. See
 [Optional features](optional-features.md#studio-sandboxes).
 
 ## 3. Start it
 
-Every command on these pages uses the same three Compose options, so define
-a shell function for them first:
+Every command on these pages uses the same Compose options, so define a
+shell function for them first:
 
 ```bash
-dc() { docker compose -p soloclefgo --env-file docker/.env.go -f docker/docker-compose.go.yml "$@"; }
+dc() { docker compose -p soloclefgo --env-file docker/.env.go -f docker/docker-compose.go.yml -f docker/valkey-password.yml "$@"; }
 ```
+
+`docker/valkey-password.yml` gives Valkey the password in `valkey_password`
+and gives the same file to the API, the worker and the indexer. Without that
+file the stack still runs, with Valkey open to its network. To add a password
+to such an install, write `valkey_password` as above, add the file to `dc`
+and run `dc up -d`: Valkey restarts with the password and the services that
+use it restart with it.
 
 Then build and start:
 

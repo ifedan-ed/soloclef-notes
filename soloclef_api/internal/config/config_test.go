@@ -1,13 +1,17 @@
 package config
 
 import (
+	"context"
 	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/valkey-io/valkey-go"
 
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 )
@@ -804,6 +808,141 @@ func TestLoadRefusesADatabasePasswordItCannotPlace(t *testing.T) {
 		// Whatever is wrong, the report never repeats a password.
 		if err != nil && (strings.Contains(err.Error(), "inline-secret") || strings.Contains(err.Error(), "from-the-file")) {
 			t.Errorf("%s: the report repeats a password: %v", name, err)
+		}
+	}
+}
+
+// A deployment whose Valkey has a password gives it as a file, one per URL.
+// It is written into the URL for the user "default", percent-encoded, with
+// the file's line ending dropped.
+func TestLoadWritesTheValkeyPasswordsFromTheirFilesIntoTheURLs(t *testing.T) {
+	directory := t.TempDir()
+	appFile, brokerFile := filepath.Join(directory, "app"), filepath.Join(directory, "broker")
+	if err := os.WriteFile(appFile, []byte("v@lkey/pw:#\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(brokerFile, []byte("broker-pw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	values := completeEnvironment()
+	values["SOLOCLEF_API_REDIS_PASSWORD_FILE"] = appFile
+	values["SOLOCLEF_API_CELERY_BROKER_URL"] = "redis://acl-user@broker.example.internal:6380/2"
+	values["SOLOCLEF_API_CELERY_BROKER_PASSWORD_FILE"] = brokerFile
+
+	config, err := Load(fakeEnvironment(values))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, test := range []struct{ got, user, password, host, path string }{
+		{config.RedisURL, "default", "v@lkey/pw:#", "redis:6379", "/0"},
+		// A user the URL names is the one the password is for.
+		{config.CeleryBrokerURL, "acl-user", "broker-pw", "broker.example.internal:6380", "/2"},
+	} {
+		address, err := url.Parse(test.got)
+		if err != nil {
+			t.Fatalf("the URL no longer parses: %v", err)
+		}
+		password, _ := address.User.Password()
+		if address.User.Username() != test.user || password != test.password {
+			t.Errorf("user %q, password %q, want %q and %q", address.User.Username(), password, test.user, test.password)
+		}
+		if address.Host != test.host || address.Path != test.path {
+			t.Errorf("the rest of the URL changed: host %q path %q", address.Host, address.Path)
+		}
+	}
+}
+
+// With no file named, the URLs are used exactly as given: no password, as
+// a dev stack's Valkey has none.
+func TestLoadLeavesTheValkeyURLsAloneWithoutPasswordFiles(t *testing.T) {
+	config, err := Load(fakeEnvironment(completeEnvironment()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if config.RedisURL != "redis://redis:6379/0" || config.CeleryBrokerURL != "redis://redis:6379/0" {
+		t.Errorf("got %q and %q", config.RedisURL, config.CeleryBrokerURL)
+	}
+}
+
+func TestLoadRefusesAValkeyPasswordItCannotPlace(t *testing.T) {
+	directory := t.TempDir()
+	passwordFile, emptyFile := filepath.Join(directory, "password"), filepath.Join(directory, "empty")
+	if err := os.WriteFile(passwordFile, []byte("from-the-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(emptyFile, []byte("\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct{ setting, address, file, want string }{
+		// Two passwords: one would be ignored, and silently.
+		"a password in both places": {"REDIS", "redis://default:inline-secret@redis:6379/0", passwordFile,
+			"SOLOCLEF_API_REDIS_URL carries a password: give the password once"},
+		"a URL with no host": {"CELERY_BROKER", "not a url with inline-secret", passwordFile,
+			"SOLOCLEF_API_CELERY_BROKER_URL must be a URL with a host"},
+		"a file that is absent": {"REDIS", "redis://redis:6379/0", filepath.Join(directory, "absent"),
+			"SOLOCLEF_API_REDIS_PASSWORD_FILE names"},
+		"a file that is empty": {"CELERY_BROKER", "redis://redis:6379/0", emptyFile,
+			"SOLOCLEF_API_CELERY_BROKER_PASSWORD_FILE names " + strconv.Quote(emptyFile) + ", which is empty"},
+	} {
+		values := completeEnvironment()
+		values["SOLOCLEF_API_"+test.setting+"_URL"] = test.address
+		values["SOLOCLEF_API_"+test.setting+"_PASSWORD_FILE"] = test.file
+		_, err := Load(fakeEnvironment(values))
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: got %v, want %q", name, err, test.want)
+		}
+		// Whatever is wrong, the report never repeats a password.
+		if err != nil && (strings.Contains(err.Error(), "inline-secret") || strings.Contains(err.Error(), "from-the-file")) {
+			t.Errorf("%s: the report repeats a password: %v", name, err)
+		}
+	}
+}
+
+// Against the throwaway Valkey SOLOCLEF_API_TEST_VALKEY_URL names, with the
+// client every store here uses (valkey-go, HELLO 3 AUTH). When
+// SOLOCLEF_API_TEST_VALKEY_PASSWORD is set the server was started with that
+// --requirepass: the URL Load writes lets the client in, the bare one does
+// not. When it is unset the server has no password, and the URL with one
+// for "default" is let in all the same. Only PING is sent.
+func TestTheValkeyURLWithItsPasswordIsLetIn(t *testing.T) {
+	address := os.Getenv("SOLOCLEF_API_TEST_VALKEY_URL")
+	if address == "" {
+		t.Skip("SOLOCLEF_API_TEST_VALKEY_URL is not set")
+	}
+	serverPassword := os.Getenv("SOLOCLEF_API_TEST_VALKEY_PASSWORD")
+	given := serverPassword
+	if given == "" {
+		given = "any-password-before-the-server-has-one"
+	}
+	passwordFile := filepath.Join(t.TempDir(), "valkey-password")
+	if err := os.WriteFile(passwordFile, []byte(given+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	values := completeEnvironment()
+	values["SOLOCLEF_API_REDIS_URL"] = address
+	values["SOLOCLEF_API_REDIS_PASSWORD_FILE"] = passwordFile
+	config, err := Load(fakeEnvironment(values))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	ping := func(target string) error {
+		option, err := valkey.ParseURL(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := valkey.NewClient(option)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		return client.Do(context.Background(), client.B().Ping().Build()).Error()
+	}
+	if err := ping(config.RedisURL); err != nil {
+		t.Fatalf("the URL with its password was refused: %v", err)
+	}
+	if serverPassword != "" {
+		if err := ping(address); err == nil {
+			t.Error("a client with no password was let in")
 		}
 	}
 }

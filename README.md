@@ -189,6 +189,7 @@ openssl rand -hex 32 > session_secret
 printf '%s\n' "your LiteLLM key" > litellm_key
 printf '%s\n' "soloclef" > s3_access_key
 openssl rand -hex 24 > s3_secret_key
+openssl rand -hex 32 > valkey_password
 openssl rand -hex 32 > sandbox_api_key   # only if Studio sandboxes are on
 chmod 0444 * && cd ../..
 ```
@@ -197,14 +198,17 @@ Start it:
 
 ```bash
 docker compose -p soloclefgo --env-file docker/.env.go \
-  -f docker/docker-compose.go.yml up -d --build
+  -f docker/docker-compose.go.yml -f docker/valkey-password.yml up -d --build
 ```
+
+`docker/valkey-password.yml` gives Valkey, the job queue, the password in
+`valkey_password`. The quick start always uses it.
 
 Put your HTTPS proxy in front of `SOLOCLEF_GO_SITE_PUBLISH`, then create the
 first account:
 
 ```bash
-dc() { docker compose -p soloclefgo --env-file docker/.env.go -f docker/docker-compose.go.yml "$@"; }
+dc() { docker compose -p soloclefgo --env-file docker/.env.go -f docker/docker-compose.go.yml -f docker/valkey-password.yml "$@"; }
 printf '%s\n' "your password" | dc exec -T api soloclef-api set-password you@example.com
 dc exec api soloclef-api set-admin you@example.com true
 ```

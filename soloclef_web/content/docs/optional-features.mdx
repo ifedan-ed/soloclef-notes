@@ -33,7 +33,7 @@ Add the override to the `dc` function, after the main file, and use it for
 every command from then on:
 
 ```bash
-dc() { docker compose -p soloclefgo --env-file docker/.env.go -f docker/docker-compose.go.yml -f docker/compose.local.yml "$@"; }
+dc() { docker compose -p soloclefgo --env-file docker/.env.go -f docker/docker-compose.go.yml -f docker/valkey-password.yml -f docker/compose.local.yml "$@"; }
 ```
 
 Each section below says which service needs which file.

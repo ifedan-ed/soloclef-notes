@@ -280,8 +280,9 @@ services:
 
   # The broker, the rate limiter's counters, the event stream and the chat's
   # running-turn leases. Valkey speaks the Redis protocol all of them use.
-  # It has no password: it is on this stack's network only and publishes no
-  # port. --appendonly, because a queued job is somebody's upload waiting to
+  # It publishes no port and is on this stack's network only. It has no
+  # password unless valkey-password.yml is layered on top, which the quick
+  # start always does. --appendonly, because a queued job is somebody's upload waiting to
   # be indexed, and a restart must not drop it.
   valkey:
     image: valkey/valkey:9.1.2-alpine

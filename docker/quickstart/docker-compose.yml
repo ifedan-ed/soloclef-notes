@@ -7,7 +7,9 @@
 #
 # This file adds nothing of its own. It includes the full stack
 # (../docker-compose.go.yml) exactly as a built-from-source deployment runs it,
-# and layers images.yml on top, which:
+# gives Valkey a password with ../valkey-password.yml (the password is
+# secrets/valkey_password, made by init-secrets.sh), and layers images.yml on
+# top, which:
 #
 #   - pulls each Soloclef service from the registry (ghcr.io by default)
 #     instead of building it from this checkout;
@@ -25,9 +27,10 @@
 name: soloclef
 
 include:
-  # The two files are merged as one, the second on top of the first, before
+  # The files are merged as one, each on top of the one before, before
   # anything else reads them. Settings come from .env in this directory.
   - path:
       - ../docker-compose.go.yml
+      - ../valkey-password.yml
       - ./images.yml
     env_file: ./.env

@@ -11,6 +11,7 @@ import (
 	"git.danvics.com/danvics/soloclef/soloclef_assistant/websearch"
 	"git.danvics.com/danvics/soloclef/soloclef_connectors/nextcloud"
 	"git.danvics.com/danvics/soloclef/soloclef_studio/sandbox"
+	"git.danvics.com/danvics/soloclef/soloclef_worker/internal/valkeypassword"
 )
 
 // The settings of automations. Enabled is always required; the rest are
@@ -31,6 +32,11 @@ const (
 	// domain events are published and where a change to an account's
 	// connected apps is counted. It need not be the broker's.
 	AppRedisURL = "SOLOCLEF_WORKER_AUTOMATIONS_APP_REDIS_URL"
+	// AppRedisPasswordFile names the file holding that Valkey's password
+	// (SOLOCLEF_API_REDIS_PASSWORD_FILE), written into AppRedisURL for the
+	// user "default" (internal/valkeypassword). Optional: unset, the server
+	// has no password.
+	AppRedisPasswordFile = "SOLOCLEF_WORKER_AUTOMATIONS_APP_REDIS_PASSWORD_FILE"
 	// The embedding of a search's query (SOLOCLEF_API_EMBEDDING_MODEL and
 	// _DIMENSION).
 	EmbeddingModel     = "SOLOCLEF_WORKER_AUTOMATIONS_EMBEDDING_MODEL"
@@ -124,6 +130,7 @@ const (
 type Config struct {
 	Enabled bool
 
+	// AppRedisURL carries its password, when it has one.
 	AppRedisURL        string
 	EmbeddingModel     string
 	EmbeddingDimension int
@@ -193,7 +200,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		return value == "true"
 	}
-	c.AppRedisURL = text(AppRedisURL)
+	if c.AppRedisURL = text(AppRedisURL); c.AppRedisURL != "" {
+		withPassword, err := valkeypassword.Apply(AppRedisURL, c.AppRedisURL, AppRedisPasswordFile, getenv(AppRedisPasswordFile))
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+		c.AppRedisURL = withPassword
+	}
 	c.EmbeddingModel, c.EmbeddingDimension = text(EmbeddingModel), whole(EmbeddingDimension)
 	c.QdrantCollection, c.QdrantHNSWEf = text(QdrantCollection), whole(QdrantHNSWEf)
 	if c.QdrantQuantized = truth(QdrantQuantized); c.QdrantQuantized {
