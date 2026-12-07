@@ -1,17 +1,17 @@
 # Connectors
 
 Connectors link your account to other services: your files in Google Drive
-and Nextcloud, your mailboxes, web search with Exa or Tavily, and MCP
+and Hearth, your mailboxes, web search with Exa or Tavily, and MCP
 servers. They are under Settings, Connectors. Each connection is yours alone,
 and is used by all your notebooks, chats and automations.
 
-The page groups them: Files (Google Drive and Nextcloud), Mail, Web search
+The page groups them: Files (Google Drive and Hearth), Mail, Web search
 (Exa and Tavily) and MCP servers. Each card shows one line of status and one
 action; a connected card is marked Connected. Search at the top finds a
 connector by name. Cards that depend on the server, such as Google Drive or
-Nextcloud, appear only when the server has them set up.
+Hearth, appear only when the server has them set up.
 
-Google Drive, Nextcloud and mail connections have an Enabled switch.
+Google Drive, Hearth and mail connections have an Enabled switch.
 Switched off, a connection stays connected but nothing uses it, and it is
 marked Off. Disconnect, in a connection's settings, removes it. Files you
 already added from it stay in your library.
@@ -28,7 +28,7 @@ never shown again.
 Soloclef can only see the files you pick in Google's picker and the files it
 creates for you. The rest of your Drive stays out of reach. Pick files from a
 notebook, as described in
-[Notebooks and sources](notebooks-and-sources.md#google-drive-and-nextcloud).
+[Notebooks and sources](notebooks-and-sources.md#google-drive-and-hearth).
 
 Picked files are checked for changes once a day. You can change how often in
 the connection's settings, from every few minutes to weekly. A file you delete
@@ -41,18 +41,22 @@ Disconnect removes Soloclef's access at Google. If Google doesn't confirm it,
 the page says so; then remove the app under Security, Third-party
 connections, in your Google Account.
 
-## Nextcloud
+## Hearth (WebDAV) connection
 
-Choose Connect on the Nextcloud card and sign in to Nextcloud in the tab that
-opens. The page connects by itself once you grant access. Then pick files
+The Hearth (WebDAV) connection reaches your files, contacts, calendars and
+notes on the server's Hearth. It speaks Nextcloud's protocols, so a server
+set up with Nextcloud works the same way.
+
+Choose Connect on the Hearth (WebDAV) connection card and sign in to Hearth
+in the tab that opens. The page connects by itself once you grant access. Then pick files
 from a notebook, as described in
-[Notebooks and sources](notebooks-and-sources.md#google-drive-and-nextcloud).
+[Notebooks and sources](notebooks-and-sources.md#google-drive-and-hearth).
 
-Files from Nextcloud are copied once and don't stay in sync. When you ask,
-the chat can also create files in your Nextcloud or move them to its bin.
+Files from Hearth are copied once and don't stay in sync. When you ask,
+the chat can also create files in your Hearth or move them to its bin.
 
 The same connection lets the chat work with your contacts, your calendars
-and the notes of the Notes app (if it is installed on your Nextcloud):
+and the notes of the Notes app (if it is installed on your Hearth):
 
 - Contacts: find people by name, email address, phone number or
   organisation; read one; add one; change one.
@@ -69,8 +73,8 @@ Agent permissions. Every change always waits for you to approve it,
 whatever is marked there: creating a file, moving one to the bin, and any
 change to a contact, an event or a note. A change to a contact, an event or
 a note is shown on a card with each field as it is now and as it will be,
-read from your Nextcloud at that moment. Approve or Reject it there. A change is made only to the version you saw: if the item
-was changed in Nextcloud meanwhile, nothing is changed and the chat says so.
+read from your Hearth at that moment. Approve or Reject it there. A change is made only to the version you saw: if the item
+was changed in Hearth meanwhile, nothing is changed and the chat says so.
 Nothing is deleted except an event you approved deleting; there is no tool
 that deletes a contact or a note.
 

@@ -154,7 +154,7 @@ func TestPicksThatCannotBeImportedAsTheyStand(t *testing.T) {
 	}{
 		"the whole drive":           {Pick{Path: "/", Folder: true}, "not the whole drive"},
 		"a folder picked as a file": {Pick{Path: "/Plans"}, "Plans is a folder, not a file"},
-		"a path that climbs":        {Pick{Path: "/Plans/../../etc"}, "is not a path inside your Nextcloud files"},
+		"a path that climbs":        {Pick{Path: "/Plans/../../etc"}, "is not a path inside your Hearth files"},
 	} {
 		_, err := planOf(t, files, test.pick)
 		picked, isSelection := isSelection(err)

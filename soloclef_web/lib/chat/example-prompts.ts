@@ -33,9 +33,9 @@ export const CHAT_EXAMPLE_CATEGORIES: ChatExampleCategory[] = [
 		id: "tools",
 		label: "Across your tools",
 		prompts: [
-			"Search my Google Drive and Nextcloud files for [topic]",
+			"Search my Google Drive and Hearth files for [topic]",
 			"Save this research summary as a new file in my Google Drive",
-			"Summarise the Nextcloud documents I imported about [topic]",
+			"Summarise the Hearth documents I imported about [topic]",
 			"Use my connected MCP servers to look up [topic]",
 		],
 	},

@@ -33,7 +33,7 @@ const (
 	shownDate    = "Mon 2006-01-02"
 	shownTime    = "Mon 2006-01-02 15:04"
 	shownClock   = "15:04"
-	productID    = "-//Soloclef//Nextcloud tools//EN"
+	productID    = "-//Soloclef//Hearth tools//EN"
 	icalDay      = 24 * time.Hour
 	zoneFromPast = -1 // years of a new VTIMEZONE before the event
 	zoneToFuture = 10 // and after it: a repeating event goes on
@@ -485,7 +485,7 @@ func recurrenceProp(cal *ical.Calendar, name string, master *ical.Component, t t
 	case !exact:
 		// The occurrence could be written an hour off, and would then
 		// change nothing, or the wrong occurrence.
-		return nil, errors.New("this series is in a time zone this server does not know, so one occurrence of it cannot be changed here; the user can change it in Nextcloud")
+		return nil, errors.New("this series is in a time zone this server does not know, so one occurrence of it cannot be changed here; the user can change it in Hearth")
 	}
 	loc, _, _ := zoneIn(cal, zone)
 	prop := timeProp(name, t.In(loc), false, false)

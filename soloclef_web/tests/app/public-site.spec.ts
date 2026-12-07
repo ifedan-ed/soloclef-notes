@@ -84,7 +84,7 @@ test.describe("public site, signed out", () => {
 			"Answers from your sources, with citations",
 			"Research that lands in the notebook",
 			"Your choice of parser, per source",
-			"Your files from Nextcloud",
+			"Your files from Google Drive and Hearth or Nextcloud",
 		]) {
 			await expect(page.getByRole("heading", { name: claim })).toBeVisible();
 		}

@@ -97,7 +97,7 @@ func TestReadAnswerKeepsWhatTheCardsDrew(t *testing.T) {
 	if parts[4].Drawn.Note != "Read: https://example.org/a" {
 		t.Errorf("page reader %q", parts[4].Drawn.Note)
 	}
-	if parts[5].Drawn.Note != "Nextcloud events: Ward round (2026-11-24 08:00)" {
+	if parts[5].Drawn.Note != "Hearth events: Ward round (2026-11-24 08:00)" {
 		t.Errorf("nextcloud %q", parts[5].Drawn.Note)
 	}
 }

@@ -30,7 +30,8 @@ and other model providers. [Deploy](#deploy) below builds from source.
 **Notebooks and sources**
 - Upload PDF, Word, PowerPoint, EPUB, text, Markdown, CSV and HTML files, and
   pictures (described by a vision model if you ask).
-- Import from Google Drive, Nextcloud and web pages. A link to a PDF is stored
+- Import from Google Drive, Hearth or Nextcloud (the Hearth (WebDAV)
+  connection), and web pages. A link to a PDF is stored
   and read like an upload.
 - Search PubMed, arXiv, medRxiv/bioRxiv, Exa and Tavily and add results as
   sources. Fast research returns snippets; deep research also reads the top
@@ -53,9 +54,9 @@ and other model providers. [Deploy](#deploy) below builds from source.
   question needs.
 - Bring any MCP server (Streamable HTTP or SSE): its tools join the chat's
   Tools menu next to the built-in ones.
-- The chat also reads your connected mail, Google Drive and Nextcloud when you
+- The chat also reads your connected mail, Google Drive and Hearth when you
   ask about them.
-- With Nextcloud connected, the chat works with your contacts, calendars and
+- With Hearth (or Nextcloud) connected, the chat works with your contacts, calendars and
   Notes app too: it finds and reads them, and adds or changes contacts,
   events and notes, and deletes events. Every change is shown on a card,
   field by field, and made only when you approve it. Repeating events are

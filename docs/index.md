@@ -21,13 +21,13 @@ and comes with a web app, an iPhone app and an MCP server for AI agents.
 
 | | |
 | --- | --- |
-| [Sources](guide/notebooks-and-sources.md) | Upload PDF, Word, PowerPoint, EPUB, text and picture files. Pick files from Google Drive or Nextcloud. Search PubMed, arXiv, medRxiv, bioRxiv, Exa and Tavily and add what you find. |
-| [Chat](guide/chat-and-citations.md) | Answers from the sources you tick, with numbered citations that open the exact passage. It can also use your mail, Drive, Nextcloud and MCP servers when you ask. |
+| [Sources](guide/notebooks-and-sources.md) | Upload PDF, Word, PowerPoint, EPUB, text and picture files. Pick files from Google Drive or Hearth. Search PubMed, arXiv, medRxiv, bioRxiv, Exa and Tavily and add what you find. |
+| [Chat](guide/chat-and-citations.md) | Answers from the sources you tick, with numbered citations that open the exact passage. It can also use your mail, Drive, Hearth and MCP servers when you ask. |
 | [Studio](guide/studio.md) | Reports, slide decks, data tables, mind maps, infographics, flashcards, quizzes, audio overviews and video overviews. Documents are checked for layout before they are saved. |
 | [Notes](guide/notes.md) | Keep answers, write your own, and let a notebook's chat read them. |
 | [Automations](guide/automations.md) | Tasks that run on a schedule and save or email their result. |
 | [Email](guide/email.md) | The assistant reads your JMAP, IMAP or Microsoft mailbox. It drafts messages, and nothing is sent until you press Send. |
-| [Connectors](guide/connections.md) | Google Drive, Nextcloud, mailboxes, Exa, Tavily and Browserbase, and any MCP server. |
+| [Connectors](guide/connections.md) | Google Drive, the Hearth (WebDAV) connection, mailboxes, Exa, Tavily and Browserbase, and any MCP server. |
 | [Models](guide/models.md) | The server's models, or your own OpenAI-compatible service with your own key. |
 | [Notifications](guide/notifications.md) | An inbox and phone pushes, with a switch per kind and quiet hours. |
 | [Sharing](guide/studio.md#sharing-an-output) | Share a Studio output with a read-only public link. Everything else stays private. |

@@ -179,6 +179,30 @@ func TestARowIsPushedToTheOwnersLivePhones(t *testing.T) {
 	}
 }
 
+// The badge is the inbox's own unread number: an unread row of a type no
+// inbox tab lists (one an older version wrote) is not counted, so the icon
+// never shows more than the app's Inbox tab, which the person can read down
+// to zero. Before, the push counted every unread row and the app only the
+// Status tab's, and the icon kept a number nothing in the app could clear.
+func TestTheBadgeCountsOnlyTheInboxsTypes(t *testing.T) {
+	h := newHarness(t)
+	user := notifytest.Account(t, h.pool)
+	token := fcmToken("badge")
+	h.phone(t, user, token, true)
+	notifytest.Exec(t, h.pool, `
+		INSERT INTO notifications (user_id, type, title, message, read, metadata)
+		VALUES ($1::uuid, 'announcement', 'Old', 'An older version wrote this', false, '{}')`, user)
+	id := h.studioRow(t, user)
+
+	if err := h.jobs.Deliver(context.Background(), deliverMessage([]int64{id}, 0)); err != nil {
+		t.Fatal(err)
+	}
+	sent := h.google.Pushes()
+	if len(sent) != 1 || sent[0].Data["badge"] != "1" {
+		t.Fatalf("pushes = %+v, want one with badge 1 (the Studio row, not the stray one)", sent)
+	}
+}
+
 // Each reason a push is held back holds it: a kind switched off, quiet
 // hours, the person looking at Soloclef, and a row already read. The row
 // stays in the inbox in every case.

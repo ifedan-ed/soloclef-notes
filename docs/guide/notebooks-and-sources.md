@@ -41,7 +41,7 @@ A source's menu has:
   document stays in your library.
 - Re-index…, which reads the file again. You can choose a different parser
   here if the first one read it badly.
-- Refresh from Nextcloud, for a file picked from Nextcloud.
+- Refresh from Hearth, for a file picked from Hearth.
 
 ## Adding sources
 
@@ -49,7 +49,7 @@ Choose Add sources, or drop files on the notebook. The dialog has three tabs:
 
 - From your library: documents and folders you already have.
 - Upload files: files from your computer.
-- From a connector: files from Google Drive or Nextcloud, once connected.
+- From a connector: files from Google Drive or Hearth, once connected.
 
 ![The upload tab with the Vision and parser choices](../images/screens/add-sources-upload.png)
 
@@ -92,7 +92,7 @@ charts and figures can be found and cited. With it on you can also upload
 pictures on their own. It is slower, so it starts off. It is only offered
 when you or the server have a vision model.
 
-### Google Drive and Nextcloud
+### Google Drive and Hearth
 
 Connect them first under Settings, Connectors (see
 [Connectors](connections.md)). Then use From a connector.
@@ -102,9 +102,9 @@ Connect them first under Settings, Connectors (see
   Sheets and Slides are converted on the way in. Picked files are checked
   for changes once a day, or as often as the connection's settings say, and
   read again if they changed in Drive.
-- Nextcloud shows your files and folders, with a search box. Pick up to 500
+- Hearth shows your files and folders, with a search box. Pick up to 500
   at a time, then confirm the import. Files are copied once. If one changes
-  in Nextcloud, use Refresh from Nextcloud on it.
+  in Hearth, use Refresh from Hearth on it.
 
 ## Finding new sources
 

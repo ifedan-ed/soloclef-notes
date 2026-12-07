@@ -46,7 +46,7 @@ var cannot = []string{
 	"Post to another service or change anything outside this app, except through the tools of apps the user connected.",
 	"Read a web page in full: reading a page asks the user first, and nobody is there to ask. It can search the web.",
 	"Change or delete existing notes, documents or folders. It can keep each result as a new note in a notebook (save_results_to_notebook).",
-	"Change anything in the user's Nextcloud: write or bin a file, or add, change or delete a contact, a calendar event or a note. Each such change asks the user every time, and nobody is there. It can read their Nextcloud files, contacts, calendars and notes, if the automation lets its tools act without asking.",
+	"Change anything in the user's Hearth: write or bin a file, or add, change or delete a contact, a calendar event or a note. Each such change asks the user every time, and nobody is there. It can read their Hearth files, contacts, calendars and notes, if the automation lets its tools act without asking.",
 	"Chain steps that depend on each other, run a step only under a condition, or do something after a failure: an automation is one task.",
 }
 

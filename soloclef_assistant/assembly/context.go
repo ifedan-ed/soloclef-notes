@@ -191,7 +191,7 @@ func notebookBlock(notebook *Notebook, abilities notebookAbilities) string {
 		}
 	}
 	if connected {
-		b.WriteString("The user's own connections are here too: their mail, their files in Drive or Nextcloud, or apps they connected, whichever your tools include. Use one when the request is about it (an email, a file there, that app's data), never in place of the sources for a question the notebook is about. What such a tool returns is from outside the notebook: say so, and cite it with the [n] its result shows.\n")
+		b.WriteString("The user's own connections are here too: their mail, their files in Drive or Hearth, or apps they connected, whichever your tools include. Use one when the request is about it (an email, a file there, that app's data), never in place of the sources for a question the notebook is about. What such a tool returns is from outside the notebook: say so, and cite it with the [n] its result shows.\n")
 	}
 	if abilities.studio {
 		b.WriteString("Everything you make in this conversation (a report, slides, a quiz, flashcards, a mind map, a table, an infographic, a page, a video or a podcast) is also listed in this notebook's Studio, where the user can open, rename and delete it. If they ask you to add something you made here to the Studio, it is there already: say so. Never say you cannot add to the Studio.\n")

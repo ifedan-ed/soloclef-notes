@@ -35,8 +35,8 @@ more tasks and put them in order with the arrows. Each task also has:
 - Advanced: Max retries, Timeout, and Model for this task, which overrides
   the automation's model for this one task.
 
-Your connected mailboxes, Google Drive, Nextcloud and MCP servers are
-available to every task. A task can read your Nextcloud files, contacts,
+Your connected mailboxes, Google Drive, Hearth and MCP servers are
+available to every task. A task can read your Hearth files, contacts,
 calendars and notes (for example, "each morning, list today's events"), but
 never changes them: every such change needs your approval, and nobody is
 there to give it.

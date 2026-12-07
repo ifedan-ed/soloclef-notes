@@ -39,7 +39,7 @@ also looks inside sources and notes.
 In a notebook:
 
 - Sources: tick sources on and off, read source guides, and add sources from
-  files, photos, the camera, a folder, your library, Google Drive, Nextcloud,
+  files, photos, the camera, a folder, your library, Google Drive, Hearth,
   a link, or a web search with Fast or Deep research. Uploads offer the same
   Vision switch and parsers as the website. Each source's … menu has Remove
   from notebook.
@@ -83,7 +83,7 @@ version, and Send then sends exactly that.
 - Help: Help and docs, Report an issue, and the server's privacy policy.
 - Sign out.
 
-Connectors in the app covers Google Drive, Nextcloud, mail (JMAP, IMAP and
+Connectors in the app covers Google Drive, Hearth, mail (JMAP, IMAP and
 Microsoft sign-in), Exa, Tavily and Browserbase (your own key, and which key
 is used), and MCP servers.
 
@@ -106,3 +106,7 @@ The app asks to show notifications after your first answer or output, not
 when it starts. Under More, Notifications you choose which kinds are pushed.
 Quiet hours are set on the website. A push says only what happened, never
 what is in it.
+
+The number on the app's icon is the Inbox's unread count. It goes down as
+you read items, here or on the website, and is set again each time the app
+opens.

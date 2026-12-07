@@ -208,9 +208,9 @@ func TestWhatAnImportIsRefusedFor(t *testing.T) {
 		asksNextcloud bool
 	}{
 		{name: "somebody else's connection looks like none", path: "/api/v1/connectors/13/nextcloud/import",
-			body: `{` + one + `}`, status: 404, says: "Nextcloud connection not found"},
+			body: `{` + one + `}`, status: 404, says: "Hearth connection not found"},
 		{name: "no such connection", path: "/api/v1/connectors/99/nextcloud/import",
-			body: `{` + one + `}`, status: 404, says: "Nextcloud connection not found"},
+			body: `{` + one + `}`, status: 404, says: "Hearth connection not found"},
 		{name: "a connection id that is not a number", path: "/api/v1/connectors/twelve/nextcloud/import",
 			body: `{` + one + `}`, status: 422},
 		{name: "a connection made for another server", path: "/api/v1/connectors/14/nextcloud/import",
@@ -237,7 +237,7 @@ func TestWhatAnImportIsRefusedFor(t *testing.T) {
 		{name: "the whole drive", path: importOwn, asksNextcloud: false,
 			body: `{"items": [{"path": "/", "kind": "folder"}]}`, status: 400, says: "not the whole drive"},
 		{name: "a picked file that is gone", path: importOwn, asksNextcloud: true,
-			body: `{"items": [{"path": "/gone.pdf", "kind": "file"}]}`, status: 404, says: "no longer in Nextcloud"},
+			body: `{"items": [{"path": "/gone.pdf", "kind": "file"}]}`, status: 404, says: "no longer in Hearth"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := newDesk(t, plans())
@@ -344,7 +344,7 @@ func TestRefreshingAnImportedFile(t *testing.T) {
 		{name: "already being indexed: no second job", state: "processing", etag: "older", status: 200, body: `{"status":"queued"}`},
 		{name: "a download abandoned by a process that died is started again", state: "pending", stage: "downloading", stale: true, etag: "el",
 			status: 200, body: `{"status":"queued"}`, downloads: true},
-		{name: "being deleted looks like no document", state: "deleting", etag: "el", status: 404, body: "Imported Nextcloud file not found"},
+		{name: "being deleted looks like no document", state: "deleting", etag: "el", status: 404, body: "Imported Hearth file not found"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := newDesk(t, plans())
@@ -384,21 +384,21 @@ func TestWhatARefreshIsRefusedFor(t *testing.T) {
 		status     int
 		code, says string
 	}{
-		{name: "no such document", path: "/api/v1/connectors/12/nextcloud/documents/404/refresh", status: 404, says: "Imported Nextcloud file not found"},
+		{name: "no such document", path: "/api/v1/connectors/12/nextcloud/documents/404/refresh", status: 404, says: "Imported Hearth file not found"},
 		{name: "a document id that is not a number", path: "/api/v1/connectors/12/nextcloud/documents/x/refresh", status: 422},
-		{name: "somebody else's connection", path: "/api/v1/connectors/13/nextcloud/documents/500/refresh", status: 404, says: "Nextcloud connection not found"},
+		{name: "somebody else's connection", path: "/api/v1/connectors/13/nextcloud/documents/500/refresh", status: 404, says: "Hearth connection not found"},
 		{name: "a connection made for another server", path: "/api/v1/connectors/14/nextcloud/documents/500/refresh", status: 400, code: "nextcloud_reconnect"},
 		{name: "a document that was not imported from Nextcloud", path: "/api/v1/connectors/12/nextcloud/documents/500/refresh",
-			change: func(d *desk) { d.table.documents[500].imported.Path = "" }, status: 404, says: "Imported Nextcloud file not found"},
+			change: func(d *desk) { d.table.documents[500].imported.Path = "" }, status: 404, says: "Imported Hearth file not found"},
 		{name: "a document imported from another account", path: "/api/v1/connectors/12/nextcloud/documents/500/refresh",
-			change: func(d *desk) { d.table.documents[500].imported.Username = "bob" }, status: 404, says: "Imported Nextcloud file not found"},
+			change: func(d *desk) { d.table.documents[500].imported.Username = "bob" }, status: 404, says: "Imported Hearth file not found"},
 		// The other account imported the very same Nextcloud file (same
 		// server, user and path, as a shared drive would have it): it is
 		// still not the caller's document, and is answered as no document.
 		{name: "somebody else's document", path: "/api/v1/connectors/12/nextcloud/documents/500/refresh",
-			change: func(d *desk) { d.table.documents[500].owner = somebody }, status: 404, says: "Imported Nextcloud file not found"},
+			change: func(d *desk) { d.table.documents[500].owner = somebody }, status: 404, says: "Imported Hearth file not found"},
 		{name: "the file is gone from Nextcloud", path: "/api/v1/connectors/12/nextcloud/documents/500/refresh",
-			change: func(d *desk) { d.table.documents[500].imported.Path = "/gone.pdf" }, status: 404, says: "no longer in Nextcloud"},
+			change: func(d *desk) { d.table.documents[500].imported.Path = "/gone.pdf" }, status: 404, says: "no longer in Hearth"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := newDesk(t, plans())

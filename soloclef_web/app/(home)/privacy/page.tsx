@@ -46,9 +46,9 @@ export default function PrivacyPage() {
 					from them, chats, notes and Studio outputs.
 				</li>
 				<li>
-					<strong>Connections you set up:</strong> for example a Nextcloud address and app password,
-					or a search provider key. The Nextcloud app password and sign-in tokens for connected
-					services are stored encrypted.
+					<strong>Connections you set up:</strong> for example a Hearth address and app password, or
+					a search provider key. The Hearth app password and sign-in tokens for connected services
+					are stored encrypted.
 				</li>
 				<li>
 					<strong>Logs:</strong> the server logs requests and errors for troubleshooting, with
@@ -84,17 +84,16 @@ export default function PrivacyPage() {
 				</li>
 				<li>
 					<strong>Your mail, files and connected apps.</strong> If you connect a mailbox, Google
-					Drive, Nextcloud or an MCP server, the assistant reads from it when a question needs it,
-					and what it reads goes to the language model like any passage. A call to an MCP server
-					sends that server the request the assistant makes. Mail is read live and not stored; a
-					draft is kept until you send or discard it. An answer that used these is never shown on a
+					Drive, Hearth or an MCP server, the assistant reads from it when a question needs it, and
+					what it reads goes to the language model like any passage. A call to an MCP server sends
+					that server the request the assistant makes. Mail is read live and not stored; a draft is
+					kept until you send or discard it. An answer that used these is never shown on a
 					notebook's public link.
 				</li>
 			</ul>
 			<p>
 				The search index is kept on the server, but no model runs there: to index a document, its
-				text is sent in passages to an embedding model, through the same model service as the
-				chat.
+				text is sent in passages to an embedding model, through the same model service as the chat.
 			</p>
 
 			<h2>What is not done</h2>

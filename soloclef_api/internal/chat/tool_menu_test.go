@@ -37,7 +37,7 @@ func TestTheToolMenuListsWhatTheAccountsTurnsAreOffered(t *testing.T) {
 		"/":                         ownMenu,
 		"Mail/mail":                 mailtools.Names(),
 		"Google Drive/google_drive": drivetools.Names(),
-		"Nextcloud/nextcloud":       nextcloudtools.Names(),
+		"Hearth/nextcloud":       nextcloudtools.Names(),
 		"Notebook helper/mcp":       {"write_note"},
 	} {
 		if strings.Join(groups[key], " ") != strings.Join(want, " ") {

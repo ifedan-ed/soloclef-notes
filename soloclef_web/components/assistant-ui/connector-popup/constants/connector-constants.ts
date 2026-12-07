@@ -14,8 +14,8 @@ export const DEPRECATED_CONNECTOR_TYPES = new Set<string>([EnumConnectorName.WEB
 export const NATIVE_CONNECTORS = [
 	{
 		id: "nextcloud-connector",
-		title: "Nextcloud",
-		description: "Connect your Nextcloud files",
+		title: "Hearth (WebDAV) connection",
+		description: "Connect your Hearth files",
 		connectorType: EnumConnectorName.NEXTCLOUD_CONNECTOR,
 	},
 	{

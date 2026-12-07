@@ -4,7 +4,7 @@ Soloclef is a notebook for study and research. You put your material into a
 notebook, ask questions about it, and turn it into things you can learn
 from. Every answer shows the passage it came from.
 
-- Sources: upload files, pick them from Google Drive or Nextcloud, or search
+- Sources: upload files, pick them from Google Drive or Hearth, or search
   PubMed, arXiv, medRxiv, bioRxiv and the web and add what you find.
 - Chat: each notebook has a chat that answers from its sources, with
   numbered citations you can open.
@@ -53,7 +53,7 @@ question. You can rename it at any time by editing its title.
 
 Choose Add sources, or drop files onto the notebook. You can upload files,
 pick documents already in your library, pick files from Google Drive or
-Nextcloud once connected, or search for new sources in the box at the top of
+Hearth once connected, or search for new sources in the box at the top of
 the Sources panel.
 
 Each source is read in the background and shows its progress until it is

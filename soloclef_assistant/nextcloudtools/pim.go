@@ -19,15 +19,15 @@ import (
 
 // What the model is told about the PIM side when it cannot be used.
 var (
-	errNoNotes      = errors.New("the Notes app is not installed or not switched on in the user's Nextcloud, so there are no notes to work with")
-	errChanged      = errors.New("it was changed in Nextcloud after it was read, so nothing was changed; read it again and make the change on what it is now")
+	errNoNotes      = errors.New("the Notes app is not installed or not switched on in the user's Hearth, so there are no notes to work with")
+	errChanged      = errors.New("it was changed in Hearth after it was read, so nothing was changed; read it again and make the change on what it is now")
 	errReadOnly     = errors.New("that calendar or address book is read-only for the user (a subscription, or shared with them to read); nothing was changed")
 	errEventID      = errors.New("id must be an event's id exactly as list_nextcloud_events, search_nextcloud_events or read_nextcloud_event gave it, such as personal/1A2B.ics")
 	errContactID    = errors.New("id must be a contact's id exactly as search_nextcloud_contacts or read_nextcloud_contact gave it, such as contacts/1A2B.vcf")
 	errNotApproved  = errors.New("this change was not approved by the user, so it was not made")
-	errUnreadable   = errors.New("Nextcloud holds it in a form that cannot be read here; the user can open it in Nextcloud")
-	errUnwriteable  = errors.New("Nextcloud holds it in a form that cannot be changed here without losing part of it; the user can change it in Nextcloud")
-	errNoSuchObject = errors.New("that is not in the user's Nextcloud, or their account cannot see it; search again for its id")
+	errUnreadable   = errors.New("Hearth holds it in a form that cannot be read here; the user can open it in Hearth")
+	errUnwriteable  = errors.New("Hearth holds it in a form that cannot be changed here without losing part of it; the user can change it in Hearth")
+	errNoSuchObject = errors.New("that is not in the user's Hearth, or their account cannot see it; search again for its id")
 )
 
 // pimFailure is failure for the PIM tools: the file tools' wording, and

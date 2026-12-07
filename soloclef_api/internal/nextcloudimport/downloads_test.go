@@ -146,12 +146,12 @@ func TestADownloadThatFailsMarksItsDocumentWithAReasonAPersonCanRead(t *testing.
 		before     func(response http.ResponseWriter, request *http.Request) bool
 		reason     string
 	}{
-		{name: "the file is gone", path: "/gone.pdf", reason: "no longer in Nextcloud"},
+		{name: "the file is gone", path: "/gone.pdf", reason: "no longer in Hearth"},
 		{name: "the password was revoked", path: "/a.pdf",
 			before: func(response http.ResponseWriter, _ *http.Request) bool {
 				response.WriteHeader(http.StatusUnauthorized)
 				return true
-			}, reason: "Reconnect Nextcloud"},
+			}, reason: "Reconnect Hearth"},
 		{name: "the server is down", path: "/a.pdf",
 			before: func(response http.ResponseWriter, _ *http.Request) bool {
 				response.WriteHeader(http.StatusInternalServerError)

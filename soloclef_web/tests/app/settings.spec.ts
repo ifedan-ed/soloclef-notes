@@ -266,7 +266,7 @@ test.describe("Settings", () => {
 		await openSection(page, "connectors");
 		const search = page.getByPlaceholder("Search connectors");
 		await search.fill("nextcloud");
-		await expect(page.getByText(/Nextcloud/).first()).toBeVisible();
+		await expect(page.getByText(/Hearth/).first()).toBeVisible();
 		// Removed integrations are gone from the catalog, not hidden behind a flag.
 		await search.fill("notion");
 		await expect(page.getByText("No connectors found")).toBeVisible();

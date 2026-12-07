@@ -108,7 +108,7 @@ and any one client can make 1,024 requests a minute to each part of the API.
 
 | Setting | What it does |
 | --- | --- |
-| `SOLOCLEF_API_UPLOAD_MAX_FILE_BYTES` | The largest file, in bytes, for uploads, folder uploads, Nextcloud and Drive imports and PDF links. Keep it at or under `PARSE_SERVICE_MAX_BYTES`. |
+| `SOLOCLEF_API_UPLOAD_MAX_FILE_BYTES` | The largest file, in bytes, for uploads, folder uploads, Hearth (WebDAV) and Drive imports and PDF links. Keep it at or under `PARSE_SERVICE_MAX_BYTES`. |
 | `SOLOCLEF_API_UPLOAD_MAX_FILES` | The most files in one upload. |
 | `SOLOCLEF_PARSER_DEFAULT` | The parser used when nobody chose one. `local` reads files on the server. |
 | `SOLOCLEF_PARSE_MAX_TEXT_BYTES` | The largest plain-text, CSV or HTML file read whole. |
@@ -136,7 +136,7 @@ own keys in a Compose override. See
 
 | Setting | What it does |
 | --- | --- |
-| `SOLOCLEF_API_NEXTCLOUD_BASE_URL`, `SOLOCLEF_API_NEXTCLOUD_DOWNLOAD_CONCURRENCY` | Optional, as a pair. The one Nextcloud server people may connect to, and how many files are fetched from it at once. |
+| `SOLOCLEF_API_NEXTCLOUD_BASE_URL`, `SOLOCLEF_API_NEXTCLOUD_DOWNLOAD_CONCURRENCY` | Optional, as a pair. The one Hearth or Nextcloud server people may connect to (the Hearth (WebDAV) connection), and how many files are fetched from it at once. |
 | `SOLOCLEF_GO_GOOGLE_OAUTH_CLIENT_ID`, `SOLOCLEF_GO_GOOGLE_OAUTH_CLIENT_SECRET_FILE` | Optional, with the rest of the Google group. The Google OAuth client and the file holding its secret. |
 | `SOLOCLEF_API_GOOGLE_DRIVE_REDIRECT_URI` | The public address followed by `/api/v1/auth/google/drive/connector/callback`. |
 | `SOLOCLEF_API_GOOGLE_PICKER_API_KEY`, `SOLOCLEF_API_GOOGLE_PICKER_APP_ID` | The browser key for Google's file picker, and the project number. The project number may be empty when the client ID starts with it. |

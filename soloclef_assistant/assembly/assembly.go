@@ -554,7 +554,7 @@ func (a Assembly) Build(ctx context.Context, turn Turn) (Built, error) {
 	}{
 		{a.Mail, &mail, "mailboxes", mailActivities},
 		{a.Drive, &drive, "Google Drive connection", driveActivities},
-		{a.Nextcloud, &cloud, "Nextcloud connection", nextcloudActivities},
+		{a.Nextcloud, &cloud, "Hearth connection", nextcloudActivities},
 	} {
 		if kind.tools == nil {
 			continue

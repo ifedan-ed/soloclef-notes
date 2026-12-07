@@ -66,13 +66,13 @@ const (
 	sessionRequired = "This action requires an interactive session"
 
 	notConfiguredCode = "nextcloud_not_configured"
-	notConfigured     = "Nextcloud is not set up on this server"
+	notConfigured     = "Hearth is not set up on this server"
 	flowGoneCode      = "nextcloud_login_expired"
-	flowGone          = "This Nextcloud sign-in expired; start again"
+	flowGone          = "This Hearth sign-in expired; start again"
 	unusableCode      = "nextcloud_login_unusable"
 	unreachableCode   = "nextcloud_unreachable"
-	connectionAbsent  = "Nextcloud connection not found"
+	connectionAbsent  = "Hearth connection not found"
 )
 
 // connectionName is what a new connection is called in the account's list.
-const connectionName = "Nextcloud"
+const connectionName = "Hearth (WebDAV) connection"

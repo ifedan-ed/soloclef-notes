@@ -25,7 +25,9 @@ export const getConnectorIcon = (connectorType: EnumConnectorName | string, clas
 
 	switch (connectorType) {
 		case EnumConnectorName.NEXTCLOUD_CONNECTOR:
-			return <Image src="/connectors/nextcloud.svg" alt="Nextcloud" {...imgProps} />;
+			// The connection speaks Nextcloud's protocols, but the server people
+			// connect it to here is Hearth, so it wears Hearth's mark.
+			return <Image src="/connectors/hearth.svg" alt="Hearth" {...imgProps} />;
 		case EnumConnectorName.GOOGLE_DRIVE_CONNECTOR:
 			return <Image src="/connectors/google-drive.svg" alt="Google Drive" {...imgProps} />;
 		case EnumConnectorName.WEBCRAWLER_CONNECTOR:

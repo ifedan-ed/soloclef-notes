@@ -57,7 +57,7 @@ test("Disconnect says what is lost, and names no workspace", () => {
 		withPanel
 	);
 	assert.equal(nextcloud.canSave, true);
-	assert.match(nextcloud.disconnectWarning, /disconnects Nextcloud/);
+	assert.match(nextcloud.disconnectWarning, /disconnects Hearth/);
 	assert.match(nextcloud.disconnectWarning, /stay/);
 
 	const crawler = editViewActions(

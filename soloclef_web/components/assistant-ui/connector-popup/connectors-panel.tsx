@@ -224,7 +224,7 @@ export function ConnectorsSection() {
 				isIndexing={isIndexing(EnumConnectorName.GOOGLE_DRIVE_CONNECTOR)}
 			/>
 		),
-		shows("Nextcloud", "files", "cloud") && (
+		shows("Hearth", "WebDAV", "Nextcloud", "files", "cloud") && (
 			<NextcloudConnectorCard
 				key="nextcloud"
 				onManage={manageById}

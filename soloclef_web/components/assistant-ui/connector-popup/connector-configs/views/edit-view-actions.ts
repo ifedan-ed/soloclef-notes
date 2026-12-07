@@ -58,7 +58,7 @@ export function editViewActions(
 	const disconnectWarning = isLive
 		? MCP_DISCONNECT_WARNING
 		: connector.connector_type === EnumConnectorName.NEXTCLOUD_CONNECTOR
-			? "This disconnects Nextcloud. Files you already added stay."
+			? "This disconnects Hearth. Files you already added stay."
 			: connector.connector_type === EnumConnectorName.GOOGLE_DRIVE_CONNECTOR
 				? "This disconnects Google Drive. Files you already added stay."
 				: "This disconnects it and deletes the documents it brought in.";

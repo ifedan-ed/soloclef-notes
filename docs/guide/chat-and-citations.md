@@ -7,7 +7,7 @@ on, and says when something comes from outside the notebook. It does not read
 your other notebooks.
 
 When you ask about them, it can also use what you have connected: your
-mailboxes, Google Drive, Nextcloud and MCP servers. The notebook's sources
+mailboxes, Google Drive, Hearth and MCP servers. The notebook's sources
 still come first.
 
 ![An answer with a citation, and suggested follow-up questions](../images/screens/chat-answer.png)
@@ -46,7 +46,7 @@ From there:
 
 What the chat takes from your connections is cited too:
 
-- A Google Drive or Nextcloud file gets a numbered citation that links to the
+- A Google Drive or Hearth file gets a numbered citation that links to the
   file.
 - An email gets a numbered chip with a mail icon. Hover it, or tap it on a
   phone, to see the sender, subject and date.
@@ -69,7 +69,7 @@ them without being asked.
 | Web | Read web pages; Exa and Tavily web search and open pages in a browser (Browserbase), each listed once there is a key to use, the server's or your own |
 | Research papers | PubMed, arXiv, bioRxiv and medRxiv |
 | Assistant | Memory, figures, automations |
-| Your connections | Each mailbox, Google Drive, Nextcloud and MCP server, with one switch for all its tools and a list of them |
+| Your connections | Each mailbox, Google Drive, Hearth and MCP server, with one switch for all its tools and a list of them |
 
 In a notebook's chat the notebook's sources come first: the assistant
 searches them before anything else and says when something in an answer
@@ -89,7 +89,7 @@ Besides answering, the chat can act on your library when you ask it to:
 - create, rename, move and delete folders;
 - make flashcards, quizzes, mind maps, reports, slide decks, spreadsheets,
   audio overviews and images;
-- create or remove files in Google Drive and Nextcloud;
+- create or remove files in Google Drive and Hearth;
 - draft an email from a JMAP mailbox, which you then send yourself (see
   [Email](email.md)).
 

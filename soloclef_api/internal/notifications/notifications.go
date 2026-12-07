@@ -37,6 +37,8 @@ package notifications
 import (
 	"net/http"
 	"time"
+
+	"git.danvics.com/danvics/soloclef/soloclef_notify/notify"
 )
 
 // The paths. The literals beside `{notification_id}` are safe on a ServeMux:
@@ -84,8 +86,10 @@ const (
 // statusTypes are the Status tab's types: a connection's and a document's
 // progress, what soloclef_notify/notify writes when something a person
 // started ends (a Studio output, an automation run, a mail draft waiting),
-// and its "Soloclef 1.2.0 is out" for an iPhone on an older app.
-var statusTypes = []string{"connector_indexing", "connector_deletion", "document_processing", "studio_output", "automation_run", "mail_draft", "app_update"}
+// and its "Soloclef 1.2.0 is out" for an iPhone on an older app. The list is
+// soloclef_notify's, because the push sender counts the same rows for the
+// app's icon badge: one list keeps the icon equal to these counts.
+var statusTypes = notify.InboxStatusTypes()
 
 // statusCategory is the one tab, named by the clients' `category` filter.
 // It lists the status types; a row of a type no tab lists (one an older

@@ -126,7 +126,7 @@ sections are:
 | Instructions | Standing instructions, and the Citations switch. See [Memory and instructions](memory-and-instructions.md). |
 | Memory | What the assistant remembers about you. |
 | My prompts | Prompts you use with / in the chat. |
-| Connectors | Google Drive, Nextcloud, mailboxes, Exa, Tavily and MCP servers. See [Connectors](connections.md). |
+| Connectors | Google Drive, Hearth, mailboxes, Exa, Tavily and MCP servers. See [Connectors](connections.md). |
 | Automations | See [Automations](automations.md). |
 | Public links | Every Studio output you have shared. |
 | Agent permissions | Which tools ask you before they run. See [Chat and citations](chat-and-citations.md#ask-first). |

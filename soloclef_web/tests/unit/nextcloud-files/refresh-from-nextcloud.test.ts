@@ -54,12 +54,12 @@ test("failures keep their kind, so the item can say what went wrong", () => {
 
 test("each state renders its own inline label, with no alert", () => {
 	const labels = STATES.map((state) => render(state));
-	assert.match(labels[0], /Refresh from Nextcloud/);
+	assert.match(labels[0], /Refresh from Hearth/);
 	assert.match(labels[1], /Refreshing…/);
 	assert.match(labels[2], /Updated/);
 	assert.match(labels[3], /Already up to date/);
-	assert.match(labels[4], /Reconnect Nextcloud/);
-	assert.match(labels[5], /No longer in Nextcloud/);
+	assert.match(labels[4], /Reconnect Hearth/);
+	assert.match(labels[5], /No longer in Hearth/);
 	assert.match(labels[6], /Couldn&#x27;t refresh/);
 	assert.equal(new Set(labels).size, STATES.length);
 	for (const label of labels.slice(1)) assert.match(label, /role="status"/);
@@ -76,6 +76,6 @@ test("every locale has every refresh label", () => {
 			assert.ok(section[key], `${file} is missing nextcloud_files.${key}`);
 		}
 		const locale = file.replace(/\.json$/, "");
-		assert.ok(render({ phase: "idle" }, locale).includes("Nextcloud"));
+		assert.ok(render({ phase: "idle" }, locale).includes("Hearth"));
 	}
 });

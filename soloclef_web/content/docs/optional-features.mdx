@@ -104,9 +104,11 @@ This is the server's own mail. The mailboxes people connect for the
 assistant to read are separate, and are set up by each person under
 Settings, Connectors.
 
-## Nextcloud
+## Hearth (WebDAV) connection
 
-People can pick files from one Nextcloud server. Name it and say how many
+People can pick files from one Hearth server, or any server that speaks
+Nextcloud's protocols (Nextcloud itself included); the apps call it the
+Hearth (WebDAV) connection. Name it and say how many
 files are fetched at once:
 
 ```dotenv
@@ -114,8 +116,8 @@ SOLOCLEF_API_NEXTCLOUD_BASE_URL=https://cloud.example.org
 SOLOCLEF_API_NEXTCLOUD_DOWNLOAD_CONCURRENCY=4
 ```
 
-Nothing is needed in Nextcloud itself. Each person connects with Nextcloud's
-own sign-in, which gives <BrandName /> an app password for their account.
+Nothing is needed on that server. Each person connects with its own
+sign-in (Nextcloud's Login Flow v2, which Hearth also offers), which gives <BrandName /> an app password for their account.
 
 ## Google Drive
 

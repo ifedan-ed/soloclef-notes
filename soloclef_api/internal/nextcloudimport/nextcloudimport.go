@@ -99,17 +99,17 @@ const bodyLimit = 4 << 20
 
 // What the routes say.
 const (
-	connectionAbsent = "Nextcloud connection not found"
+	connectionAbsent = "Hearth connection not found"
 	notebookAbsent   = "Notebook not found"
-	importedAbsent   = "Imported Nextcloud file not found"
+	importedAbsent   = "Imported Hearth file not found"
 )
 
 // The reasons a failed import carries, written for the person looking at
 // the document list. The technical error goes to the log.
 const (
-	reasonAuth        = "Nextcloud refused the connection's app password. Reconnect Nextcloud and import the file again."
-	reasonGone        = "The file is no longer in Nextcloud, or this account can no longer see it."
-	reasonUnavailable = "Nextcloud could not be reached, or stopped sending the file. Import it again in a moment."
+	reasonAuth        = "Hearth refused the connection's app password. Reconnect Hearth and import the file again."
+	reasonGone        = "The file is no longer in Hearth, or this account can no longer see it."
+	reasonUnavailable = "Hearth could not be reached, or stopped sending the file. Import it again in a moment."
 	reasonStorage     = "The file could not be stored right now. Import it again in a moment."
 	reasonRestart     = "The server restarted before this file was downloaded. Import it again."
 )

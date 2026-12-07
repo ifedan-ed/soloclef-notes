@@ -87,8 +87,8 @@ export const ADVANTAGES: Advantage[] = [
 	},
 	{
 		key: "drives",
-		title: "Your files from Google Drive and Nextcloud",
-		body: "Pick files and folders from a connected Google Drive or Nextcloud and add them to a notebook, with the same parser and vision choices as an upload.",
+		title: "Your files from Google Drive and Hearth or Nextcloud",
+		body: "Pick files and folders from a connected Google Drive, Hearth or Nextcloud and add them to a notebook, with the same parser and vision choices as an upload.",
 		href: "/docs/notebooks-and-sources",
 	},
 	{
@@ -180,12 +180,12 @@ export const HOME_FAQ: Faq[] = [
 	{
 		question: "Does the chat answer from the internet?",
 		answer:
-			"Not on its own. A notebook's chat answers from that notebook's enabled sources. With your own Exa or Tavily key, you can pick a web search from the Tools menu for a single message. If you connect your mail, Google Drive, Nextcloud or an MCP server, the chat can use them when you ask about them. To keep something from the web, import it as a source with Search the web for new sources.",
+			"Not on its own. A notebook's chat answers from that notebook's enabled sources. With your own Exa or Tavily key, you can pick a web search from the Tools menu for a single message. If you connect your mail, Google Drive, Hearth or an MCP server, the chat can use them when you ask about them. To keep something from the web, import it as a source with Search the web for new sources.",
 	},
 	{
 		question: "Which files can I add?",
 		answer:
-			"PDF, Word, PowerPoint and EPUB files, text, Markdown, CSV and HTML, and pictures. You can also import web pages, links to PDFs, papers from PubMed, arXiv and medRxiv / bioRxiv, and files from Google Drive and Nextcloud.",
+			"PDF, Word, PowerPoint and EPUB files, text, Markdown, CSV and HTML, and pictures. You can also import web pages, links to PDFs, papers from PubMed, arXiv and medRxiv / bioRxiv, and files from Google Drive and Hearth or Nextcloud.",
 	},
 	{
 		question: "Can I sign up?",
@@ -231,8 +231,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
 				body: "Turn on image understanding and a vision model describes pictures, charts and figures so they can be searched and cited.",
 			},
 			{
-				title: "Google Drive and Nextcloud",
-				body: "Browse a connected Google Drive or Nextcloud and add files or whole folders, with the same parser and vision choices.",
+				title: "Google Drive, Hearth and Nextcloud",
+				body: "Browse a connected Google Drive, Hearth or Nextcloud and add files or whole folders, with the same parser and vision choices.",
 			},
 			{
 				title: "Research",

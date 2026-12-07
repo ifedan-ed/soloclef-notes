@@ -46,10 +46,14 @@ ORDER BY d.user_id, d.id;
 
 -- name: UnreadCounts :many
 -- The number on each account's app icon: its unread inbox rows, counted as
--- the inbox counts them.
+-- the inbox counts them: the Status tab's types only (notify.InboxStatusTypes,
+-- the same list the API's unread counts use). Counting every unread row here
+-- put a number on the icon that the app, once opened, never showed and the
+-- person could not read away.
 SELECT n.user_id, count(*)::bigint AS unread
 FROM notifications n
 WHERE n.user_id = ANY (sqlc.arg(user_ids)::uuid[])
+  AND n.type = ANY (sqlc.arg(types)::text[])
   AND NOT n.read
 GROUP BY n.user_id;
 

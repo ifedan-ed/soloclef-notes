@@ -82,7 +82,7 @@ func (a Assembly) Menu(ctx context.Context, userID string) ([]MenuTool, error) {
 	}{
 		{a.Mail, "Mail", ConnectorMail},
 		{a.Drive, "Google Drive", ConnectorDrive},
-		{a.Nextcloud, "Nextcloud", ConnectorNextcloud},
+		{a.Nextcloud, "Hearth", ConnectorNextcloud},
 	} {
 		if kind.tools == nil {
 			continue

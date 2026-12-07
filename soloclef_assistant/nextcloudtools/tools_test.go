@@ -182,7 +182,7 @@ func TestASearchCitesEachFileByItsLink(t *testing.T) {
 	if _, err := run(t, w.tools, ada, SearchTool, `{"folder": "/Notes/../../etc"}`, registry); !errors.Is(err, errPath) {
 		t.Errorf("a folder that climbs: %v", err)
 	}
-	if out, err := run(t, w.tools, ada, SearchTool, `{"query": "nothing-like-it"}`, registry); err != nil || !strings.Contains(out, "Nothing in the user's Nextcloud") {
+	if out, err := run(t, w.tools, ada, SearchTool, `{"query": "nothing-like-it"}`, registry); err != nil || !strings.Contains(out, "Nothing in the user's Hearth") {
 		t.Errorf("no match: %q, %v", out, err)
 	}
 }
@@ -255,7 +255,7 @@ func TestANewFileIsWrittenAndNeverReplacesOne(t *testing.T) {
 		t.Errorf("the person's file was replaced: %q", held.Content)
 	}
 	for args, says := range map[string]string{
-		`{"folder": "/Invented", "name": "a.md", "content": "x"}`:                        "is not in the user's Nextcloud",
+		`{"folder": "/Invented", "name": "a.md", "content": "x"}`:                        "is not in the user's Hearth",
 		`{"name": "tool.exe", "content": "x"}`:                                           "must end in .md, .txt or .csv",
 		`{"name": "../a.md", "content": "x"}`:                                            "one file name",
 		`{"name": "a.md", "content": "` + strings.Repeat("x", mostContentBytes+1) + `"}`: "too long",

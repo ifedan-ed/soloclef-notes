@@ -58,8 +58,8 @@ func (r Routes) Register(api huma.API) {
 		serve             func(*asking)
 	}{
 		{"preview-nextcloud-import", PreviewPath, "What an import of this pick would bring in", r.preview},
-		{"import-from-nextcloud", ImportPath, "Import the picked Nextcloud files as documents", r.importPick},
-		{"refresh-from-nextcloud", RefreshPath, "Read one imported file again if it changed in Nextcloud", r.refresh},
+		{"import-from-nextcloud", ImportPath, "Import the picked Hearth files as documents", r.importPick},
+		{"refresh-from-nextcloud", RefreshPath, "Read one imported file again if it changed in Hearth", r.refresh},
 	} {
 		serve := route.serve
 		huma.Register(api, huma.Operation{
@@ -201,11 +201,11 @@ func remoteRefusal(err error) *refusal {
 	}
 	switch {
 	case errors.Is(err, nextcloud.ErrAuth):
-		return &refusal{status: http.StatusBadRequest, code: "nextcloud_auth", message: "Nextcloud refused the username or app password"}
+		return &refusal{status: http.StatusBadRequest, code: "nextcloud_auth", message: "Hearth refused the username or app password"}
 	case errors.Is(err, nextcloud.ErrNotFound):
-		return refuse(http.StatusNotFound, "A picked file or folder is no longer in Nextcloud")
+		return refuse(http.StatusNotFound, "A picked file or folder is no longer in Hearth")
 	case errors.Is(err, nextcloud.ErrUnavailable):
-		return refuse(http.StatusBadGateway, "Nextcloud could not be reached. Try again in a moment.")
+		return refuse(http.StatusBadGateway, "Hearth could not be reached. Try again in a moment.")
 	}
 	return nil
 }

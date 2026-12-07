@@ -71,7 +71,7 @@ type RefreshableRoute struct {
 func (r RefreshableRoute) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "nextcloud-refreshable-documents", Method: http.MethodGet, Path: RefreshablePath,
-		Summary: "The caller's documents that can be refreshed from Nextcloud", Tags: []string{"connectors"},
+		Summary: "The caller's documents that can be refreshed from Hearth", Tags: []string{"connectors"},
 	}, func(context.Context, *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil
 	})

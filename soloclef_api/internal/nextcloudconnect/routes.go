@@ -62,33 +62,33 @@ func (r Routes) Register(api huma.API) {
 	stream := func(serve func(huma.Context)) *huma.StreamResponse { return &huma.StreamResponse{Body: serve} }
 	huma.Register(api, huma.Operation{
 		OperationID: "nextcloud-connection", Method: http.MethodGet, Path: ConnectionPath,
-		Summary:     "The caller's Nextcloud connection",
-		Description: "Whether this deployment has a Nextcloud, which server it is, and the caller's connection to it if any.",
+		Summary:     "The caller's Hearth connection",
+		Description: "Whether this deployment has a Hearth, which server it is, and the caller's connection to it if any.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.status), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "nextcloud-login-start", Method: http.MethodPost, Path: LoginPath,
-		Summary:     "Start a Nextcloud sign-in",
-		Description: "Asks Nextcloud for a login page. The answer is the page to open and an id to poll with.",
+		Summary:     "Start a Hearth sign-in",
+		Description: "Asks Hearth for a login page. The answer is the page to open and an id to poll with.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *struct{}) (*huma.StreamResponse, error) { return stream(r.start), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "nextcloud-login-poll", Method: http.MethodPost, Path: PollPath,
-		Summary:     "Poll a Nextcloud sign-in",
-		Description: "Asks Nextcloud once whether the person has granted access, and saves the connection if so.",
+		Summary:     "Poll a Hearth sign-in",
+		Description: "Asks Hearth once whether the person has granted access, and saves the connection if so.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *flow) (*huma.StreamResponse, error) { return stream(r.poll), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "nextcloud-login-cancel", Method: http.MethodDelete, Path: CancelPath,
 		DefaultStatus: http.StatusNoContent,
-		Summary:       "Give a Nextcloud sign-in up",
-		Description:   "Forgets a sign-in the person abandoned. Nextcloud drops its half after twenty minutes.",
+		Summary:       "Give a Hearth sign-in up",
+		Description:   "Forgets a sign-in the person abandoned. Hearth drops its half after twenty minutes.",
 		Tags:          []string{"connectors"},
 	}, func(context.Context, *flow) (*huma.StreamResponse, error) { return stream(r.cancel), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "nextcloud-disconnect", Method: http.MethodDelete, Path: DisconnectPath,
-		Summary:     "Disconnect Nextcloud",
-		Description: "Removes the caller's connection and ends its app password at Nextcloud. Imported files stay.",
+		Summary:     "Disconnect Hearth",
+		Description: "Removes the caller's connection and ends its app password at Hearth. Imported files stay.",
 		Tags:        []string{"connectors"},
 	}, func(context.Context, *connector) (*huma.StreamResponse, error) { return stream(r.disconnect), nil })
 }
@@ -208,7 +208,7 @@ func (r Routes) nextcloudFailed(c call, code string, err error) {
 		r.Errors.WriteCoded(c.response, http.StatusBadGateway, code, shown.Message, c.requestID)
 		return
 	}
-	r.failed(c, "a request to Nextcloud failed", err)
+	r.failed(c, "a request to Hearth failed", err)
 }
 
 func (r Routes) status(ctx huma.Context) {
@@ -334,7 +334,7 @@ func (r Routes) poll(ctx huma.Context) {
 	if err != nil {
 		// Not saved, so nothing will ever use or end it: end it now.
 		r.API.revoke(settle, *login)
-		r.failed(c, "could not save the Nextcloud connection", err)
+		r.failed(c, "could not save the Hearth connection", err)
 		return
 	}
 	r.Logger.LogAttrs(settle, slog.LevelInfo, "Nextcloud connected",

@@ -104,7 +104,7 @@ func (a *LoginAPI) send(ctx context.Context, method, address string, form url.Va
 	}
 	request, err := http.NewRequestWithContext(ctx, method, address, body)
 	if err != nil {
-		return 0, nil, loginError("Nextcloud named an address that cannot be used")
+		return 0, nil, loginError("Hearth named an address that cannot be used")
 	}
 	if form != nil {
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -118,12 +118,12 @@ func (a *LoginAPI) send(ctx context.Context, method, address string, form url.Va
 	response, err := a.http.Do(request)
 	if err != nil {
 		// The error's text holds the URL; only its kind is repeated.
-		return 0, nil, loginError("Could not reach Nextcloud")
+		return 0, nil, loginError("Could not reach Hearth")
 	}
 	defer response.Body.Close()
 	reply, err := io.ReadAll(io.LimitReader(response.Body, replyLimit))
 	if err != nil {
-		return 0, nil, loginError("Could not read Nextcloud's reply")
+		return 0, nil, loginError("Could not read Hearth's reply")
 	}
 	return response.StatusCode, reply, nil
 }
@@ -135,7 +135,7 @@ func (a *LoginAPI) start(ctx context.Context) (started, error) {
 		return started{}, err
 	}
 	if status != http.StatusOK {
-		return started{}, loginError("Nextcloud answered %d to the login request", status)
+		return started{}, loginError("Hearth answered %d to the login request", status)
 	}
 	var body struct {
 		Login string `json:"login"`
@@ -145,16 +145,16 @@ func (a *LoginAPI) start(ctx context.Context) (started, error) {
 		} `json:"poll"`
 	}
 	if json.Unmarshal(reply, &body) != nil || body.Poll.Token == "" {
-		return started{}, loginError("Nextcloud sent an unexpected login reply")
+		return started{}, loginError("Hearth sent an unexpected login reply")
 	}
 	// The page is opened by the person's browser: http(s) only, so a reply
 	// cannot make the app hand them a javascript: link.
 	page, err := url.Parse(body.Login)
 	if err != nil || (page.Scheme != "http" && page.Scheme != "https") || page.Host == "" {
-		return started{}, loginError("Nextcloud sent an unexpected login reply")
+		return started{}, loginError("Hearth sent an unexpected login reply")
 	}
 	if !a.sameOrigin(body.Poll.Endpoint) {
-		return started{}, loginError("Nextcloud named a different server to poll")
+		return started{}, loginError("Hearth named a different server to poll")
 	}
 	return started{LoginURL: body.Login, PollEndpoint: body.Poll.Endpoint, PollToken: body.Poll.Token}, nil
 }
@@ -174,17 +174,17 @@ func (a *LoginAPI) poll(ctx context.Context, endpoint, token string) (*granted, 
 		return nil, nil
 	}
 	if status != http.StatusOK {
-		return nil, loginError("Nextcloud answered %d while connecting", status)
+		return nil, loginError("Hearth answered %d while connecting", status)
 	}
 	var body struct {
 		LoginName   string `json:"loginName"`
 		AppPassword string `json:"appPassword"`
 	}
 	if json.Unmarshal(reply, &body) != nil {
-		return nil, loginError("Nextcloud sent an unexpected login reply")
+		return nil, loginError("Hearth sent an unexpected login reply")
 	}
 	if body.LoginName == "" || strings.TrimSpace(body.AppPassword) == "" {
-		return nil, loginError("Nextcloud sent an empty login")
+		return nil, loginError("Hearth sent an empty login")
 	}
 	return &granted{LoginName: body.LoginName, AppPassword: strings.TrimSpace(body.AppPassword)}, nil
 }
@@ -196,10 +196,10 @@ func (a *LoginAPI) identity(ctx context.Context, login granted) (identity, error
 		return identity{}, err
 	}
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return identity{}, loginError("Nextcloud refused the new app password")
+		return identity{}, loginError("Hearth refused the new app password")
 	}
 	if status != http.StatusOK {
-		return identity{}, loginError("Nextcloud answered %d for the account", status)
+		return identity{}, loginError("Hearth answered %d for the account", status)
 	}
 	var body struct {
 		OCS struct {
@@ -211,11 +211,11 @@ func (a *LoginAPI) identity(ctx context.Context, login granted) (identity, error
 		} `json:"ocs"`
 	}
 	if json.Unmarshal(reply, &body) != nil {
-		return identity{}, loginError("Nextcloud sent an unexpected account reply")
+		return identity{}, loginError("Hearth sent an unexpected account reply")
 	}
 	data := body.OCS.Data
 	if strings.TrimSpace(data.ID) == "" {
-		return identity{}, loginError("Nextcloud sent no user id")
+		return identity{}, loginError("Hearth sent no user id")
 	}
 	display := strings.TrimSpace(data.DisplayName)
 	if display == "" {
@@ -242,19 +242,19 @@ func (a *LoginAPI) listsFiles(ctx context.Context, userID string, login granted)
 	root := a.base + "/remote.php/dav/files/" + url.PathEscape(userID) + "/"
 	request, err := http.NewRequestWithContext(ctx, "PROPFIND", root, nil)
 	if err != nil {
-		return loginError("Nextcloud sent a user id that cannot be used")
+		return loginError("Hearth sent a user id that cannot be used")
 	}
 	request.Header.Set("Depth", "0")
 	request.Header.Set("User-Agent", a.agent)
 	request.SetBasicAuth(login.LoginName, login.AppPassword)
 	response, err := a.http.Do(request)
 	if err != nil {
-		return loginError("Could not reach Nextcloud")
+		return loginError("Could not reach Hearth")
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, replyLimit))
 	if response.StatusCode != http.StatusMultiStatus {
-		return loginError("Nextcloud answered %d when the account's files were listed", response.StatusCode)
+		return loginError("Hearth answered %d when the account's files were listed", response.StatusCode)
 	}
 	return nil
 }

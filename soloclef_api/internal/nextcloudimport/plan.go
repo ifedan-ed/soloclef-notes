@@ -127,7 +127,7 @@ func (p planner) plan(ctx context.Context, picks []Pick) (Plan, error) {
 	for _, pick := range picks {
 		path, err := nextcloud.NormalizePath(pick.Path)
 		if err != nil {
-			return Plan{}, &errSelection{fmt.Sprintf("%q is not a path inside your Nextcloud files", pick.Path)}
+			return Plan{}, &errSelection{fmt.Sprintf("%q is not a path inside your Hearth files", pick.Path)}
 		}
 		if pickedPaths[path] {
 			continue
@@ -149,7 +149,7 @@ func (p planner) plan(ctx context.Context, picks []Pick) (Plan, error) {
 		}
 
 		if path == nextcloud.Root {
-			return Plan{}, &errSelection{"Pick folders or files inside Nextcloud, not the whole drive"}
+			return Plan{}, &errSelection{"Pick folders or files inside Hearth, not the whole drive"}
 		}
 		parts := nextcloud.PathParts(path)
 		plan.PickedFolders = append(plan.PickedFolders, PickedFolder{Path: path, Name: parts[len(parts)-1]})

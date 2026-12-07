@@ -122,7 +122,7 @@ test("breadcrumbs link back to every level but the current one", () => {
 		createElement(NextcloudBreadcrumbs, { path: "/Open Notebook/Week 1", onNavigate: noop })
 	);
 	assert.match(html, /aria-label="Folder path"/);
-	assert.match(html, /<button[^>]*>.*Nextcloud<\/span><\/button>/);
+	assert.match(html, /<button[^>]*>.*Hearth<\/span><\/button>/);
 	assert.match(html, /<button[^>]*><span[^>]*>Open Notebook<\/span><\/button>/);
 	assert.match(html, /aria-current="page"[^>]*><span[^>]*>Week 1<\/span>/);
 });

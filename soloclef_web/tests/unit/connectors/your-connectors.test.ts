@@ -71,7 +71,7 @@ function row(connectors: SearchSourceConnector[]): ConnectorRow {
 test("the one list holds the account's MCP server, mailbox and Nextcloud", () => {
 	assert.deepEqual(
 		groupConnectorsByType([listedMcp, listedEmail, listedNextcloud]).map((r) => r.title),
-		["Mail", "MCP servers", "Nextcloud"]
+		["Hearth (WebDAV) connection", "Mail", "MCP servers"]
 	);
 });
 
@@ -213,7 +213,10 @@ test("a row with several mail or Nextcloud connections opens their list", () => 
 		connectorType: "EMAIL_IMAP_CONNECTOR",
 		connectorTitle: "Email (IMAP)",
 	});
-	assert.equal(accountsListFor("NEXTCLOUD_CONNECTOR")?.connectorTitle, "Nextcloud");
+	assert.equal(
+		accountsListFor("NEXTCLOUD_CONNECTOR")?.connectorTitle,
+		"Hearth (WebDAV) connection"
+	);
 	assert.equal(accountsListFor("GOOGLE_DRIVE_CONNECTOR")?.connectorTitle, "Google Drive");
 	// MCP servers have their own list.
 	assert.equal(accountsListFor("MCP_CONNECTOR"), null);

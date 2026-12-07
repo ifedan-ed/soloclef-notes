@@ -48,7 +48,7 @@ import (
 // Where each kind of connection that this route does not make is made.
 var madeElsewhere = map[string]string{
 	serverTypeTag:            notAServerHere,
-	"NEXTCLOUD_CONNECTOR":    "Connect Nextcloud with the Connect button in Connectors",
+	"NEXTCLOUD_CONNECTOR":    "Connect Hearth with the Connect button in Connectors",
 	mailboxType:              "Add mailboxes from Connectors > Mail",
 	"GOOGLE_DRIVE_CONNECTOR": "Connect Google Drive with the Connect button in Connectors",
 }
@@ -189,7 +189,7 @@ func (r ConnectionCreateRoute) Register(api huma.API) {
 		Path:        ListPath,
 		Summary:     "Make a connection",
 		Description: "Makes a web-pages connection for the caller. A connection that holds a " +
-			"sign-in (Drive, Nextcloud, a mailbox, an MCP server) is made by its own flow.",
+			"sign-in (Drive, Hearth, a mailbox, an MCP server) is made by its own flow.",
 		Tags: []string{"connectors"},
 	}, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
 		return &huma.StreamResponse{Body: r.serve}, nil

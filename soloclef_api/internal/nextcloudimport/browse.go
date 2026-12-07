@@ -77,11 +77,11 @@ func (r Routes) registerReads(api huma.API) {
 	}
 	huma.Register(api, huma.Operation{
 		OperationID: "browse-nextcloud", Method: http.MethodGet, Path: BrowsePath,
-		Summary: "The contents of one Nextcloud folder", Tags: []string{"connectors"},
+		Summary: "The contents of one Hearth folder", Tags: []string{"connectors"},
 	}, func(context.Context, *browse) (*huma.StreamResponse, error) { return stream(r.browse), nil })
 	huma.Register(api, huma.Operation{
 		OperationID: "search-nextcloud", Method: http.MethodGet, Path: SearchPath,
-		Summary: "Nextcloud files and folders by name", Tags: []string{"connectors"},
+		Summary: "Hearth files and folders by name", Tags: []string{"connectors"},
 	}, func(context.Context, *search) (*huma.StreamResponse, error) { return stream(r.search), nil })
 }
 
@@ -134,12 +134,12 @@ func (r Routes) browse(a *asking) {
 	// "" is the root: the picker opens there.
 	folder, err := nextcloud.NormalizePath(asked)
 	if err != nil {
-		a.refuse(refuse(http.StatusBadRequest, "That is not a folder inside your Nextcloud files"))
+		a.refuse(refuse(http.StatusBadRequest, "That is not a folder inside your Hearth files"))
 		return
 	}
 	entries, err := r.Connect(account).List(a.ctx.Context(), folder)
 	if err != nil {
-		a.remoteFailed("listing a Nextcloud folder", err)
+		a.remoteFailed("listing a Hearth folder", err)
 		return
 	}
 	a.send(struct {
@@ -160,7 +160,7 @@ func (r Routes) search(a *asking) {
 	}
 	entries, err := r.Connect(account).Search(a.ctx.Context(), query, maxSearchResults)
 	if err != nil {
-		a.remoteFailed("searching Nextcloud", err)
+		a.remoteFailed("searching Hearth", err)
 		return
 	}
 	a.send(struct {

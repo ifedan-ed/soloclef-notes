@@ -187,9 +187,15 @@ const unreadCounts = `-- name: UnreadCounts :many
 SELECT n.user_id, count(*)::bigint AS unread
 FROM notifications n
 WHERE n.user_id = ANY ($1::uuid[])
+  AND n.type = ANY ($2::text[])
   AND NOT n.read
 GROUP BY n.user_id
 `
+
+type UnreadCountsParams struct {
+	UserIds []string
+	Types   []string
+}
 
 type UnreadCountsRow struct {
 	UserID string
@@ -197,9 +203,12 @@ type UnreadCountsRow struct {
 }
 
 // The number on each account's app icon: its unread inbox rows, counted as
-// the inbox counts them.
-func (q *Queries) UnreadCounts(ctx context.Context, userIds []string) ([]UnreadCountsRow, error) {
-	rows, err := q.db.Query(ctx, unreadCounts, userIds)
+// the inbox counts them: the Status tab's types only (notify.InboxStatusTypes,
+// the same list the API's unread counts use). Counting every unread row here
+// put a number on the icon that the app, once opened, never showed and the
+// person could not read away.
+func (q *Queries) UnreadCounts(ctx context.Context, arg UnreadCountsParams) ([]UnreadCountsRow, error) {
+	rows, err := q.db.Query(ctx, unreadCounts, arg.UserIds, arg.Types)
 	if err != nil {
 		return nil, err
 	}

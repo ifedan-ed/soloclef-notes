@@ -70,7 +70,9 @@ func (j *Jobs) deliver(ctx context.Context, ids []int64, only phones, attempt in
 	if len(devices) == 0 {
 		return nil
 	}
-	counts, err := q.UnreadCounts(ctx, owners)
+	// The badge counts the inbox's own types, so the icon equals the number
+	// the app shows (notify.InboxStatusTypes says why that matters).
+	counts, err := q.UnreadCounts(ctx, UnreadCountsParams{UserIds: owners, Types: notify.InboxStatusTypes()})
 	if err != nil {
 		return fmt.Errorf("delivery: counting unread rows: %w", err)
 	}

@@ -250,5 +250,5 @@ embedding every document again. See
 | `sandboxd` | Runs Studio's sandboxes. It only starts when sandboxes are switched on. |
 
 Next: [Optional features](optional-features.md) covers single sign-on, email,
-Google Drive, Nextcloud, mail sign-ins, phone pushes, Studio sandboxes and
+Google Drive, Hearth or Nextcloud, mail sign-ins, phone pushes, Studio sandboxes and
 hosted parsers.

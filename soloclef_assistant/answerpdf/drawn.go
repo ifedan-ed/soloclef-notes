@@ -380,11 +380,11 @@ func nextcloudNote(result json.RawMessage) string {
 		if done == "" {
 			return ""
 		}
-		return "Nextcloud: " + done + " " + oneLine(card.Change.Kind, 20) + " “" + oneLine(card.Change.Title, 90) + "”"
+		return "Hearth: " + done + " " + oneLine(card.Change.Kind, 20) + " “" + oneLine(card.Change.Title, 90) + "”"
 	}
 	heading := map[string]string{
-		"calendars": "Nextcloud calendars: ", "events": "Nextcloud events: ", "event": "Nextcloud event: ",
-		"contacts": "Nextcloud contacts: ", "contact": "Nextcloud contact: ", "notes": "Nextcloud notes: ", "note": "Nextcloud note: ",
+		"calendars": "Hearth calendars: ", "events": "Hearth events: ", "event": "Hearth event: ",
+		"contacts": "Hearth contacts: ", "contact": "Hearth contact: ", "notes": "Hearth notes: ", "note": "Hearth note: ",
 	}[card.Kind]
 	if heading == "" {
 		return ""

@@ -41,15 +41,15 @@ test.describe("Nextcloud connect", () => {
 		await signInAsNewAccount(page, request, "nextcloud");
 		await page.goto("/dashboard/settings/connectors");
 		const card = page.getByTestId("nextcloud-connector-card");
-		await expect(card).toContainText(`Connect your Nextcloud (${SERVER})`);
+		await expect(card).toContainText(`Connect your Hearth (${SERVER})`);
 		await expectNoOverflow(page, "connectors catalog with Nextcloud");
 
 		// Right after Google Drive, in Files.
 		const titles = await page
 			.locator("[data-tone] p.font-medium")
-			.filter({ hasText: /^(Google Drive|Nextcloud)$/ })
+			.filter({ hasText: /^(Google Drive|Hearth \(WebDAV\) connection)$/ })
 			.allTextContents();
-		expect(titles.slice(0, 2)).toEqual(["Google Drive", "Nextcloud"]);
+		expect(titles.slice(0, 2)).toEqual(["Google Drive", "Hearth (WebDAV) connection"]);
 
 		await card.getByRole("button", { name: "Connect", exact: true }).click();
 		await signInInNewTab(page, card);
@@ -102,7 +102,7 @@ test.describe("Nextcloud connect", () => {
 		let dialog = await openConnectorTab();
 		// Google Drive sits above Nextcloud here; each has its own Connect.
 		let nextcloud = dialog.getByTestId("nextcloud-sources");
-		await expect(nextcloud).toContainText(`Connect your Nextcloud (${SERVER})`);
+		await expect(nextcloud).toContainText(`Connect your Hearth (${SERVER})`);
 		// No field anywhere asks for a server, user or password.
 		await expect(dialog.getByRole("textbox", { name: /password|server|address/i })).toHaveCount(0);
 
